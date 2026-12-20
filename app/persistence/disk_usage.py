@@ -1,0 +1,113 @@
+import re
+import os
+import shutil
+import time
+from pathlib import Path
+from threading import Lock
+
+from sqlmodel import select
+
+from app.core.account_scope import account_scope, account_uploads_dir, current_account, legacy_account_uploads_dir
+from app.persistence.database import GlobalSession, main_database_path
+from app.persistence.models import AppUser
+from app.persistence.storage import account_database_path
+
+
+_ARCHIVE_SUMMARY = {}
+_ARCHIVE_SUMMARY_LOCK = Lock()
+
+
+def _archive_summary(uploads_dir, *, exclude_account_dirs=False):
+    cache_key = (os.path.realpath(uploads_dir), exclude_account_dirs)
+    with _ARCHIVE_SUMMARY_LOCK:
+        cached = _ARCHIVE_SUMMARY.get(cache_key)
+        if cached and time.monotonic() < cached[0]:
+            return cached[1]
+        size, pdf_count = 0, 0
+        for root, dirs, files in os.walk(cache_key[0]):
+            if exclude_account_dirs and root == cache_key[0]:
+                dirs[:] = [folder for folder in dirs if folder == "tarihsiz" or re.fullmatch(r"\d{4}", folder)]
+            for file_name in files:
+                path = Path(root) / file_name
+                if path.suffix.lower() != ".pdf" or path.is_symlink():
+                    continue
+                try:
+                    size += path.stat().st_size
+                    pdf_count += 1
+                except OSError:
+                    continue
+        result = size, pdf_count
+        _ARCHIVE_SUMMARY[cache_key] = time.monotonic() + 30, result
+        return result
+
+
+def _database_size(path):
+    size = 0
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            size += Path(str(path) + suffix).stat().st_size
+        except OSError:
+            continue
+    return size
+
+
+def _account_disk_usage(engine, uploads_dir):
+    with GlobalSession(engine) as db:
+        users = db.exec(select(AppUser).order_by(AppUser.username)).all()
+    root_database = engine.url.database if engine.url.drivername.startswith("sqlite") else None
+    accounts = []
+    for user in users:
+        with account_scope(user):
+            current_dir = Path(account_uploads_dir())
+            legacy_dir = legacy_account_uploads_dir()
+            size, count = _archive_summary(current_dir)
+            legacy_size, legacy_count = _archive_summary(legacy_dir)
+            size += legacy_size
+            count += legacy_count
+            if current_account.get().legacy:
+                old_size, old_count = _archive_summary(uploads_dir, exclude_account_dirs=True)
+                size += old_size
+                count += old_count
+                database_size = _database_size(root_database) if root_database else 0
+            else:
+                database_size = _database_size(account_database_path(main_database_path(engine), user.id))
+            accounts.append({
+                "username": user.username, "uploads_size": size,
+                "uploads_pdf_count": count, "database_size": database_size,
+            })
+    return accounts
+
+
+def disk_usage_summary(engine, project_root: str, uploads_dir: str):
+    candidates = [project_root, uploads_dir, os.path.dirname(str(engine.url.database or "")), os.getcwd()]
+    usage = None
+    disk_path = None
+    for candidate in candidates:
+        if not candidate or not os.path.exists(candidate):
+            continue
+        try:
+            usage = shutil.disk_usage(candidate)
+            disk_path = os.path.realpath(candidate)
+            break
+        except OSError:
+            continue
+    if usage is None:
+        return None
+
+    uploads_size, uploads_pdf_count = _archive_summary(uploads_dir)
+    accounts = _account_disk_usage(engine, uploads_dir)
+
+    database_size = None
+    if engine.url.drivername.startswith("sqlite") and engine.url.database not in (None, "", ":memory:"):
+        database_size = sum(account["database_size"] for account in accounts)
+    return {
+        "total": usage.total,
+        "used": usage.used,
+        "free": usage.free,
+        "used_percent": round((usage.used / usage.total) * 100, 1) if usage.total else 0,
+        "path": disk_path,
+        "database_size": database_size,
+        "uploads_size": uploads_size,
+        "uploads_pdf_count": uploads_pdf_count,
+        "accounts": accounts,
+    }

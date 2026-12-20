@@ -1,0 +1,19 @@
+{% macro bank_picker(review_id=none, selection="", owner=false, flagged=false) %}
+<div class="dropdown review-bank-picker">
+    <input type="hidden" {% if owner %}data-owner-bank{% else %}name="bank_name"{% endif %} value="{{ selection }}">
+    <button type="button" {% if review_id is not none %}id="bank-{{ review_id }}" aria-labelledby="bank-{{ review_id }}-label bank-{{ review_id }}-value"{% else %}aria-label="Banka adı"{% endif %}
+            class="btn dropdown-toggle review-control review-bank-toggle w-100{% if review_id is not none %} {{ 'is-missing' if flagged else 'is-complete' }}{% endif %}"
+            data-bs-toggle="dropdown" data-bs-offset="0,4" aria-expanded="false">
+        <span class="review-bank-choice text-truncate"{% if review_id is not none %} id="bank-{{ review_id }}-value"{% endif %}>Banka seçin</span>
+        <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+    </button>
+    <ul class="dropdown-menu w-100">
+        {% for key, names in banks.items() %}
+        <li><button type="button" class="dropdown-item" data-bank="{{ key if owner else names[0] }}">
+            <img src="/resources/{{ bank_icons[key] }}.png" width="24" height="24" alt=""> {{ names[0] }}
+        </button></li>
+        {% endfor %}
+    </ul>
+    <div class="invalid-feedback">Banka seçin.</div>
+</div>
+{% endmacro %}

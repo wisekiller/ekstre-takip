@@ -1,0 +1,243 @@
+/* Bootstrap form alanları. Sayfa stilleri yalnız yerleşimi ve özel durumları belirler. */
+:root {
+    --control-height:44px;
+    --field-font-size:14px;
+    --field-padding:12px;
+    --field-radius:8px;
+    --field-border:var(--border);
+    --field-frame:1px solid var(--field-border);
+    --field-focus:color-mix(in srgb, var(--radio-accent) 75%, var(--input));
+    --check-fill:#416181;
+    --switch-track:#425269;
+    --switch-on:#367bcf;
+    --radio-accent:#79b8ff;
+    --review-success:#32c892;
+    --review-error:#f47c81;
+}
+[data-bs-theme="light"] {
+    --check-fill:var(--primary);
+    --switch-track:#8192a8;
+    --switch-on:#2466bd;
+    --radio-accent:#2364b7;
+    --review-success:#168054;
+    --review-error:#c43f4f;
+}
+
+.form-control, .form-select, .field-group, .review-control, .parameter-time-control, .upload-file-visual {
+    min-width:0;
+    min-height:var(--control-height);
+    background-color:var(--input);
+    color:var(--text);
+    border:var(--field-frame);
+    border-radius:var(--field-radius);
+    font-size:var(--field-font-size);
+    font-weight:400;
+    line-height:1.5;
+    box-shadow:none;
+    transition:background-color .16s ease, border-color .16s ease;
+}
+/* Tek satır alanın yüksekliği içeriğe ve ikonlara göre değişmez. */
+input.form-control, .form-select:not([multiple]):not([size]), .parameter-time-control {
+    height:var(--control-height);
+    padding-block:6px;
+    padding-inline-start:var(--field-padding);
+}
+input.form-control {padding-inline-end:var(--field-padding)}
+.form-label, .review-label, .field-label {
+    display:inline-block;
+    margin-bottom:6px;
+    color:var(--text-secondary,var(--text));
+    font-size:13px;
+    font-weight:600;
+    line-height:1.5;
+}
+.form-control::placeholder {color:var(--muted);opacity:1}
+/* Odak göstergesi Bootstrap gölgesinin yerine ortak çerçevede kalır. */
+.form-control:focus, .form-select:focus, .parameter-time-control:focus {
+    color:var(--text);
+    background-color:var(--input);
+    border-color:var(--field-border);
+    outline:0;
+    box-shadow:none;
+}
+.form-control:disabled, .form-select:disabled {
+    background-color:var(--input);
+    color:var(--muted);
+    opacity:.65;
+    cursor:not-allowed;
+}
+
+/* İkon ve düğme içeren alanların tek çerçevesi kapsayıcıda kalır. */
+.field-group {
+    display:flex;
+    align-items:center;
+    overflow:hidden;
+}
+.field-group .form-control, .field-group .input-group-text, .review-control .form-control {
+    height:calc(var(--control-height) - 2px);
+    min-height:0;
+    background:transparent;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+    outline:0;
+}
+
+.field-group .field-icon {
+    display:inline-flex;
+    flex:none;
+    align-items:center;
+    justify-content:center;
+    padding:0 0 0 var(--field-padding);
+    color:var(--muted);
+    font-size:16px;
+    pointer-events:none;
+}
+.field-group .field-icon + .form-control {padding-inline-start:9px}
+.field-group .form-control {flex:1 1 0;min-width:0}
+.field-group .password-toggle {align-self:stretch;flex:none}
+
+/* Kenarlık ve simge, seçili aktarım seçeneğiyle aynı renktedir. */
+.field-group .field-icon {transition:color .16s ease}
+.field-group:focus-within .field-icon,
+.parameter-time-control:focus > .bi,
+.review-bank-toggle:focus .bi-chevron-down {color:var(--field-focus)}
+.form-control:focus:not(:where(.field-group *, .review-control *)), .form-select:focus, .field-group:focus-within,
+.review-control:focus-within, .parameter-time-control:focus {
+    border-color:var(--field-focus);
+    background-color:color-mix(in srgb, var(--field-focus) 7%, var(--input));
+}
+
+/* Kontrol Et alanları odakta da belgeden ilk okuma rengini korur. */
+.review-control.is-complete {--review-color:var(--review-success)}
+.review-control.is-missing {--review-color:var(--review-error)}
+.review-control:is(.is-complete,.is-missing) {
+    --field-border:color-mix(in srgb, var(--review-color) 66%, var(--input));
+    --review-bg:color-mix(in srgb, var(--review-color) 8%, var(--input));
+    border-color:var(--field-border);
+    background-color:var(--review-bg);
+}
+.review-control:is(.is-complete,.is-missing):focus-within {
+    background-color:color-mix(in srgb, var(--review-color) 14%, var(--input));
+}
+.review-control:is(.is-complete,.is-missing):focus-within .bi-chevron-down {color:var(--field-border)}
+
+.review-control {
+    display:flex;
+    align-items:stretch;
+    overflow:hidden;
+}
+.review-control .form-control {flex:1}
+.review-control.btn {
+    --bs-btn-hover-border-color:var(--field-border);
+    --bs-btn-active-border-color:var(--field-border);
+    --bs-btn-hover-bg:var(--review-bg,var(--input));
+    --bs-btn-active-bg:var(--review-bg,var(--input));
+    --bs-btn-focus-box-shadow:none;
+}
+
+.theme-preference {border:var(--field-frame)}
+.form-check-input, .form-check-input:focus {
+    flex:none;
+    width:1rem;
+    height:1rem;
+    background-color:var(--input);
+    border:var(--field-frame);
+    outline:0;
+    box-shadow:none;
+    cursor:pointer;
+}
+.form-check-input:active {filter:none}
+.form-check-input:checked, .form-check-input[type="checkbox"]:indeterminate {
+    background-color:var(--check-fill);
+    border-color:var(--field-border);
+}
+/* Telegram ve kart sahipleri aynı anahtarı kullanır. */
+.form-switch .form-check-input {
+    display:flex;
+    align-items:center;
+    width:42px;
+    height:24px;
+    padding:3px;
+    border:0;
+    border-radius:12px;
+    background:var(--switch-track);
+    transition:background-color .16s ease;
+}
+.form-switch .form-check-input::before {
+    content:"";
+    width:18px;
+    height:18px;
+    border-radius:50%;
+    background:#fff;
+    box-shadow:0 1px 3px rgb(0 0 0 / 22%);
+    transition:transform .16s ease;
+}
+.form-switch .form-check-input:checked {background:var(--switch-on)}
+.form-switch .form-check-input:checked::before {transform:translateX(18px)}
+.form-check-input[type="radio"] {
+    width:19px;
+    height:19px;
+    border:2px solid var(--field-border);
+    background:var(--input);
+    transition:border-color .15s ease;
+}
+.form-check-input[type="radio"]:checked {
+    border-color:var(--radio-accent);
+    background:radial-gradient(circle, var(--radio-accent) 0 43%, transparent 48%), var(--input);
+}
+.card-close-permanent {
+    --radio-accent:var(--review-error);
+    --field-focus:color-mix(in srgb, var(--radio-accent) 75%, var(--input));
+}
+.card-close-permanent .form-check-input[type="radio"] {border-color:var(--radio-accent)}
+.card-close-permanent strong {color:var(--danger-text)}
+.field-choice:has(input[type="radio"]:checked) {
+    border-color:var(--field-focus);
+    background:color-mix(in srgb, var(--radio-accent) 9%, var(--input));
+    color:var(--text);
+}
+.form-check-input:disabled {cursor:not-allowed}
+.field-choice {
+    display:flex;
+    align-items:center;
+    gap:10px;
+    min-height:var(--control-height);
+    margin:0;
+    padding:8px var(--field-padding);
+    border:var(--field-frame);
+    border-radius:var(--field-radius);
+    background:var(--input);
+    color:var(--text-secondary,var(--text));
+    cursor:pointer;
+}
+.field-choice .form-check-input {float:none;margin:0}
+/* Esc ile geri dönen odak yerinde kalır. Sonraki gezinme tuşu odak işaretini geri getirir. */
+html.escape-return :is(button, .btn, a, summary, [tabindex], [role="button"]):focus {
+    outline:none !important;
+    box-shadow:none !important;
+}
+/* Sadece klavyeyle gezinirken, her alan için tek bir odak işareti. */
+.keyboard-navigation :is(
+    .form-control:not(.field-group *, .review-control *):focus,
+    .form-select:focus,
+    .form-check-input:focus,
+    .theme-preference:focus,
+    .field-group:has(.form-control:focus),
+    .review-control:focus-within,
+    .parameter-time-control:focus,
+    .upload-file-native:focus + .upload-file-visual
+) {
+    outline:2px solid var(--field-focus);
+    outline-offset:2px;
+    box-shadow:none;
+}
+
+@media(max-width:767.98px){
+    :root {--field-font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+    .form-control,.form-select,.field-group,.review-control,.parameter-time-control,
+    .form-check-input[type],.form-switch .form-check-input::before,
+    .field-group .field-icon {transition:none}
+}

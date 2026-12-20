@@ -1,0 +1,117 @@
+{% set attention, read = item.review_groups %}
+{% set document = "Mail" if item.is_mail_document else "PDF" %}
+<div class="modal fade review-modal" id="reviewModal-{{ item.id }}" tabindex="-1"
+     aria-labelledby="review-title-{{ item.id }}" aria-describedby="review-notice-{{ item.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form action="/review/{{ item.id }}" method="post" class="modal-content review-form" autocomplete="off">
+            <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+            <div class="modal-header review-modal-header">
+                <div class="review-heading">
+                    <span class="review-heading-icon"><i class="bi bi-clipboard2-check" aria-hidden="true"></i></span>
+                    <div>
+                        <h2 class="modal-title" id="review-title-{{ item.id }}">Ekstreyi Kontrol Et</h2>
+                        <div class="modal-subtitle-sm">{{ "Bu tutar aylık borç toplamını etkilemez." if item.credit_warning else "Ekstreyle karşılaştırıp eksik alanları tamamlayın." }}</div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <div class="review-source-bar">
+                    <i class="bi {{ 'bi-envelope' if item.is_mail_document else 'bi-file-earmark-pdf' }}" aria-hidden="true"></i>
+                    <span class="review-filename">{{ item.file_name }}</span>
+                    {% if item.file_missing %}
+                    <span class="review-unavailable">{{ document }} bulunamadı</span>
+                    {% else %}
+                    <a href="/view/{{ item.id }}/{{ item.file_name | urlencode }}" target="_blank" rel="noopener"
+                       class="btn btn-modal-cancel btn-modal-compact">{{ "Maili Aç" if item.is_mail_document else "PDF’i Aç" }}
+                        <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                    </a>
+                    {% endif %}
+                </div>
+                <div data-status role="status" tabindex="-1" hidden></div>
+                {% include "partials/statement_history.html" %}
+                <div data-review-fields>
+                    <div class="review-warning" id="review-notice-{{ item.id }}">
+                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                        {% set missing = attention|rejectattr("kind", "equalto", "payment")|rejectattr("value")|map(attribute="label")|list %}
+                        {% set issues = (missing + item.extraction_warnings)|unique|list %}
+                        {% if "Borç tutarı doğrulanamadı" in issues %}
+                            {% set issues = issues|reject("equalto", "Toplam borç")|list %}
+                        {% endif %}
+                        {% if item.credit_warning %}
+                        {% set other_issues = issues|reject("equalto", item.credit_warning)|list %}
+                        <strong>Kontrol Gerekli</strong>
+                        <span>Kartınızda alacak bakiyesi görünüyor. Tutarı ekstrenizle karşılaştırıp onaylayın.{% if other_issues %}<br>{{ other_issues|join(', ')|replace("Tarih sıralaması", item.review_date_message) }}{% endif %}</span>
+                        {% else %}
+                        <strong>{{ issues|length }} Alan Eksik</strong>
+                        <span>{{ issues|join(', ')|replace("Tarih sıralaması", item.review_date_message) }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="review-groups">
+                        {% for flagged, fields, heading in [(true, attention, 'Kontrol bekleyenler'), (false, read, 'Ekstreden okunanlar')] if fields %}
+                        <section class="review-group {{ 'review-pending' if flagged else 'review-read' }}" aria-labelledby="group-{{ loop.index }}-{{ item.id }}">
+                            <h3 id="group-{{ loop.index }}-{{ item.id }}">
+                                <i class="bi {{ 'bi-exclamation-circle' if flagged else 'bi-check-circle' }}" aria-hidden="true"></i>
+                                {{ heading }} <span>{{ fields|length }}</span>
+                            </h3>
+                            <div class="review-fields">
+                                {% for field in fields %}
+                                {% set field_id = ('bank' if field.kind == 'bank' else field.name) ~ '-' ~ item.id %}
+                                <div class="review-field">
+                                    {% if field.kind == "payment" %}
+                                    <div class="edit-label">
+                                        <span class="review-label" id="{{ field_id }}-label">{{ field.label }}</span>
+                                        <button type="button" class="edit-link" data-payment-info data-period="{{ item.payment_period }}" aria-label="Ödemenin yansıyacağı dönem">
+                                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                                        </button>
+                                        {% if not field.value %}<small class="text-body-secondary ms-auto">İsteğe bağlı</small>{% endif %}
+                                    </div>
+                                    {% else %}
+                                    <span class="review-label" id="{{ field_id }}-label">{{ field.label }}</span>
+                                    {% endif %}
+                                    {% if field.kind == 'bank' %}
+                                    {{ bank_picker(item.id, field.value, flagged=flagged) }}
+                                    {% else %}
+                                    <div class="review-control {{ 'is-missing' if flagged else 'is-complete' }}">
+                                        <input id="{{ field_id }}" name="{{ field.name }}" aria-labelledby="{{ field_id }}-label"{% if field.kind != 'payment' or field.value %} required{% endif %}
+                                               value="{{ field.value.split('-')|reverse|join('.') if field.kind == 'date' else field.value|replace('.', ',') }}"
+                                               class="form-control review-input{{ ' review-numeric' if field.kind == 'card' else '' }}"
+                                               {% if field.kind == 'card' %}type="text" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" maxlength="4" placeholder="0000"
+                                               {% elif field.kind == 'amount' %}type="text" inputmode="text" pattern="(-[0-9]{1,6}|[0-9]{1,9})([.,][0-9]{1,2})?" placeholder="0,00" aria-describedby="{{ field_id }}-help"
+                                               {% elif field.kind == 'payment' %}type="text" inputmode="decimal" pattern="[0-9]{1,9}([.,][0-9]{1,2})?" placeholder="{{ '0,00' if field.value else 'Okunamadı' }}" aria-describedby="{{ field_id }}-help"
+                                               {% else %}type="text" data-review-date data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-reference="parent" data-bs-offset="0,5" aria-expanded="false" inputmode="numeric" placeholder="gg.aa.yyyy" maxlength="10"{% endif %}>
+                                        {% if field.kind == 'date' %}
+                                        <div class="dropdown-menu review-calendar" role="group" aria-label="{{ field.label }}"></div>
+                                        {% elif field.kind in ('amount', 'payment') %}
+                                        <span class="review-input-addon">TL</span>
+                                        {% endif %}
+                                        <span class="review-field-indicator" aria-hidden="true"><i class="bi {{ 'bi-exclamation-circle' if flagged else 'bi-check-lg' }}"></i></span>
+                                    </div>
+                                    {% if field.kind in ('amount', 'payment') %}
+                                    <small id="{{ field_id }}-help" class="review-amount-help" role="status"></small>
+                                    {% endif %}
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </section>
+                        {% endfor %}
+                    </div>
+                    {% if item.raw_text %}
+                    <details class="review-details"><summary>İşleme ait hata ve metin ayrıntısını göster</summary><div>{{ item.raw_text }}</div></details>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="edit-link me-auto" data-history-open="{{ url_for('statement_history', statement_id=item.id).path }}">
+                    <i class="bi bi-clock-history" aria-hidden="true"></i>Değişiklik geçmişi
+                    {% if item.history_count %}<span class="edit-count">{{ item.history_count }}</span>{% endif %}
+                </button>
+                <span data-draft class="me-auto" hidden></span>
+                <button type="button" class="btn btn-modal-submit" data-back hidden><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kontrole dön</button>
+                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="submit" class="btn btn-modal-submit"><i class="bi bi-check2 me-1" aria-hidden="true"></i>{{ "Onayla ve Kaydet" if item.credit_warning else "Kaydet" }}</button>
+            </div>
+        </form>
+    </div>
+</div>

@@ -1,0 +1,129 @@
+                    <button type="button" class="btn mobile-sort-toggle" data-bs-toggle="collapse" data-bs-target="#sort-{{ group.key }}" aria-expanded="false" aria-controls="sort-{{ group.key }}">
+                        <span class="mobile-sort-label">Son Ödeme · Artan</span>
+                        <span><i class="bi bi-arrow-down-up" aria-hidden="true"></i> Sırala</span>
+                    </button>
+                    <table class="table align-middle statement-table" aria-label="{{ group.label }} ekstreleri">
+                        <thead id="sort-{{ group.key }}" class="collapse">
+                            <tr>
+                                <th class="col-w-20 sortable" tabindex="0" data-sort-index="0" data-sort-type="text" aria-sort="none">Banka / Kart <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th class="col-w-12 sortable" tabindex="0" data-sort-index="1" data-sort-type="date" aria-sort="none">Hesap Kesim <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th class="col-w-12 sortable sort-active" tabindex="0" data-sort-index="2" data-sort-type="date" data-asc="true" aria-sort="ascending">Son Ödeme <i class="bi bi-arrow-up sort-icon"></i></th>
+                                <th class="col-w-13 sortable" tabindex="0" data-sort-index="3" data-sort-type="number" aria-sort="none">Borç <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th class="col-w-12 sortable" tabindex="0" data-sort-index="4" data-sort-type="date" aria-sort="none">Sonraki Kesim <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th class="col-w-13 sortable" tabindex="0" data-sort-index="5" data-sort-type="date" aria-sort="none">Eklenme Tarihi <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th class="col-w-8 sortable" tabindex="0" data-sort-index="6" data-sort-type="text" aria-sort="none">Durum <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th>İşlemler</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in group.statements %}
+                            <tr class="statement-row" data-search="{{ item.bank_name }} {{ item.card_last_4 }} {{ item.file_name }}" data-bank-sort="{{ item.bank_name }}">
+                                <td data-sort="{{ item.bank_name }} {{ item.card_last_4 }}">
+                                    <div class="bank-cell">
+                                        <span class="bank-icon bank-icon-{{ item.bank_slug }}{% if not item.bank_icon_url %} bank-icon-fallback{% endif %}">
+                                            {% if item.bank_icon_url %}<img src="{{ item.bank_icon_url }}" alt="" aria-hidden="true">{% else %}<i class="bi bi-bank2" aria-hidden="true"></i>{% endif %}
+                                        </span>
+                                        <span class="bank-copy">
+                                            <span class="bank-name">
+                                                {{ item.bank_name if item.bank_name != '-' else 'Banka bilinmiyor' }}
+                                                {% if item.file_missing %}
+                                                <span class="extract-warning" role="img" tabindex="0" data-bs-toggle="tooltip"
+                                                      aria-label="Ekstre dosyası bulunamadı" data-bs-title="Ekstreye ait dosya bulunamadı. Dosya silinmiş veya taşınmış olabilir.">
+                                                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                                </span>
+                                                {% endif %}
+                                                {% if item.card_status != 'active' %}
+                                                <span class="badge card-closed-badge" tabindex="0" data-bs-toggle="tooltip"
+                                                      data-bs-custom-class="app-tooltip card-closed-tooltip"
+                                                      data-bs-title="{{ 'Kapatılma: ' ~ item.card_closed_at_display if item.card_closed_at_display else 'Kapatılma zamanı kaydedilmemiş.' }}{% if item.replacement_card_last_4 %}&#10;Ekstre *{{ item.replacement_card_last_4 }} numaralı karta aktarıldı.{% endif %}">Kapalı</span>
+                                                {% endif %}
+                                                {% if item.extraction_warnings %}
+                                                <span class="extract-warning" tabindex="0" data-bs-toggle="tooltip" role="img"
+                                                      data-bs-title="{{ item.extraction_warning_text }}"
+                                                      aria-label="{{ item.extraction_warning_text }}">
+                                                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                                </span>
+                                                {% endif %}
+                                            </span>
+                                            <span class="card-number{% if not item.card_last_4 %} missing-card{% endif %}">
+                                                {{ '•••• ' ~ item.card_last_4 if item.card_last_4 else 'Kart numarası yok' }}
+                                                <span class="card-owner" data-card-owner-for="{{ item.bank_slug }}:{{ item.card_last_4 }}" {% if not item.card_owner %}hidden{% endif %}>{{ item.card_owner }}</span>
+                                            </span>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td data-label="Hesap kesim" class="date-primary" data-sort="{{ item.statement_date_raw }}">
+                                    {% if item.statement_date_raw %}<span class="date-main">{{ item.statement_date }}</span>{% else %}<span class="missing-value" aria-label="Bilgi yok">—</span>{% endif %}
+                                </td>
+                                <td data-label="Son ödeme" class="date-primary" data-sort="{{ item.due_date_raw }}">
+                                    {% if item.due_date_raw %}<span class="date-main">{{ item.due_date }}</span>{% else %}<span class="missing-value" aria-label="Bilgi yok">—</span>{% endif %}
+                                </td>
+                                <td data-label="Borç" class="debt" data-sort="{{ item.total_debt if item.total_debt is not none else '' }}">
+                                    {% if item.total_debt is none %}
+                                    <span class="missing-value" aria-label="Bilgi yok">—</span>
+                                    {% else %}
+                                    <span>{{ item.total_debt | money }}</span>
+                                    {% if item.debt_trend != "unknown" %}
+                                    <span class="debt-trend debt-trend-{{ item.debt_trend }}" tabindex="0" data-bs-toggle="tooltip"
+                                          data-bs-title="{{ item.debt_trend_text }}" aria-label="{{ item.debt_trend_text }}">
+                                        <i class="bi {{ 'bi-arrow-up' if item.debt_trend == 'up' else ('bi-arrow-down' if item.debt_trend == 'down' else 'bi-dash') }}"></i>
+                                    </span>
+                                    {% endif %}
+                                    {% endif %}
+                                </td>
+                                <td data-label="Sonraki kesim" data-sort="{{ item.next_statement_date_raw }}">
+                                    {% if item.next_statement_date_raw %}<span class="date-main">{{ item.next_statement_date }}</span>{% else %}<span class="missing-value" aria-label="Bilgi yok">—</span>{% endif %}
+                                </td>
+                                <td data-label="Eklenme tarihi" class="text-muted text-nowrap" data-sort="{{ item.created_at_sort }}">
+                                    {% if item.created_at_sort %}{{ item.created_date }}{% else %}<span class="missing-value" aria-label="Bilgi yok">—</span>{% endif %}
+                                    <span class="source-mark{% if item.source_type in ['M', 'ME'] %} source-manual{% endif %}"
+                                          tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"
+                                          data-bs-title="{{ item.source_tooltip }}" aria-label="{{ item.source_tooltip }}">{{ item.source_type }}</span>
+                                </td>
+                                <td data-label="Durum" data-sort="{% if item.is_paid %}1{% else %}0{% endif %}">
+                                    {% if item.needs_review %}
+                                    <button type="button" class="btn status-btn btn-review" data-bs-toggle="modal" data-bs-target="#reviewModal-{{ item.id }}"><i class="bi bi-search"></i>Kontrol Et</button>
+                                    {% else %}
+                                    <form action="/mark-paid/{{ item.id }}" method="post" class="d-inline" data-confirm="{% if item.is_paid %}Bu ekstreyi 'Ödenmedi' olarak tekrar işaretlemek istiyor musunuz?{% else %}Bu ekstreyi 'Ödendi' olarak işaretlemek istiyor musunuz?{% endif %}" data-confirm-title="Ödeme Durumu Değiştirme" data-confirm-btn="Evet, Değiştir">
+                                        <input type="hidden" name="is_paid" value="{{ 'false' if item.is_paid else 'true' }}">
+                                        <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+                                        <input type="hidden" name="year" value="{{ selected_year }}">
+                                        <button type="submit" class="btn status-btn {% if item.is_paid %}btn-paid{% else %}btn-unpaid{% endif %}">
+                                            <i class="bi {% if item.is_paid %}bi-check-circle-fill{% else %}bi-exclamation-triangle-fill{% endif %}"></i>{{ "Ödendi" if item.is_paid else "Ödenmedi" }}
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                                <td class="statement-menu">
+                                    {% set view_label = 'Maili göster' if item.is_mail_document else 'PDF göster' %}
+                                    <div class="dropdown dropstart statement-actions">
+                                        <button class="btn action-menu-button" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" aria-label="Ekstre işlemleri"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
+                                        <ul class="dropdown-menu dropdown-menu-end">
+                                            <li><a href="/view/{{ item.id }}/{{ item.file_name | urlencode }}" target="_blank" rel="noopener" class="dropdown-item"><i class="bi bi-eye me-2" aria-hidden="true"></i>{{ view_label }}</a></li>
+                                            {% if not item.needs_review and item.card_last_4|length == 4 %}
+                                            <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#statementEditModal"
+                                                data-edit-url="{{ url_for('get_statement_edit', statement_id=item.id).path }}">
+                                                <i class="bi bi-pencil-square me-2" aria-hidden="true"></i>Ekstreyi düzenle
+                                            </button></li>
+                                            <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#cardStatusModal"
+                                                data-card-status-url="{{ url_for('change_card_status', statement_id=item.id).path }}"
+                                                data-card-action="{{ 'open' if item.card_status != 'active' else 'close' }}"
+                                                data-card-label="{{ item.bank_name }} · •••• {{ item.card_last_4 }}">
+                                                <i class="bi {{ 'bi-arrow-counterclockwise' if item.card_status != 'active' else 'bi-credit-card' }} me-2" aria-hidden="true"></i>{{ 'Kartı yeniden aç' if item.card_status != 'active' else 'Kartı kapat' }}
+                                            </button></li>
+                                            {% endif %}
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li>
+                                                <form action="/delete/{{ item.id }}" method="post" data-confirm="Bu ekstreyi ve PDF dosyasını silmek istediğinize emin misiniz?" data-confirm-title="Ekstre Silme" data-confirm-btn="Sil" data-confirm-btn-class="btn-danger">
+                                                    <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+                                                    <input type="hidden" name="year" value="{{ selected_year }}">
+                                                    <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2" aria-hidden="true"></i>Ekstreyi sil</button>
+                                                </form>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>

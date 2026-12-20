@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+{% from "partials/bank_picker.html" import bank_picker with context %}
+<html lang="tr" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="csrf-token" content="{{ notification_csrf_token }}">
+<meta name="dashboard-state" content="{{ dashboard_state }}">
+<title>{{ panel_name }}</title>
+<link rel="icon" href="/favicon.ico?v=3">
+<script src="/static/js/theme.js?v=5"></script>
+<link href="/static/vendor/bootstrap-5.3.0/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.11.0/bootstrap-icons.min.css">
+<link rel="stylesheet" href="/static/css/typography.css?v=1">
+<link rel="stylesheet" href="/static/css/forms.css?v=8">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=20261219-1">
+<link rel="stylesheet" href="/static/css/statement_edit.css?v=6">
+<link rel="stylesheet" href="/static/css/overview.css?v=20261214-1">
+<link rel="stylesheet" href="/static/css/review_calendar.css?v=3">
+<link rel="stylesheet" href="/static/css/theme.css?v=20261214-7">
+</head>
+<body
+    data-first-year="{{ available_years[0] if available_years else '' }}"
+    data-selected-year="{{ selected_year or '' }}"
+    data-selected-year-invalid="{{ 'true' if available_years and selected_year and selected_year not in available_years else 'false' }}"
+    data-password-error="{{ 'true' if password_error else 'false' }}"
+    data-min-password-length="{{ settings.min_password_length }}"
+    data-app-timezone="{{ settings.timezone_name }}"
+>
+<div class="container page-container{% if login_arrival %} login-arrival{% endif %} py-3 py-md-4">
+    <div class="top-header">
+        <span class="header-art" aria-hidden="true"></span>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <a href="/" class="brand d-flex align-items-center gap-3">
+                <span class="brand-icon" aria-hidden="true"><i class="bi bi-check2"></i></span>
+                <div>
+                    <h1 class="brand-title">{{ panel_name }}</h1>
+                    <div class="brand-subtitle">Kredi kartı ekstrelerinizi tek yerden takip edin</div>
+                </div>
+            </a>
+            <div class="top-actions">
+                <div class="field-group top-search-box">
+                    <i class="bi bi-search field-icon" aria-hidden="true"></i>
+                    <input type="search" id="statementSearch" class="form-control" placeholder="Kart veya banka ara..." aria-label="Kart veya banka ara">
+                </div>
+                <div class="dropdown year-filter-wrap">
+                    <button id="yearFilter" type="button" class="btn dropdown-toggle year-filter top-control top-action-control"
+                            data-bs-toggle="dropdown" aria-expanded="false" aria-label="Ekstre yılı {{ selected_year or current_year }}"
+                            {% if not available_years %}disabled{% endif %}><span>{{ selected_year or current_year }}</span></button>
+                    {% if available_years %}
+                    <ul class="dropdown-menu" aria-labelledby="yearFilter">
+                        {% for y in available_years %}
+                        <li><a class="dropdown-item{% if selected_year == y %} active{% endif %}" href="/?year={{ y }}"{% if selected_year == y %} aria-current="true"{% endif %}>{{ y }}</a></li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                <button type="button" id="notificationButton" class="btn notification-button top-control top-action-control" data-bs-toggle="modal" data-bs-target="#notificationsModal" title="Yeni ekstre bildirimleri" aria-label="Yeni ekstre bildirimleri">
+                    <i class="bi bi-bell"></i>
+                    <span id="notificationBadge" class="notification-badge{% if not unread_notification_count %} d-none{% endif %}">{{ '9+' if unread_notification_count > 9 else unread_notification_count }}</span>
+                </button>
+                <div class="dropdown user-menu">
+                    <button class="btn user-menu-button top-control top-action-control dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-person-circle"></i><span>{{ current_username }}</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        {% if can_scan_mail %}
+                        <li>
+                            <form action="/fetch-mails-now" method="post" class="m-0" data-confirm="Mailleri manuel olarak taramak istiyor musunuz?" data-confirm-title="Mail Taraması" data-confirm-btn="Taramayı Başlat" data-show-loading="true">
+                    <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+                                <button type="submit" class="dropdown-item" id="mailScanButton"><i class="bi bi-envelope-check me-2"></i>Mailleri Tara</button>
+                            </form>
+                        </li>
+                        {% endif %}
+                        {% if can_upload_pdf %}
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="bi bi-upload me-2"></i>Ekstre Yükle</button></li>
+                        {% endif %}
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#activityLogModal"><i class="bi bi-journal-text me-2"></i>Log Görüntüle</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#settingsModal"><i class="bi bi-gear me-2"></i>Ayarlar</button></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form action="/logout" method="post" class="m-0">
+                    <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+                                <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right me-2"></i>Çıkış Yap</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="cardStatusModal" tabindex="-1" aria-labelledby="cardStatusTitle" aria-describedby="cardStatusLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form class="modal-content" id="cardStatusForm" method="post">
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title fs-6" id="cardStatusTitle"><i class="bi bi-credit-card me-2" aria-hidden="true"></i><span>Kart takibi</span></h2>
+                        <p id="cardStatusLabel" class="small text-muted mt-1 mb-0"></p>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+                    <input type="hidden" name="year" value="{{ selected_year or '' }}">
+                    <input type="hidden" name="action">
+                    <p class="small text-muted mb-3">Değişiklik yalnızca uygulamadaki ekstre takibine uygulanır.</p>
+                    <fieldset id="cardClosureModeField">
+                        <legend class="visually-hidden">Kart takibi işlemi</legend>
+                        <div class="card-close-options">
+                            <label class="field-choice card-close-option card-close-permanent">
+                                <input class="form-check-input" type="radio" name="closure_mode" value="close" required>
+                                <span><strong>Kartı kapat ve son ekstreyi bekle</strong><small>Son ekstre doğrulanana kadar bu kart bekleme listesinde kalır. Gecikme bildirimi gönderilmez.</small></span>
+                            </label>
+                            <label class="field-choice card-close-option card-close-permanent">
+                                <input class="form-check-input" type="radio" name="closure_mode" value="close_without_final" required>
+                                <span><strong>Kartı kapat ve takibi bitir</strong><small>Bu kart için yeni ekstre beklenmez. Önceki ekstreler arşivde kalır.</small></span>
+                            </label>
+                            <label class="field-choice card-close-option">
+                                <input class="form-check-input" type="radio" name="closure_mode" value="transfer" required>
+                                <span><strong>Ekstre takibini yeni karta aktar</strong><small>Eski kart kapalı olarak işaretlenir. Sonraki ekstre aynı bankadaki yeni kart numarasından beklenir.</small></span>
+                            </label>
+                        </div>
+                        <div class="mt-3" id="replacementCardField" hidden>
+                            <label class="form-label" for="replacementCardLast4">Yeni kartın son dört hanesi</label>
+                            <div class="field-group">
+                                <input class="form-control" type="text" id="replacementCardLast4"
+                                       name="replacement_card_last_4" inputmode="numeric" autocomplete="off"
+                                       maxlength="4" pattern="[0-9]{4}" aria-describedby="replacementCardHelp" required disabled>
+                            </div>
+                            <div id="replacementCardHelp" class="form-text text-muted">Yeni ekstre aynı bankadan ve bu dört haneyle gelmeli.</div>
+                        </div>
+                    </fieldset>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="submit" class="btn btn-modal-submit" disabled>Kartı kapat</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal fade" id="confirmModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6 fw-bold" id="confirmModalTitle"><i class="bi bi-question-circle me-2 text-warning"></i>İşlem Onayı</h5>
+                    <button type="button" class="btn-close btn-close-white" id="confirmModalCloseBtn" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body fs-6" id="confirmModalBody">Bu işlemi gerçekleştirmek istediğinize emin misiniz?</div>
+                <div class="modal-footer" id="confirmModalFooter">
+                    <button type="button" class="btn btn-modal-cancel" id="confirmModalCancelBtn" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="button" class="btn btn-modal-submit" id="confirmModalSubmitBtn">Onayla</button>
+                </div>
+            </div>
+        </div>
+    </div>
+{% include "partials/notifications.html" %}
+    <div class="modal fade" id="appFeedbackModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6" id="appFeedbackTitle"><i id="appFeedbackIcon" class="bi bi-exclamation-triangle me-2 text-warning"></i><span>İşlem tamamlanamadı</span></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body"><div id="appFeedbackMessage" class="app-feedback-message"></div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-modal-submit" data-bs-dismiss="modal">Tamam</button></div>
+            </div>
+        </div>
+    </div>
+    <div id="settingsToastContainer" class="toast-container app-toast-stack" aria-live="polite" aria-atomic="false"></div>
+{% include "partials/settings.html" %}
+    <div class="modal fade" id="activityLogModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6"><i class="bi bi-journal-text me-2"></i>İşlem Logları</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="log-filter-tabs" role="tablist" aria-label="Log kategorileri">
+                        <button type="button" class="log-filter active" data-log-category="all" role="tab" aria-selected="true"><i class="bi bi-grid me-1"></i>Tümü</button>
+                        <button type="button" class="log-filter" data-log-category="login" role="tab" aria-selected="false"><i class="bi bi-person-lock me-1"></i>Giriş</button>
+                        <button type="button" class="log-filter" data-log-category="telegram" role="tab" aria-selected="false"><i class="bi bi-telegram me-1"></i>Telegram</button>
+                        <button type="button" class="log-filter" data-log-category="mail" role="tab" aria-selected="false"><i class="bi bi-envelope me-1"></i>Mail</button>
+                        <button type="button" class="log-filter" data-log-category="statement" role="tab" aria-selected="false"><i class="bi bi-file-earmark-text me-1"></i>Ekstre</button>
+                        <button type="button" class="log-filter" data-log-category="system" role="tab" aria-selected="false"><i class="bi bi-gear me-1"></i>Sistem</button>
+                    </div>
+                    <div id="activityLogList">
+                        <div class="scan-empty">Logları görmek için pencereyi açın.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% if can_upload_pdf %}
+    <div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6"><i class="bi bi-file-earmark-pdf text-info me-2"></i>Ekstre Yükle</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <form action="/upload" method="post" enctype="multipart/form-data" id="uploadForm">
+                                <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+                    <div class="modal-body" id="uploadModalBody">
+                        <div id="uploadPicker">
+                            <p id="uploadFileHelp" class="text-muted small mb-3">Bankanızdan aldığınız PDF ekstreyi buradan sisteme ekleyebilirsiniz. En fazla {{ settings.max_upload_mb }} MB ve {{ pdf_max_pages }} sayfa; PDF okuma süresi en fazla {{ settings.pdf_timeout_seconds }} saniyedir.</p>
+                            <label for="fileInput" class="form-label visually-hidden">PDF ekstre dosyası</label>
+                            <div class="upload-file-picker">
+                                <input type="file" id="fileInput" name="file" accept=".pdf,application/pdf" class="upload-file-native" aria-describedby="uploadFileHelp" required>
+                                <div class="upload-file-visual" aria-hidden="true"><span class="upload-file-action"><i class="bi bi-folder2-open" aria-hidden="true"></i>Dosya seçin</span><span id="uploadFileName" class="upload-file-name">Henüz dosya seçilmedi</span></div>
+                            </div>
+                        </div>
+                        <div id="uploadProgress" hidden aria-live="polite"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" id="uploadCancelBtn" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
+                        <button type="button" id="uploadAbortBtn" class="btn btn-modal-cancel" hidden><i class="bi bi-x-circle me-1"></i><span>İptal</span></button>
+                        <button type="submit" id="uploadSubmitBtn" class="btn btn-modal-submit"><i class="bi bi-upload me-1"></i><span>Yükle</span></button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    <div class="modal fade" id="scanHistoryModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fs-6"><i class="bi bi-clock-history me-2"></i>Mail Tarama Geçmişi</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body" id="scanHistoryList">
+                    <div class="scan-empty">Tarama geçmişini görmek için pencereyi açın.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% macro empty_statements(message) %}
+    <div class="statement-empty">
+        <i class="bi bi-inbox" aria-hidden="true"></i>
+        <span>{{ message }}</span>
+    </div>
+    {% endmacro %}
+    {% if is_admin %}
+    <aside id="geminiSetup" class="gemini-setup mb-3" aria-labelledby="geminiSetupTitle"{% if not needs_gemini_key %} hidden{% endif %}>
+        <i class="bi bi-stars" aria-hidden="true"></i>
+        <div><strong id="geminiSetupTitle">Gemini API anahtarı gerekli</strong>
+            <div>Ekstrelerinizi analiz etmek için API anahtarınızı ekleyin.</div>
+        </div>
+        <button type="button" class="btn btn-modal-submit btn-sm" data-bs-toggle="modal" data-bs-target="#settingsModal">
+            Entegrasyonlara Git <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
+        </button>
+    </aside>
+    {% endif %}
+    {% if not grouped_statements %}
+    <div class="empty-state">{{ empty_statements("Henüz ekstre bulunmuyor.") }}</div>
+    {% endif %}
+    {% for group in grouped_statements %}
+        {% set review = group.key == '0000-00' %}
+        {% set month_delayed_warnings = visible_delayed_mail_warnings | selectattr("target_month_key", "equalto", group.key) | list %}
+        <div class="month-card{% if review %} review-month{% endif %}" data-month="{{ group.label }}">
+            {% include "partials/month_header.html" %}
+            {% if month_delayed_warnings %}
+            <div class="modal fade" id="delayedMailModal-{{ loop.index }}" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title fs-6"><i class="bi bi-exclamation-circle me-2 text-danger"></i>{{ group.label }} - Geciken Ekstre Mailleri</h5>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                        </div>
+                        <div class="modal-body">
+                            <p class="text-muted small mb-3">Aşağıdaki bankaların beklenen ekstresi, hesap kesim tarihinden üç gün sonra hâlâ gelmedi:</p>
+                            {% for warning in month_delayed_warnings %}
+                            <div class="scan-list-item"{% if warning in unread_delayed_mail_warnings %} data-delayed-mail-warning-key="{{ warning.notification_key }}"{% endif %}>
+                                <div class="scan-item-title">{{ warning.bank_name }}</div>
+                                <div class="scan-item-meta">Beklenen hesap kesim: {{ warning.next_statement_date }}</div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+            <div class="month-content" id="month-{{ group.key }}">
+                {% if group.statements %}
+                <div class="statement-list">
+{% include "partials/statement_table.html" %}
+                </div>
+                {% for item in group.statements if item.needs_review %}
+                {% include "partials/review_modal.html" %}
+                {% endfor %}
+                {% else %}
+                {{ empty_statements("Bu ay için henüz ekstre eklenmedi.") }}
+                {% endif %}
+            </div>
+        </div>
+    {% endfor %}
+    <div id="noFilterResults" class="no-filter-results"><i class="bi bi-search me-1"></i>Aramanıza uyan ekstre bulunamadı.</div>
+    <div class="last-mail-scan text-center text-muted small py-3">
+        <i class="bi bi-clock-history me-1"></i>
+        {% if last_mail_scan %}Son mail taraması: {{ last_mail_scan_display }} ({{ last_mail_scan.scan_type }}){% if last_mail_scan.status != "success" %} — {{ "İptal edildi" if last_mail_scan.status == "cancelled" else "Hata / eksik tarama" }}{% endif %}{% else %}Henüz mail taraması yapılmadı.{% endif %}
+        <a href="#scanHistoryModal" class="history-link" data-bs-toggle="modal">Mail tarama geçmişi</a>
+    </div>
+</div>
+<button type="button" id="telegramChatToggle" class="telegram-chat-toggle" aria-label="Telegram sohbetini aç" aria-expanded="false" {% if not telegram_chat_enabled %}hidden{% endif %}>
+    <i class="bi bi-telegram"></i>
+</button>
+<section id="telegramChatPanel" class="telegram-chat-panel" aria-label="Telegram sohbeti" hidden>
+    <header class="telegram-chat-header">
+        <div class="telegram-chat-heading">
+            <span class="telegram-chat-avatar"><i class="bi bi-telegram"></i></span>
+            <div><strong>Ekstre Takip Bot</strong><small>Telegram sohbeti</small></div>
+        </div>
+        <div class="telegram-chat-window-actions">
+            <button type="button" id="telegramChatClose" class="telegram-chat-close" aria-label="Sohbeti küçült"><i class="bi bi-dash-lg"></i></button>
+        </div>
+    </header>
+    <div id="telegramChatMessages" class="telegram-chat-messages">
+        <div class="telegram-chat-state"><span class="spinner-border spinner-border-sm me-2"></span>Mesajlar yükleniyor...</div>
+    </div>
+    <div id="telegramSelectionBar" class="telegram-selection-bar" hidden>
+        <span><strong id="telegramSelectedCount">0</strong> mesaj seçildi</span>
+        <div>
+            <button type="button" id="telegramCancelSelection" class="telegram-selection-cancel">Seçimleri iptal et</button>
+            <button type="button" id="telegramDeleteSelected" class="telegram-chat-delete" aria-label="Seçilen mesajları sil"><i class="bi bi-trash"></i><span>Sil</span></button>
+        </div>
+    </div>
+    <p id="telegramSendingDisabled" class="small text-secondary m-2" {% if telegram_notifications_enabled %}hidden{% endif %}>Bu hesap için Telegram gönderimleri kapalı.</p>
+    <form id="telegramChatForm" class="telegram-chat-form" {% if not telegram_notifications_enabled %}hidden{% endif %}>
+        <button type="button" id="telegramChatFileButton" class="telegram-file-button" aria-label="Dosya ekle"><i class="bi bi-paperclip"></i></button>
+        <input type="file" id="telegramChatFile" data-max-file-mb="{{ settings.max_telegram_file_mb }}" hidden>
+        <textarea class="form-control" id="telegramChatInput" rows="1" maxlength="4000" placeholder="Mesaj yazın..." aria-label="Telegram mesajı"></textarea>
+        <button type="submit" id="telegramChatSend" aria-label="Mesajı gönder"><i class="bi bi-send-fill"></i></button>
+    </form>
+    <span class="telegram-resize-handle resize-n" data-resize="n"></span>
+    <span class="telegram-resize-handle resize-e" data-resize="e"></span>
+    <span class="telegram-resize-handle resize-s" data-resize="s"></span>
+    <span class="telegram-resize-handle resize-w" data-resize="w"></span>
+    <span class="telegram-resize-handle resize-ne" data-resize="ne"></span>
+    <span class="telegram-resize-handle resize-se" data-resize="se"></span>
+    <span class="telegram-resize-handle resize-sw" data-resize="sw"></span>
+    <span class="telegram-resize-handle resize-nw" data-resize="nw"></span>
+</section>
+<script src="/static/vendor/bootstrap-5.3.0/bootstrap.bundle.min.js"></script>
+<script type="module" src="/static/js/dashboard.js?v=20261216-2"></script>
+{% include "partials/statement_edit.html" %}
+<template id="statementBankFields">{{ bank_picker() }}</template>
+</body>
+</html>

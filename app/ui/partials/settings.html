@@ -1,0 +1,227 @@
+    <div class="modal fade" id="settingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content settings-modal">
+                <div class="modal-header">
+                    <div><h5 class="modal-title fs-6"><i class="bi bi-gear me-2"></i>Ayarlar</h5><div class="modal-subtitle-sm mt-1">Uygulama tercihlerini ve kayıtlı eşlemeleri yönetin.</div></div>
+                    <div class="settings-header-actions">
+                        <button id="themePreference" type="button" class="theme-preference" role="switch" aria-label="Açık tema" aria-checked="false">
+                            <span class="theme-option theme-option-light" aria-hidden="true"><i class="bi bi-sun"></i>Açık</span>
+                            <span class="theme-option theme-option-dark" aria-hidden="true"><i class="bi bi-moon-stars"></i>Koyu</span>
+                        </button>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                    </div>
+                </div>
+                <div class="modal-body">
+                    <div class="settings-layout">
+                        <nav class="settings-nav" aria-label="Ayar kategorileri">
+                            <button type="button" class="btn settings-nav-item active" data-settings-tab="telegram" aria-selected="true"><i class="bi bi-telegram"></i><span>Telegram Ayarları</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="integrations" aria-selected="false"><i class="bi bi-plug"></i><span>Entegrasyonlar</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Parametre Ayarları</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-database-gear"></i><span>Veritabanı Ayarları</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="statistics" aria-selected="false"><i class="bi bi-bar-chart-line"></i><span>İstatistikler</span></button>
+                            {% if is_admin %}
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="users" aria-selected="false"><i class="bi bi-people"></i><span>Kullanıcı Yönetimi</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="storage" aria-selected="false"><i class="bi bi-device-ssd"></i><span>Disk Kullanımı</span></button>
+                            {% endif %}
+                        </nav>
+                        <section class="settings-section settings-section-compact" data-settings-panel="telegram">
+                            <div class="settings-section-heading"><span><i class="bi bi-telegram"></i></span><div><strong>Telegram ayarları</strong><small>Bu tercihler yalnızca hesabınıza uygulanır.</small></div></div>
+                            <div class="settings-section-content">
+                                <div class="settings-option-row settings-preference-row mb-3">
+                                    <i class="bi bi-bell settings-entry-icon" aria-hidden="true"></i>
+                                    <div class="settings-entry-copy"><strong>Telegram gönderimlerine izin ver</strong><small id="telegramNotificationsHelp">Kapattığınızda bekleyen bildirimler iptal edilir. Tekrar açana kadar bildirim, mesaj ve dosya gönderimi durur.</small></div>
+                                    <div class="form-check form-switch settings-option-switch">
+                                        <input class="form-check-input" type="checkbox" role="switch" aria-describedby="telegramNotificationsHelp" id="telegramNotificationsEnabledSetting" {% if telegram_notifications_enabled %}checked{% endif %}>
+                                        <label class="visually-hidden" for="telegramNotificationsEnabledSetting">Telegram gönderimlerine izin ver</label>
+                                    </div>
+                                </div>
+                                <div class="settings-option-row settings-preference-row">
+                                    <i class="bi bi-telegram settings-entry-icon" aria-hidden="true"></i>
+                                    <div class="settings-entry-copy"><strong>Telegram sohbet balonu</strong><small>Dashboardun sağ altındaki Telegram sohbet balonunu gösterir.</small></div>
+                                    <div class="form-check form-switch settings-option-switch">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="telegramChatEnabledSetting" {% if telegram_chat_enabled %}checked{% endif %}>
+                                        <label class="visually-hidden" for="telegramChatEnabledSetting">Telegram sohbet balonunu göster</label>
+                                    </div>
+                                </div>
+                                <button type="button" id="failedNotificationsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-exclamation-octagon"></i><span class="settings-entry-copy"><strong>Başarısız Bildirimler</strong><small>Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                            </div>
+                            <div class="settings-section-actions"><button type="button" id="saveAccountSettingsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1"></i>Kaydet</button></div>
+                        </section>
+                        <section class="settings-section" data-settings-panel="parameters" hidden>
+                            <div class="settings-section-heading"><span><i class="bi bi-toggles"></i></span><div><strong>Parametre ayarları</strong><small>Güvenli çalışma saatlerini düzenleyin, diğer operasyonel değerleri görüntüleyin.</small></div></div>
+                            <div class="settings-section-content">
+                                <div id="parameterSettingsLoading" class="statistics-loading"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>Parametreler yükleniyor...</span></div>
+                                <div id="parameterSettingsContent" hidden>
+                                    <div class="parameter-accordion">
+                                        <button type="button" class="settings-entry-button parameter-accordion-toggle collapsed" data-bs-toggle="collapse" data-bs-target="#editableParametersCollapse" aria-expanded="false" aria-controls="editableParametersCollapse"><span><i class="bi bi-sliders" aria-hidden="true"></i><span class="settings-entry-copy"><strong>Çalışma Tercihleri</strong><small>Değişiklikler kaydedildiğinde uygulanır</small></span></span><i class="bi bi-chevron-down settings-entry-chevron" aria-hidden="true"></i></button>
+                                        <div class="collapse" id="editableParametersCollapse"><div class="parameter-accordion-body"><div id="editableParameterList" class="parameter-list"></div><div class="parameter-actions"><button type="button" id="saveParameterSettingsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1"></i>Kaydet</button></div></div></div>
+                                    </div>
+                                    {% if is_admin %}
+                                    <div class="parameter-accordion mt-3">
+                                        <button type="button" class="settings-entry-button parameter-accordion-toggle collapsed" data-bs-toggle="collapse" data-bs-target="#readonlyParametersCollapse" aria-expanded="false" aria-controls="readonlyParametersCollapse"><span><i class="bi bi-shield-lock" aria-hidden="true"></i><span class="settings-entry-copy"><strong>Salt okunur</strong><small>Güvenlik açısından hassas değerler bu listede gösterilmez</small></span></span><i class="bi bi-chevron-down settings-entry-chevron" aria-hidden="true"></i></button>
+                                        <div class="collapse" id="readonlyParametersCollapse"><div class="parameter-accordion-body"><div id="readonlyParameterList" class="parameter-list readonly"></div></div></div>
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                <div id="parameterSettingsError" class="alert alert-danger mb-0" hidden><i class="bi bi-exclamation-circle me-2"></i><span>Parametreler yüklenemedi.</span></div>
+                            </div>
+                        </section>
+                        <section class="settings-section" data-settings-panel="database" hidden>
+                            <div class="settings-section-heading"><span><i class="bi bi-database-gear"></i></span><div><strong>Veritabanı ayarları</strong><small>Veritabanındaki uygulama kayıtlarını yönetin.</small></div></div>
+                            <div class="settings-section-content">
+                                <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kart durumlarını görüntüleyin ve banka eşlemelerini düzenleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                                <button type="button" id="statementSettingsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-receipt"></i><span class="settings-entry-copy"><strong>Ekstre Silme/Banka Adı Güncelleme</strong><small>Tek tek ekstrelerin banka adını değiştirin veya ekstreyi PDF’siyle silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                            </div>
+                        </section>
+                        <section class="settings-section" data-settings-panel="statistics" hidden>
+                            <div class="settings-section-heading"><span><i class="bi bi-bar-chart-line"></i></span><div><strong>İstatistikler</strong><small>Ekstre kayıtlarının yıl bazlı dağılımını görüntüleyin.</small></div></div>
+                            <div class="settings-section-content">
+                                <div id="statisticsLoading" class="statistics-loading"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>İstatistikler hazırlanıyor...</span></div>
+                                <div id="statisticsContent" class="settings-statistics" hidden></div>
+                                <div id="statisticsError" class="scan-empty error" hidden>İstatistikler alınamadı.</div>
+                            </div>
+                        </section>
+                        <section class="settings-section settings-section-compact" data-settings-panel="security" hidden>
+                            <div class="settings-section-heading"><span><i class="bi bi-shield-lock"></i></span><div><strong>Şifre ve güvenlik</strong><small>Hesap şifrenizi güvenli şekilde güncelleyin.</small></div></div>
+                            <form action="/change-password" method="post" id="changePasswordForm">
+                                <div class="settings-section-content">
+                                    <input type="hidden" name="csrf_token" value="{{ password_csrf_token }}">
+                                    {% if password_error %}<div class="alert alert-danger mb-3" role="alert"><i class="bi bi-exclamation-circle me-2"></i>{% if password_error == 1 %}Yeni şifreler aynı olmalı ve en az {{ settings.min_password_length }} karakter içermeli.{% else %}Mevcut şifre hatalı.{% endif %}</div>{% endif %}
+                                    <div class="mb-3"><label class="form-label" for="currentPassword">Mevcut Şifre</label><div class="field-group"><span class="field-icon"><i class="bi bi-key"></i></span><input class="form-control" type="password" id="currentPassword" aria-keyshortcuts="Alt+V" name="current_password" required autocomplete="current-password" placeholder="••••••••"><button class="password-toggle" type="button" tabindex="-1" data-password-target="currentPassword" title="Şifreyi Göster/Gizle"><i class="bi bi-eye-slash"></i></button></div></div>
+                                    <div class="mb-3"><label class="form-label" for="newPassword">Yeni Şifre</label><div class="field-group"><span class="field-icon"><i class="bi bi-fingerprint"></i></span><input class="form-control" type="password" id="newPassword" aria-keyshortcuts="Alt+V" name="new_password" minlength="{{ settings.min_password_length }}" required autocomplete="new-password" placeholder="En az {{ settings.min_password_length }} karakter"><button class="password-toggle" type="button" tabindex="-1" data-password-target="newPassword" aria-label="Şifreyi göster" title="Şifreyi göster"><i class="bi bi-eye-slash"></i></button></div></div>
+                                    <div class="mb-3"><label class="form-label" for="confirmPassword">Yeni Şifre Tekrar</label><div class="field-group"><span class="field-icon"><i class="bi bi-fingerprint"></i></span><input class="form-control" type="password" id="confirmPassword" aria-keyshortcuts="Alt+V" name="confirm_password" minlength="{{ settings.min_password_length }}" required autocomplete="new-password" placeholder="Yeni şifrenizi doğrulayın"><button class="password-toggle" type="button" tabindex="-1" data-password-target="confirmPassword" aria-label="Şifreyi göster" title="Şifreyi göster"><i class="bi bi-eye-slash"></i></button></div></div>
+                                    <div class="password-rules"><div class="password-rule-item" id="ruleMinLength"><i class="bi bi-dash-circle" id="ruleMinLengthIcon"></i><span>En az {{ settings.min_password_length }} karakter uzunluğunda olmalı</span></div><div class="password-rule-item" id="ruleMatch"><i class="bi bi-dash-circle" id="ruleMatchIcon"></i><span>Şifreler birbiriyle eşleşmeli</span></div></div>
+                                </div>
+                                <div class="settings-section-actions"><button type="submit" class="btn btn-modal-submit" id="btnSavePassword"><i class="bi bi-check2-circle me-1"></i>Şifreyi Güncelle</button></div>
+                            </form>
+                        </section>
+                        {% include "partials/account_settings.html" %}
+                        {% if is_admin %}
+                        <section class="settings-section" data-settings-panel="storage" hidden>
+                            <div class="settings-section-heading"><span><i class="bi bi-device-ssd"></i></span><div><strong>Disk kullanımı</strong><small>Sunucunun depolama durumunu ve uygulama dosyalarının boyutunu görüntüleyin.</small></div></div>
+                            <div class="settings-section-content">
+                                <div id="diskUsageLoading" class="d-flex align-items-center justify-content-center gap-2 py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><span>Disk bilgileri alınıyor...</span></div>
+                                <div id="diskUsageContent" class="disk-overview d-none">
+                                    <div class="d-flex align-items-center gap-3 mb-4"><div class="disk-icon"><i class="bi bi-hdd-stack"></i></div><div class="flex-grow-1"><div class="disk-value" id="diskUsageSummary">-</div><div class="text-muted small">Sunucu depolama alanı</div></div><div class="disk-value" id="diskUsagePercent">-</div></div>
+                                    <div class="progress disk-progress mb-3" role="progressbar" aria-label="Disk doluluk oranı" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" id="diskUsageBar" style="width:0%"></div></div>
+                                    <div class="row g-3 mb-3"><div class="col-4"><div class="disk-label">Kullanılan</div><div class="disk-value" id="diskUsed">-</div></div><div class="col-4"><div class="disk-label">Boş Alan</div><div class="disk-value" id="diskFree">-</div></div><div class="col-4"><div class="disk-label">Toplam</div><div class="disk-value" id="diskTotal">-</div></div></div>
+                                    <div class="d-flex align-items-center justify-content-between gap-3 border-top py-3 settings-border"><div><div class="disk-label">Veritabanı boyutu</div><div class="text-muted small">SQLite veritabanının kullandığı toplam alan</div></div><div class="disk-value text-nowrap" id="databaseSize">-</div></div>
+                                    <div class="d-flex align-items-center justify-content-between gap-3 border-top py-3 settings-border"><div><div class="disk-label">Ekstre dosyaları</div><div class="text-muted small">Tüm hesapların PDF dosyalarının kapladığı alan</div></div><div class="disk-files-summary"><div class="disk-value text-nowrap" id="uploadsSize">-</div><div class="disk-pdf-count"><span id="uploadsPdfCount">-</span><small>PDF</small></div></div></div>
+                                    <div class="border-top py-3 settings-border">
+                                        <div class="disk-label mb-2">Hesaplara göre depolama</div>
+                                        <div class="table-responsive">
+                                            <table class="table align-middle mb-0 disk-account-table">
+                                                <thead><tr><th scope="col">Hesap</th><th scope="col" class="text-end">PDF</th><th scope="col" class="text-end">Ekstre boyutu</th><th scope="col" class="text-end">Veritabanı</th></tr></thead>
+                                                <tbody id="diskAccountRows"></tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                    <div class="border-top pt-3 settings-border"><div class="disk-label mb-1">İzlenen disk yolu</div><div class="disk-path" id="diskPath">-</div></div>
+                                </div>
+                                <div id="diskUsageError" class="alert alert-danger d-none mb-0" role="alert"><i class="bi bi-exclamation-circle me-2"></i><span id="diskUsageErrorText">Disk bilgileri alınamadı.</span></div>
+                            </div>
+                        </section>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button></div>
+            </div>
+        </div>
+    </div>
+    {% if is_admin %}
+    <div class="modal fade settings-submodal" id="managedUserActionsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div><h2 class="modal-title fs-6"><i class="bi bi-person-gear me-2" aria-hidden="true"></i>Kullanıcı işlemleri</h2><p id="managedUserActionsName" class="small mb-0"></p></div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                </div>
+                <div class="modal-body" id="managedUserActionsBody"></div>
+            </div>
+        </div>
+    </div>
+    <template id="managedUserActionsPanelTemplate">
+        <fieldset class="managed-user-controls">
+            <legend class="visually-hidden">Kullanıcı rolü ve izinleri</legend>
+            <label class="form-check field-choice">
+                <input class="form-check-input" type="checkbox" id="managedUserAdmin" aria-labelledby="managedRoleLabel" aria-describedby="managedRoleDescription">
+                <span class="settings-entry-copy"><strong id="managedRoleLabel">Yönetici yetkisi</strong><small id="managedRoleDescription">Kullanıcı hesaplarını, erişim izinlerini ve ortak uygulama ayarlarını yönetebilir.</small></span>
+            </label>
+            <fieldset class="managed-feature-group">
+                <legend>Özellik izinleri</legend>
+                <div data-permission-list></div>
+            </fieldset>
+            <div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-modal-submit" data-save-user disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
+        </fieldset>
+    </template>
+    {% endif %}
+    <div class="modal fade settings-confirm-modal" id="parameterSettingsConfirmModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-question-circle me-2 text-warning"></i>Parametre değişikliğini onayla</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+                <div class="modal-body"><p class="mb-2">Aşağıdaki ayarları değiştirmek istediğinize emin misiniz?</p><div id="parameterSettingsConfirmSummary" class="settings-save-summary"></div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmParameterSettingsBtn" class="btn btn-modal-submit"><i class="bi bi-check2 me-1"></i>Onayla ve Kaydet</button></div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade settings-submodal" id="failedNotificationsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-exclamation-octagon me-2"></i>Başarısız Bildirimler</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body p-0"><div id="failedNotificationsContent" class="settings-submodal-content"><div id="failedNotificationsList" class="settings-outbox-list"><div class="scan-empty">Bildirimler yükleniyor...</div></div></div></div>
+            <div class="modal-footer settings-data-footer"><div id="failedNotificationsPagination" class="settings-footer-pagination"></div><div class="settings-outbox-actions"><span id="failedSelectedCount" class="settings-selected-count">0 seçili</span><button type="button" id="deleteFailedNotificationsBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button><button type="button" id="retryFailedNotificationsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-arrow-clockwise me-1"></i>Tekrar Dene</button></div></div>
+        </div></div>
+    </div>
+    <div class="modal fade settings-submodal" id="cardBankSettingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-credit-card-2-front me-2"></i>Kart Yönetimi</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body p-0"><div id="cardBankSettingsPanel" class="settings-submodal-content"><div class="settings-sort-panel settings-mapping-columns" aria-label="Kart eşlemesi sıralaması"><span></span><button type="button" class="settings-sort-option active" data-settings-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><span class="settings-operations-heading card-status-heading">Durum</span><span class="settings-operations-heading">Kapanış zamanı</span><span class="settings-operations-heading">İşlemler</span></div><div id="cardBankNameList"><div class="scan-empty">Kart eşlemeleri yükleniyor...</div></div></div></div>
+            <div class="modal-footer settings-data-footer"><div id="cardBankPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="deleteCardBankNamesBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button></div></div>
+        </div></div>
+    </div>
+    <div class="modal fade settings-submodal" id="statementSettingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-receipt me-2"></i>Ekstre Silme/Banka Adı Güncelleme</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body p-0"><div id="statementSettingsContent" class="settings-submodal-content settings-statement-content"><div class="settings-sort-panel settings-statement-columns" role="tablist" aria-label="Ekstre kayıtları sıralaması"><span></span><button type="button" class="settings-sort-option active" data-statement-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><span class="settings-operations-heading">İşlemler</span></div><div id="statementSettingsList" class="settings-statement-table"><div class="scan-empty">Ekstre kayıtları yükleniyor...</div></div></div></div>
+            <div class="modal-footer settings-data-footer"><div id="statementPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="deleteStatementsBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button><button type="button" id="saveStatementsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1"></i>Güncelle</button></div></div>
+        </div></div>
+    </div>
+    <div class="modal fade" id="telegramDeleteModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Mesajları Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+                <div class="modal-body">Seçilen mesajları silmek istediğinize emin misiniz?</div>
+                <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmTelegramDeleteBtn" class="btn btn-modal-danger">Sil</button></div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade" id="failedNotificationDeleteModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Başarısız Bildirimleri Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body">Seçili başarısız bildirimleri kalıcı olarak silmek istediğinize emin misiniz?</div>
+            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmFailedNotificationDeleteBtn" class="btn btn-modal-danger">Sil</button></div>
+        </div></div>
+    </div>
+    <div class="modal fade settings-confirm-modal" id="settingsDeleteModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Eşlemeleri Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+                <div class="modal-body"><p class="mb-2">Aşağıdaki kart-banka eşlemeleri silinecek. Onaylıyor musunuz?</p><div id="settingsDeleteSummary" class="settings-save-summary"></div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmSettingsDeleteBtn" class="btn btn-modal-danger">Sil</button></div>
+            </div>
+        </div>
+    </div>
+    <div class="modal fade settings-confirm-modal" id="statementSaveModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-question-circle me-2 text-warning"></i>Ekstre Banka Adlarını Güncelle</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body"><p class="mb-2">Aşağıdaki ekstre değişiklikleri uygulanacak. Onaylıyor musunuz?</p><div id="statementSaveSummary" class="settings-save-summary"></div></div>
+            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmStatementSaveBtn" class="btn btn-modal-submit"><i class="bi bi-check2 me-1"></i>Onayla ve Güncelle</button></div>
+        </div></div>
+    </div>
+    <div class="modal fade settings-confirm-modal" id="statementDeleteModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Ekstreleri Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body"><p class="mb-2">Aşağıdaki ekstreler ve ilişkili PDF dosyaları silinecek. Onaylıyor musunuz?</p><div id="statementDeleteSummary" class="settings-save-summary"></div></div>
+            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmStatementDeleteBtn" class="btn btn-modal-danger"><i class="bi bi-trash me-1"></i>Sil</button></div>
+        </div></div>
+    </div>

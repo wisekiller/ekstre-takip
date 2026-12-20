@@ -1,0 +1,108 @@
+{% macro edit_field(name, label, kind) %}
+<div class="review-field" data-edit-field="{{ name }}">
+    <div class="edit-label">
+        <span class="review-label" id="edit-{{ name }}-label">{{ label }}</span>
+        {% if name == "manual_payment" %}
+        <button type="button" class="edit-link" data-payment-info aria-label="Ödemenin yansıyacağı dönem">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+        </button>
+        {% endif %}
+        <button type="button" class="edit-link ms-auto" data-undo="{{ name }}" aria-label="{{ label }} değişikliğini geri al" hidden>
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Geri al
+        </button>
+    </div>
+    {% if kind == "bank" %}
+    {{ bank_picker() }}
+    {% else %}
+    <div class="review-control">
+        <input class="form-control review-input{{ ' review-numeric' if kind == 'card' }}" type="text" name="{{ name }}"
+               aria-labelledby="edit-{{ name }}-label" aria-describedby="edit-{{ name }}-error" id="edit-{{ name }}"
+               {% if name != "manual_payment" %}required{% endif %}
+               {% if kind == "card" %}inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000"
+               {% elif kind == "date" %}inputmode="numeric" maxlength="10" placeholder="gg.aa.yyyy" data-review-date
+               data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-reference="parent" data-bs-offset="0,5" aria-expanded="false"
+               {% else %}data-money maxlength="14" placeholder="{{ 'Okunamadı' if name == 'manual_payment' else '0,00' }}"
+               inputmode="{{ 'decimal' if name == 'manual_payment' else 'text' }}"{% endif %}>
+        {% if kind == "date" %}
+        <div class="dropdown-menu review-calendar" role="group" aria-label="{{ label }}"></div>
+        {% elif kind == "money" %}
+        <span class="review-input-addon">TL</span>
+        {% endif %}
+    </div>
+    <small data-field-error id="edit-{{ name }}-error" class="edit-field-error" role="status"></small>
+    {% endif %}
+</div>
+{% endmacro %}
+
+<div class="modal fade review-modal statement-edit" id="statementEditModal" tabindex="-1"
+     data-bs-backdrop="static" aria-labelledby="edit-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" method="post" autocomplete="off" novalidate>
+            <div class="modal-header review-modal-header">
+                <div class="review-heading">
+                    <span class="review-heading-icon"><i class="bi bi-pencil-square" aria-hidden="true"></i></span>
+                    <div>
+                        <h2 class="modal-title" id="edit-title" tabindex="-1">Ekstreyi Düzenle</h2>
+                        <div class="modal-subtitle-sm" data-subtitle></div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <div data-status role="alert" tabindex="-1" hidden></div>
+                <div class="review-source-bar" hidden>
+                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                    <span class="review-filename"></span>
+                    <span class="review-unavailable"></span>
+                    <a target="_blank" rel="noopener" class="btn btn-modal-cancel btn-modal-compact">
+                        <span></span><i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                    </a>
+                </div>
+                <div data-editor hidden>
+                    <div class="review-groups">
+                        <section class="review-group" aria-labelledby="edit-card">
+                            <h3 id="edit-card"><i class="bi bi-credit-card" aria-hidden="true"></i>Kart ve tutarlar</h3>
+                            <div class="review-fields">
+                                {{ edit_field("bank_name","Banka adı","bank") }}
+                                {{ edit_field("card_last_4","Kartın son 4 hanesi","card") }}
+                                {{ edit_field("total_debt","Toplam borç","money") }}
+                                {{ edit_field("manual_payment","Ödenen","money") }}
+                            </div>
+                        </section>
+                        <section class="review-group" aria-labelledby="edit-dates">
+                            <h3 id="edit-dates"><i class="bi bi-calendar3" aria-hidden="true"></i>Ekstre tarihleri</h3>
+                            <div class="review-fields">
+                                {{ edit_field("statement_date","Hesap kesim tarihi","date") }}
+                                {{ edit_field("due_date","Son ödeme tarihi","date") }}
+                                {{ edit_field("next_statement_date","Sonraki hesap kesim tarihi","date") }}
+                            </div>
+                        </section>
+                    </div>
+                </div>
+                {% include "partials/statement_history.html" %}
+                <div class="review-warning" data-question tabindex="-1" role="alert" hidden>
+                    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i><strong>Değişiklikleri onaylayın</strong><span></span>
+                </div>
+            </div>
+            <div class="edit-summary-area" hidden>
+                <div class="edit-summary" role="status" aria-atomic="true">
+                    <button type="button" class="edit-link" data-changes-info>
+                        <i class="bi bi-info-circle" aria-hidden="true"></i><strong></strong>
+                    </button>
+                    <span></span>
+                    <button type="button" class="edit-link" data-reset><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Tümünü geri al</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="edit-link me-auto" data-history-open hidden>
+                    <i class="bi bi-clock-history" aria-hidden="true"></i>Değişiklik geçmişi <span class="edit-count"></span>
+                </button>
+                <span data-draft class="me-auto" hidden></span>
+                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal" data-cancel>Vazgeç</button>
+                <button type="submit" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button>
+                <button type="button" class="btn btn-modal-submit" data-back hidden><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Düzenlemeye dön</button>
+                <button type="button" class="btn btn-modal-submit" data-accept hidden>Onayla ve kaydet</button>
+            </div>
+        </form>
+    </div>
+</div>

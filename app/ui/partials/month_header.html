@@ -1,0 +1,44 @@
+<div class="month-header">
+    <div class="month-heading">
+        <button type="button" class="month-toggle" aria-expanded="true" aria-controls="month-{{ group.key }}">
+            <span class="month-toggle-icon"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+            {% if review %}<i class="bi bi-shield-exclamation month-title-icon" aria-hidden="true"></i>{% endif %}
+            <span>{{ group.label }}</span>
+        </button>
+        <span class="month-count">{{ group.statements|length }} ekstre</span>
+        {% if month_delayed_warnings %}
+        <button type="button" class="btn danger-month-button" data-bs-toggle="modal" data-bs-target="#delayedMailModal-{{ loop.index }}" title="Geciken ekstre maillerini gör">
+            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+            <span>Gecikme</span>
+            <span class="danger-count">{{ month_delayed_warnings|length }}</span>
+        </button>
+        {% endif %}
+    </div>
+    {% if not review %}
+    <div class="month-figures">
+        <div>
+            <span>{{ 'Bilinen ekstre toplamı' if group.unknown_count else 'Ekstre Toplamı' }}</span>
+            <strong>{{ group.total | money }}</strong>
+            {% if group.unknown_count %}<small>{{ group.unknown_count }} tutar bilinmiyor</small>{% endif %}
+        </div>
+        <div class="month-payment-badge" {% if group.payment_sections %}tabindex="0" data-bs-toggle="tooltip"{% endif %}>
+            <span>Ödenen</span>
+            <strong>{{ group.payment_total | money }}</strong>
+            {% if group.payment_sections %}
+            <template class="month-payment-tooltip-template">
+                <div class="month-payment-tooltip-content">
+                    {% for heading, rows in group.payment_sections %}
+                    <div class="month-payment-tooltip-section">
+                        <strong>{{ heading }} ({{ rows|length }})</strong>
+                        {% for row in rows %}
+                        <div class="month-payment-tooltip-row">{{ row }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </template>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>

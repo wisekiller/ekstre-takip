@@ -1,0 +1,51 @@
+import secrets
+
+from fastapi import HTTPException, Request
+
+from app.web.security import active_session
+from app.core.account_scope import current_account
+from app.core.account_settings import gemini_service_key
+
+
+def require_gemini():
+    if not gemini_service_key():
+        admin = current_account.get().role == "admin"
+        detail = ("Ayarlar → Entegrasyonlar bölümüne Gemini API anahtarınızı girin." if admin
+                  else "Gemini yapılandırması eksik. Yöneticinizle iletişime geçin.")
+        raise HTTPException(409, detail)
+
+
+class AuthenticationRequired(Exception):
+    pass
+
+
+def require_page_login(request: Request):
+    if current_account.get() is None or not active_session(request.session):
+        request.session.clear()
+        raise AuthenticationRequired()
+
+
+def require_api_login(request: Request):
+    if current_account.get() is None or not active_session(request.session):
+        request.session.clear()
+        raise HTTPException(status_code=401, detail="Oturum sona erdi. Yeniden giriş yapın.")
+
+
+def require_admin(request: Request):
+    require_api_login(request)
+    actor = current_account.get()
+    if not actor or actor.role != "admin":
+        raise HTTPException(status_code=403, detail="Bu işlem yönetici yetkisi gerektirir.")
+
+
+async def require_csrf(request: Request):
+    expected = request.session.get("notification_csrf_token", "")
+    supplied = request.headers.get("X-CSRF-Token", "")
+    content_type = request.headers.get("content-type", "").lower()
+    if not supplied and (
+        content_type.startswith("application/x-www-form-urlencoded")
+        or "multipart/form-data" in content_type
+    ):
+        supplied = str((await request.form()).get("csrf_token", ""))
+    if not expected or not secrets.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(status_code=400, detail="Geçersiz istek.")

@@ -1,0 +1,157 @@
+EKSTRE TAKİP
+Türkçe / English
+
+
+TÜRKÇE
+======
+
+Hak bildirimi
+-------------
+
+Copyright © 2026 wisekiller. Tüm hakları saklıdır.
+
+Kaynak kodunun herkese açık olması, bu projeye açık kaynak lisansı
+verildiği anlamına gelmez. Yürürlükteki mevzuatın ve GitHub hizmet
+koşullarının tanıdığı haklar saklıdır. Bunların dışında hak sahibinin
+önceden yazılı izni olmadan projeye ait özgün kodun, belgelerin ve
+diğer özgün içeriklerin kullanılması, çoğaltılması, değiştirilmesi
+veya dağıtılması için izin verilmez.
+
+Bu bildirim yalnızca projenin özgün içeriğini kapsar. Üçüncü taraf
+bileşenleri, markaları ve görselleri üzerindeki haklar ilgili sahiplerine
+aittir. Bu bileşenlerin kendi lisansları ve telif bildirimleri geçerlidir.
+
+Üçüncü taraf bileşenleri
+------------------------
+
+Web arayüzü
+
+Aşağıdaki yollar depo köküne göredir. Özgün lisans metinleri ve telif
+bildirimleri belirtilen dosyalarda yer alır.
+
+  Bootstrap 5.3.0 (MIT)
+    app/ui/vendor/bootstrap-5.3.0/LICENSE
+  Bootstrap paketindeki Popper (MIT)
+    app/ui/vendor/bootstrap-5.3.0/LICENSE.popper
+  Bootstrap Icons 1.11.0 (MIT)
+    app/ui/vendor/bootstrap-icons-1.11.0/LICENSE
+  Schibsted Grotesk (SIL Open Font License 1.1)
+    app/ui/vendor/schibsted-grotesk-v7/OFL.txt
+
+app/ui/images/ dizininde banka logoları bulunur. Proje bankalar adına
+sunulmaz. Bu belge, banka adlarını, logolarını veya diğer üçüncü taraf
+görsellerini kullanmak için izin vermez.
+
+Python ve Linux
+
+app/requirements.txt doğrudan Python bağımlılıklarını ve sürümlerini
+listeler. Lisans ve telif bildirimleri ilgili paketlerin dağıtım
+bilgilerinde ve varsa lisans dosyalarında bulunur.
+
+Linux kurucusu Python, Poppler, Tesseract ve Türkçe dil verisi, Pango,
+HarfBuzz, DejaVu yazı tipleri ve yardımcı sistem paketlerini dağıtımın
+paket yöneticisiyle kurar. Debian'da paket bildirimleri
+/usr/share/doc/<paket>/copyright dosyalarında bulunur.
+
+Windows paketi
+
+app/windows/build.py sürümleri ve indirme kaynaklarını belirtir.
+Kurulum dizinine göre ilgili dosyalar ve dizinler aşağıda listelenmiştir.
+
+  Gömülü CPython
+    runtime/LICENSE.txt
+  Python paketleri (pypdfium2 ve tesserocr dahil)
+    runtime/packages/ altındaki paketler ve *.dist-info dizinleri
+  Türkçe Tesseract modeli
+    runtime/tessdata/LICENSE
+  WeasyPrint Windows dağıtımının kendi lisans bildirimi
+    runtime/pango/LICENSE
+
+WeasyPrint dağıtımından alınan yerel kitaplıklar arasında Pango, GLib,
+GIO, GObject, HarfBuzz, FreeType, Fontconfig, FriBidi, Graphite2, libthai,
+libdatrie, PCRE2, Expat, libffi, libiconv, libintl, libpng, Brotli, bzip2,
+zlib ile GCC, libstdc++ ve winpthreads çalışma zamanı bileşenleri bulunur.
+WeasyPrint'in lisansı bu kitaplıkların tamamını kapsamaz.
+
+Bu envanter özgün lisans metinlerinin yerine geçmez. İkili paket yeniden
+dağıtılmadan önce her bileşenin dağıtılan sürümü için lisans metni,
+telif bildirimi ve varsa karşılık gelen kaynak kodu sağlama koşulları
+ayrıca incelenmelidir.
+
+
+ENGLISH
+========
+
+Copyright notice
+----------------
+
+Copyright © 2026 wisekiller. All rights reserved.
+
+Public access to the source code does not grant an open source license.
+Rights granted by applicable law and the GitHub Terms of Service remain
+unaffected. Except for those rights, no permission is granted to use,
+reproduce, modify or distribute the project's original code, documentation
+or other original content without the copyright holder's prior written
+permission.
+
+This notice applies only to the project's original content. The rights
+to third-party components, trademarks and images belong to their respective
+owners. Those components remain subject to their own licenses and copyright
+notices.
+
+Third-party notices
+-------------------
+
+Web interface
+
+The following paths are relative to the repository root. The files contain
+the original license texts and copyright notices.
+
+  Bootstrap 5.3.0 (MIT)
+    app/ui/vendor/bootstrap-5.3.0/LICENSE
+  Popper bundled with Bootstrap (MIT)
+    app/ui/vendor/bootstrap-5.3.0/LICENSE.popper
+  Bootstrap Icons 1.11.0 (MIT)
+    app/ui/vendor/bootstrap-icons-1.11.0/LICENSE
+  Schibsted Grotesk (SIL Open Font License 1.1)
+    app/ui/vendor/schibsted-grotesk-v7/OFL.txt
+
+The app/ui/images/ directory contains bank logos. This project is not
+offered on behalf of the banks. This document grants no permission to
+use bank names, logos or other third-party images.
+
+Python and Linux
+
+The app/requirements.txt file lists the direct Python dependencies and
+their versions. See each package's distribution metadata and accompanying
+license files, where available, for license and copyright notices.
+
+The Linux installer uses the distribution's package manager to install
+Python, Poppler, Tesseract and its Turkish language data, Pango, HarfBuzz,
+DejaVu fonts and supporting system packages. On Debian, package notices
+are available at /usr/share/doc/<package>/copyright.
+
+Windows package
+
+The build script at app/windows/build.py specifies versions and download
+sources. The paths below are relative to the installation directory.
+
+  Embedded CPython
+    runtime/LICENSE.txt
+  Python packages (including pypdfium2 and tesserocr)
+    Packages and *.dist-info directories under runtime/packages/
+  Turkish Tesseract model
+    runtime/tessdata/LICENSE
+  License notice for the WeasyPrint Windows distribution itself
+    runtime/pango/LICENSE
+
+Native libraries taken from the WeasyPrint distribution include Pango,
+GLib, GIO, GObject, HarfBuzz, FreeType, Fontconfig, FriBidi, Graphite2,
+libthai, libdatrie, PCRE2, Expat, libffi, libiconv, libintl, libpng,
+Brotli, bzip2, zlib and runtime components from GCC, libstdc++ and
+winpthreads. The WeasyPrint license does not cover all these libraries.
+
+This inventory does not replace the original license texts. Before
+redistributing a binary package, review the requirements for each
+distributed component version, including those for providing license
+texts, copyright notices and corresponding source code where applicable.

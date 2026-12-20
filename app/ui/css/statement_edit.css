@@ -1,0 +1,111 @@
+.statement-edit {--group-accent:var(--primary)}
+.review-modal {
+    --edit-tint:color-mix(in srgb,var(--primary) 12%,transparent);
+    --edit-notice:#ffad62;
+    --edit-help-height:22px;
+}
+[data-bs-theme="light"] .review-modal {--edit-notice:#994100}
+/* Bootstrap ekran yüksekliğini sınırlar ve yalnızca modal-body alanını kaydırır. */
+.review-modal .modal-content:has([data-editor]:not([hidden]), [data-history]:not([hidden])) {
+    height:min(46rem, 100%);
+}
+.statement-edit .review-source-bar {margin-bottom:18px}
+.review-modal [data-status]:not([hidden]) {padding:0 0 14px;color:var(--muted)}
+.review-modal [data-status].edit-error {color:var(--danger-text)}
+.edit-label,.history-tools,.review-modal [data-history] summary,.edit-link {
+    display:flex;align-items:center;gap:9px;
+}
+.history-tools {justify-content:space-between}
+.edit-label {gap:3px}
+.edit-label [data-payment-info] {width:24px;height:24px;justify-content:center}
+.edit-label {min-height:24px;margin-bottom:4px}
+.statement-edit .review-fields {row-gap:0}
+.statement-edit .review-field {min-width:0}
+.statement-edit [data-edit-field="bank_name"] {padding-bottom:var(--edit-help-height)}
+.edit-field-error {display:block;min-height:var(--edit-help-height);padding-top:2px;color:var(--danger-text);font-size:12px;line-height:15px}
+.statement-edit .modal-body:has([data-editor]:not([hidden])) {padding-bottom:0}
+.edit-label .review-label {margin:0}
+.edit-link {
+    border:0;padding:0;background:transparent;color:var(--primary);font-weight:600;
+    line-height:1.5;font-size:12px;gap:5px;white-space:nowrap;
+}
+.edit-link i {font-size:16px;line-height:1.2}
+.edit-link:hover {text-decoration:underline;text-underline-offset:3px}
+.review-modal :is(.edit-link,summary):focus-visible {outline:2px solid var(--primary);outline-offset:3px}
+.review-modal [data-history] details[open] summary {
+    padding:10px 12px;border-left:4px solid var(--primary);background:var(--edit-tint);border-radius:var(--radius-sm);
+}
+.edit-summary-area {flex:none;padding:0 22px 14px;background:#101827}
+[data-bs-theme="light"] .edit-summary-area {background:var(--input)}
+.edit-summary {
+    display:grid;align-items:center;gap:9px;grid-template-columns:auto minmax(0,1fr) auto;
+    padding:6px 12px;border-inline-start:3px solid #f58d35;border-radius:var(--radius-sm);
+    color:var(--edit-notice);background:color-mix(in srgb,#f58525 13%,transparent);font-size:13px;
+}
+.edit-summary.is-empty {visibility:hidden}
+.edit-summary strong {white-space:nowrap}
+.edit-summary span {white-space:nowrap;color:var(--text-secondary)}
+.edit-summary .edit-link {min-height:28px;color:inherit}
+.edit-summary [data-changes-info] {font-size:inherit}
+.review-modal [data-history] summary .bi-clock-history,
+.statement-edit .is-changed .bi-chevron-down {color:var(--primary)}
+.statement-edit .is-changed .review-control {
+    border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,var(--input));
+}
+.review-modal .modal-footer .edit-link {font-size:13px;gap:8px;color:var(--text-secondary);min-height:36px}
+.review-modal .modal-footer .edit-link:hover {color:var(--primary)}
+.review-modal [data-draft] {font-size:13px;font-weight:600;color:var(--edit-notice)}
+.review-modal [data-draft]::before {
+    content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:9px;
+}
+.review-modal .edit-count {background:var(--hover);border:1px solid var(--border);font-weight:600;font-size:12px;padding:2px 7px;border-radius:6px}
+.statement-edit .review-warning {margin:0}
+.history-tools {margin:14px 0;color:var(--text-secondary);font-size:13px}
+.history-tools strong {color:var(--text);font-size:16px}
+.history-tools [data-history-sort] {font-size:13px;min-height:32px;color:var(--text-secondary)}
+.history-tools [data-history-sort]:hover {color:var(--primary)}
+.history-tools nav {display:flex;gap:6px}
+.history-tools nav button.btn {min-width:30px;min-height:32px;padding:3px 8px;font-size:13px}
+.history-tools nav button[aria-current] {border-color:var(--primary);background:var(--edit-tint);color:var(--primary)}
+.review-modal [data-history] details {border-bottom:1px solid var(--border)}
+.review-modal [data-history] summary {padding:12px 16px;list-style:none;line-height:1.5;cursor:pointer;font-size:14px;color:var(--text)}
+.review-modal [data-history] summary:hover {background:var(--hover)}
+.review-modal [data-history] summary::-webkit-details-marker {display:none}
+.review-modal [data-history] summary strong {min-width:36%;font-weight:600}
+.review-modal [data-history] summary span {font-size:13px;color:var(--text-secondary)}
+.review-modal [data-history] summary .bi-clock-history {font-size:17px}
+.review-modal [data-history] details[open] .bi-chevron-down {transform:rotate(180deg)}
+.review-modal [data-history] table {table-layout:fixed;width:96%;margin:4px auto 14px;font-size:13px}
+.review-modal [data-history] :is(td,th) {text-align:left;padding:9px 6px;overflow-wrap:anywhere;color:var(--text-secondary)}
+.review-modal [data-history] tbody tr {border-top:1px solid var(--border)}
+.review-modal [data-history] tbody :is(th,td:last-child) {color:var(--text);font-weight:600}
+.review-modal [data-history] td:last-child {position:relative;padding-left:20px}
+.review-modal [data-history] td:last-child::before {content:"→";position:absolute;left:0;color:var(--primary)}
+@media(max-width:767.98px) {
+    .edit-summary {grid-template-columns:1fr auto}
+    .edit-summary span {display:none}
+    .edit-summary-area {padding:0 16px 10px}
+    .statement-edit .review-groups {gap:2px}
+    .review-modal [data-history] summary {padding:10px;font-size:13px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px}
+    .review-modal [data-history] summary span {grid-column:2;justify-self:start;font-size:12px}
+    .review-modal [data-history] summary .bi-chevron-down {grid-column:3;grid-row:1/3}
+    .review-modal [data-history] table {width:100%;font-size:12px}
+    .review-modal [data-history] :is(td,th) {padding:8px 4px}
+    .review-modal [data-history] td:last-child {padding-left:4px}
+    .review-modal [data-history] td:last-child::before {content:none}
+    .history-tools {flex-wrap:wrap;gap:6px}
+    .review-modal .modal-footer {column-gap:6px}
+    .review-modal .modal-footer>.btn {font-size:12px;padding-inline:10px}
+}
+@media(max-width:410px) {
+    .statement-edit {--edit-help-height:32px}
+}
+@media(max-width:520px) {
+    .review-modal .modal-footer .edit-link,.review-modal [data-draft] {flex-basis:100%;min-height:26px;justify-content:center;text-align:center}
+    .review-modal .modal-footer>.btn {flex:1;line-height:1.4;white-space:normal}
+    .edit-summary {gap:4px;padding:4px 8px;font-size:12px}
+    .edit-summary .edit-link {gap:3px}
+    .edit-label .edit-link {min-height:24px}
+    .statement-edit .review-source-bar {flex-wrap:wrap}
+    .statement-edit [data-pages] {justify-content:center}
+}

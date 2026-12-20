@@ -1,0 +1,104 @@
+{% macro integration_field(label, name, icon, kind="text", help="", help_url="") %}
+<div class="col-sm-6">
+    <label class="form-label" for="integration-{{ name }}">{{ label }}</label>
+    {% if help_url %}
+    <a class="integration-help text-decoration-none" href="{{ help_url }}" target="_blank" rel="noopener noreferrer"
+       data-bs-toggle="tooltip" data-bs-placement="top" title="{{ help }}" aria-label="{{ help }} (yeni sekmede açılır)"><i class="bi bi-info-circle" aria-hidden="true"></i></a>
+    {% elif help %}
+    <button type="button" class="integration-help" data-bs-toggle="tooltip" data-bs-placement="top" title="{{ help }}" aria-label="{{ help }}"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
+    {% endif %}
+    <div class="field-group">
+        <span class="field-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
+        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% endif %} autocomplete="off">
+        {% if kind == "password" %}
+        <button class="password-toggle" type="button" data-integration-secret="{{ name }}" aria-label="{{ label }} göster" aria-pressed="false" title="Göster"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+<section class="settings-section settings-section-compact" data-settings-panel="integrations" hidden>
+    <div class="settings-section-heading"><span><i class="bi bi-plug"></i></span><div><strong>Entegrasyonlar</strong><small>Bu ayarlar yalnızca hesabınıza uygulanır.</small></div></div>
+    <form id="personalIntegrationsForm">
+        <div class="settings-section-content">
+            <p class="settings-gmail-notice mb-3"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><span>Mail taraması şu anda yalnızca <strong>Gmail hesaplarını</strong> destekliyor.</span></p>
+            <div class="row g-3">
+                {% if is_admin %}
+                {{ integration_field("Uygulama Adı", "app_name", "bi-window") }}
+                {{ integration_field("Gemini API anahtarı", "gemini_api_key", "bi-stars", "password",
+                                     "Google AI Studio’da API anahtarı oluştur", "https://aistudio.google.com/apikey") }}
+                {% endif %}
+                {{ integration_field("IMAP e-posta adresi", "email_user", "bi-person") }}
+                {{ integration_field("IMAP uygulama parolası", "email_password", "bi-key", "password", "Gmail’e girişte kullandığınız parolayı girmeyin. Google hesabınızdan oluşturduğunuz uygulama parolasını kullanın.") }}
+                {{ integration_field("Mail klasörü", "mail_folder", "bi-folder") }}
+                {{ integration_field("Telegram sohbet kimliği", "telegram_chat_id", "bi-chat-dots") }}
+                {{ integration_field("Telegram bot anahtarı", "telegram_bot_token", "bi-telegram", "password") }}
+            </div>
+            <p id="gmailAddressError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>
+            <div class="settings-option-row mt-3">
+                <div class="settings-option-icon"><i class="bi bi-credit-card"></i></div>
+                <div class="settings-option-copy"><strong>Kart sahipleri</strong><small>Kartlara verdiğiniz adları ekstre listesinde gösterir.</small></div>
+                <div class="form-check form-switch settings-option-switch">
+                    <input type="checkbox" class="form-check-input" id="cardOwnersEnabled" role="switch" aria-controls="cardOwnerEditor">
+                    <label class="visually-hidden" for="cardOwnersEnabled">Kart sahiplerini göster</label>
+                </div>
+            </div>
+            <div id="cardOwnerEditor" class="card-owner-editor" hidden>
+                <p class="small text-secondary mb-2">Bankayı seçin, kartın son dört hanesini ve adını girip artıya basın.</p>
+                <div id="cardOwnerRows" class="d-grid gap-2"></div>
+                <p id="cardOwnerError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>
+            </div>
+            <template id="cardOwnerRowTemplate">
+                <div class="card-owner-row">
+                    <div class="owner-bank-field">
+                        <span class="field-label">Banka</span>
+                        {{ bank_picker(owner=true) }}
+                    </div>
+                    <label><span class="field-label">Son 4 hane</span><input type="text" class="form-control" data-card-last4 inputmode="numeric" maxlength="4" placeholder="1234"></label>
+                    <label><span class="field-label">Kart adı</span><input type="text" class="form-control" data-card-owner maxlength="100" placeholder="Örnek: Aile kartı"></label>
+                    <div class="card-owner-actions">
+                        <button type="button" class="settings-inline-action cancel" data-remove-card aria-label="Kartı kaldır" title="Kartı kaldır"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                        <button type="button" class="settings-inline-action save" data-add-card aria-label="Kartı ekle" title="Kartı ekle" disabled><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+                    </div>
+                </div>
+            </template>
+        </div>
+        <div class="settings-section-actions"><button type="submit" id="saveIntegrations" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
+    </form>
+</section>
+{% if is_admin %}
+<section class="settings-section settings-section-compact" data-settings-panel="users" hidden>
+    <div class="settings-section-heading"><span><i class="bi bi-people"></i></span><div><strong>Kullanıcı Yönetimi</strong><small>Hesap oluşturun, rolünü ve erişim durumunu yönetin.</small></div></div>
+    <div class="settings-section-content">
+        <form id="managedUserForm" class="managed-user-form">
+            <h6><i class="bi bi-person-plus me-2" aria-hidden="true"></i>Yeni kullanıcı</h6>
+            <div class="row g-3 align-items-end">
+                <div class="col-sm">
+                    <label class="form-label" for="managedUsername">Kullanıcı adı</label>
+                    <div class="field-group"><span class="field-icon" aria-hidden="true"><i class="bi bi-person"></i></span><input id="managedUsername" name="username" class="form-control" required autocomplete="off"></div>
+                </div>
+                <div class="col-sm">
+                    <label class="form-label" for="managedPassword">Parola</label>
+                    <div class="field-group"><span class="field-icon" aria-hidden="true"><i class="bi bi-key"></i></span><input id="managedPassword" name="password" type="password" minlength="{{ settings.min_password_length }}" class="form-control" required autocomplete="new-password"></div>
+                </div>
+                <div class="col-12 col-sm-auto d-grid"><button type="submit" class="btn btn-modal-submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Kullanıcı ekle</button></div>
+            </div>
+        </form>
+        <div class="d-flex align-items-center justify-content-between gap-2 mt-4 mb-2">
+            <h6 class="mb-0">Kayıtlı kullanıcılar</h6><span id="managedUsersCount" class="settings-selected-count"></span>
+        </div>
+        <div id="managedUsersList" class="managed-user-list" aria-live="polite"></div>
+        <template id="managedUserActionsTemplate">
+            <div class="dropdown managed-user-actions statement-actions">
+                <button class="btn action-menu-button" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
+                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button class="dropdown-item" type="button" data-user-status></button></li>
+                    <li><button class="dropdown-item" type="button" data-user-operations aria-haspopup="dialog" aria-controls="managedUserActionsModal">Kullanıcı işlemleri</button></li>
+                </ul>
+            </div>
+        </template>
+    </div>
+</section>
+{% endif %}

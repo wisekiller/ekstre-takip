@@ -1,0 +1,223 @@
+from app.statements.banks import BANKS
+from datetime import time
+import json
+import re
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func
+from sqlmodel import Session, select
+
+from app.core.auth import USERNAME_PATTERN, hash_password, validate_new_password
+from app.core.account_scope import account_scope, current_account
+from app.core.account_settings import SECRET_FIELDS, gemini_service_key, integration_settings, save_integration_settings, shared_panel_name
+from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
+from app.core.locking import file_lock
+from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
+from app.integrations.telegram import ensure_telegram_webhook, telegram_is_configured
+from app.persistence.activity import log_application_activity
+from app.persistence.database import engine, account_session
+from app.persistence.models import AppUser, AuthSession, CardBankName
+from app.web.dependencies import require_admin, require_api_login, require_csrf
+
+
+router = APIRouter(prefix="/settings", tags=["settings"])
+ADMIN_INTEGRATION_FIELDS = {"app_name", "gemini_api_key"}
+
+
+def _hidden_integration_fields():
+    return ADMIN_INTEGRATION_FIELDS if current_account.get().role != "admin" else set()
+
+
+class UserChange(BaseModel):
+    active: bool
+    role: Literal["admin", "user"] | None = None
+
+
+class UserCreate(BaseModel):
+    username: str = Field(pattern=USERNAME_PATTERN)
+    password: str = Field(max_length=1024)
+
+
+class UserPermissions(BaseModel):
+    disabled_features: set[Feature] | None = None
+    role: Literal["admin", "user"] | None = None
+
+
+def _invalidate_sessions(db, user):
+    user.session_version += 1
+    db.exec(delete(AuthSession).where(AuthSession.user_id == user.id))
+
+
+def _summary(user):
+    return {"id": user.id, "username": user.username, "role": user.role, "active": user.active,
+            "protected": user.username == APP_USER or user.id == current_account.get().id,
+            "disabled_features": sorted(disabled_features(user.disabled_features))}
+
+
+@router.get("/users", dependencies=[Depends(require_admin)])
+def list_users():
+    with Session(engine) as db:
+        return {
+            "items": [_summary(user) for user in db.exec(select(AppUser).order_by(AppUser.id)).all()],
+            "features": [{"key": feature.value, "label": label, "description": FEATURE_DESCRIPTIONS[feature]}
+                         for feature, label in FEATURE_LABELS.items()],
+        }
+
+
+@router.post("/users", dependencies=[Depends(require_admin), Depends(require_csrf)], status_code=201)
+def create_user(body: UserCreate):
+    try:
+        validate_new_password(body.password, MIN_PASSWORD_LENGTH)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with file_lock("auth-users"), Session(engine) as db:
+        if db.exec(select(AppUser.id).where(func.lower(AppUser.username) == body.username.lower())).first():
+            raise HTTPException(409, "Bu kullanıcı adı zaten kayıtlı.")
+        user = AppUser(username=body.username, password_hash=hash_password(body.password), role="user")
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        result = _summary(user)
+    log_application_activity("Kullanıcı oluşturuldu", body.username)
+    return result
+
+
+@router.post("/users/{user_id}/status", dependencies=[Depends(require_admin), Depends(require_csrf)])
+def change_user_status(user_id: int, change: UserChange):
+    with file_lock("auth-users"), Session(engine) as db:
+        user = db.get(AppUser, user_id)
+        if not user:
+            raise HTTPException(404, "Kullanıcı bulunamadı.")
+        role = change.role or user.role
+        if (not change.active or role != "admin") and (user.id == current_account.get().id or user.username == APP_USER):
+            raise HTTPException(409, "Bu yönetici hesabının rolü veya erişimi değiştirilemez.")
+        if user.active != change.active or user.role != role:
+            user.active = change.active
+            user.role = role
+            _invalidate_sessions(db, user)
+            db.commit()
+            db.refresh(user)
+        result = _summary(user)
+    log_application_activity("Kullanıcı durumu güncellendi",
+                             f"{result['username']} · {result['role']} · {'aktif' if change.active else 'pasif'}")
+    return result
+
+
+@router.post("/users/{user_id}/permissions", dependencies=[Depends(require_admin), Depends(require_csrf)])
+def change_user_permissions(user_id: int, change: UserPermissions):
+    if change.role is None and change.disabled_features is None:
+        raise HTTPException(422, "Rol veya izin seçimi gerekli.")
+    with file_lock("auth-users"), Session(engine) as db:
+        user = db.get(AppUser, user_id)
+        if not user:
+            raise HTTPException(404, "Kullanıcı bulunamadı.")
+        if _summary(user)["protected"]:
+            raise HTTPException(409, "Bu yönetici hesabının izinleri değiştirilemez.")
+        if change.role is not None and change.role != user.role:
+            user.role = change.role
+            _invalidate_sessions(db, user)
+        if change.disabled_features is not None:
+            user.disabled_features = json.dumps(sorted(feature.value for feature in change.disabled_features))
+        db.commit()
+        db.refresh(user)
+        result = _summary(user)
+    log_application_activity("Kullanıcı izinleri güncellendi", f"{result['username']} · {result['role']}")
+    return result
+
+
+def _other_banks(owners):
+    # Kart sahibi seçimi, yalnız hesabın kaydettiği diğer bankaları da tanır.
+    with account_session() as db:
+        names = dict(db.exec(select(CardBankName.bank_key, CardBankName.bank_name)
+                             .where(CardBankName.bank_key.not_in(BANKS))).all())
+    names.pop("", None)
+    for card in owners:
+        key, sep, _ = card.partition(":")
+        if sep and key and key not in BANKS:
+            names.setdefault(key, key)
+    return names
+
+
+@router.get("/integrations", dependencies=[Depends(require_api_login)])
+def get_integrations():
+    values = integration_settings()
+    hidden = _hidden_integration_fields()
+    if "app_name" not in hidden:
+        values["app_name"] = shared_panel_name()
+    return {
+        "values": {key: value for key, value in values.items() if key not in SECRET_FIELDS | hidden},
+        "configured": {key: bool(values[key]) for key in SECRET_FIELDS - hidden},
+        "gemini_model": SETTINGS.gemini_model,
+        "gemini_ready": "gemini_api_key" not in hidden and bool(gemini_service_key()),
+        "other_banks": _other_banks(values.get("card_owners", {})),
+        "telegram_configured": telegram_is_configured(),
+    }
+
+
+@router.post("/integrations/secret/{field}", dependencies=[Depends(require_api_login), Depends(require_csrf)])
+def reveal_integration_secret(field: str):
+    if field not in SECRET_FIELDS or field in _hidden_integration_fields():
+        raise HTTPException(404, "Bu alan bulunamadı.")
+    return JSONResponse({"value": integration_settings()[field]}, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/integrations", dependencies=[Depends(require_api_login), Depends(require_csrf)])
+def update_integrations(changes: dict):
+    with file_lock("auth-users"):
+        values = integration_settings()
+        if changes.keys() & _hidden_integration_fields():
+            raise HTTPException(403, "Bu ayar yönetici yetkisi gerektirir.")
+        if set(changes) - (values.keys() | {"app_name"}):
+            raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
+        for key, value in changes.items():
+            if key == "card_owners_enabled":
+                if type(value) is not bool:
+                    raise HTTPException(400, "Kart sahipleri ayarı açık veya kapalı olmalı.")
+            elif key == "card_owners":
+                allowed = BANKS.keys() | _other_banks(values.get("card_owners", {})).keys()
+                if not isinstance(value, dict) or any(
+                    card.partition(":")[0] not in allowed or not re.fullmatch(r"[0-9]{4}", card.partition(":")[2])
+                    or not isinstance(owner, str) or not owner.strip() or len(owner) > 100
+                    for card, owner in value.items()
+                ):
+                    raise HTTPException(400, "Kart eşlemesi dört rakam ve dolu bir ad içermeli.")
+            elif not isinstance(value, str) or len(value) > 2048 or any(c in value for c in "\r\n"):
+                raise HTTPException(400, "Geçersiz entegrasyon değeri.")
+            elif key == "gemini_api_key":
+                value = value.strip()
+            elif key == "email_user":
+                value = value.strip()
+                if value:
+                    if "@" not in value:
+                        value += "@gmail.com"
+                    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*@gmail\.com", value, re.IGNORECASE):
+                        raise HTTPException(400, "Mail taraması şu an yalnızca @gmail.com adreslerini destekler.")
+            elif key.endswith("_time"):
+                try:
+                    value = time.fromisoformat(value).strftime("%H:%M")
+                except ValueError as exc:
+                    raise HTTPException(400, "Saat SS:DD biçiminde olmalı.") from exc
+            values[key] = value
+        bot_id = values["telegram_bot_token"].partition(":")[0]
+        if bot_id:
+            actor_id = current_account.get().id
+            with Session(engine) as db:
+                for user in db.exec(select(AppUser).where(AppUser.id != actor_id)).all():
+                    with account_scope(user):
+                        if integration_settings()["telegram_bot_token"].partition(":")[0] == bot_id:
+                            raise HTTPException(409, "Bu Telegram botu başka bir hesaba bağlı.")
+        panel_name = values.pop("app_name").strip() if "app_name" in changes else None
+        save_integration_settings(values, panel_name=panel_name)
+    if {"card_owners", "card_owners_enabled"} & changes.keys():
+        from app.persistence.database import account_session
+        from app.persistence.files import queue_archive_refresh
+        with file_lock("pdf-processing"), account_session() as db:
+            queue_archive_refresh(db)
+            db.commit()
+    if {"telegram_bot_token", "telegram_chat_id"} & changes.keys() and bot_id:
+        ensure_telegram_webhook(force=True)
+    log_application_activity("Entegrasyon ayarları güncellendi", "Kişisel entegrasyon ayarları kaydedildi.")
+    return get_integrations()

@@ -1,0 +1,74 @@
+﻿# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa
+id_ed25519
+
+# Logs, dumps and backup archives
+*.log
+*.log.*
+*.bak
+*.backup
+*.sql
+*.sql.gz
+*.dump
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+/backups/
+
+# Databases and SQLite temporary files
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite3-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# User uploads and runtime locks
+/archive-backups/
+/data/
+/.ekstre-maintenance/
+/.ekstre-reinstall
+/.ekstre-*
+uploads/*
+!uploads/.gitkeep
+locks/*
+!locks/.gitkeep
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Yerel sürüm günlüğü, iş akışları ve test bağımlılıkları
+/CHANGELOG.md
+/CHANGELOG_OLD.md
+/PROJE_REHBERI.md
+/.github/workflows/
+/requirements-dev.txt
+
+# Yerel ajan ayarları ve üretilen Graphify çıktıları
+/.agents/
+/AGENTS.md
+/graphify-out/
+/tests/

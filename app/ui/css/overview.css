@@ -1,0 +1,200 @@
+/* Üst araç çubuğu */
+.page-container {
+    --line: rgba(255,255,255,.09);
+}
+.month-figures,.month-count,.statement-table td {font-variant-numeric:tabular-nums}
+[data-bs-theme="light"] .page-container {
+    --line: var(--border-light);
+}
+.top-header {border-color:var(--line); margin-bottom:20px}
+.top-actions {
+    display:grid;
+    grid-template-columns:minmax(175px,320px) auto var(--control-height) auto;
+    align-items:center;
+    gap:10px;
+}
+.top-actions .top-action-control {font-size:14px}
+.user-menu-button {gap:7px; padding-inline:13px; max-width:170px}
+.user-menu-button span {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.user-menu-button .bi,.notification-button .bi {font-size:17px}
+.user-menu-button.dropdown-toggle::after {margin:0}
+.brand-title {overflow-wrap:anywhere}
+
+/* Ay panelleri */
+.month-card,.empty-state {
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    margin-bottom:14px;
+}
+.month-header,.month-heading,.month-toggle,.statement-empty {
+    display:flex;
+    align-items:center;
+}
+.month-header {gap:16px; justify-content:space-between; padding:14px 20px; min-height:60px}
+.month-heading {gap:12px; flex-wrap:wrap}
+.month-toggle {
+    padding:0;
+    gap:10px;
+    min-height:32px;
+    border:0;
+    background:none;
+    color:var(--text);
+    font-size:16px;
+    font-weight:700;
+    letter-spacing:-.015em;
+}
+.month-toggle:hover {color:var(--primary)}
+.month-toggle-icon {font-size:14px; color:var(--muted); transition:transform .18s ease}
+.month-toggle-icon.closed {transform:rotate(-90deg)}
+.month-count {
+    background:var(--table-head);
+    color:var(--text-secondary);
+    font-weight:600;
+    font-size:12px;
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:3px 10px;
+}
+.review-month {border-color:var(--warning-border); margin-bottom:20px}
+.review-month .month-header {
+    background:linear-gradient(90deg,var(--warning-bg),transparent 85%);
+    border-radius:13px 13px 0 0;
+}
+.review-month .month-header:has([aria-expanded="false"]) {border-radius:inherit}
+.review-month .month-title-icon,.review-month .month-count,.extract-warning {color:var(--warning-text)}
+.review-month .month-count {border-color:var(--warning-border); background:var(--warning-bg)}
+.month-figures {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(154px,auto));
+    align-items:center;
+    gap:28px;
+    text-align:right;
+    color:var(--muted);
+    font-size:12px;
+}
+.month-figures strong {display:block; color:var(--text); font-size:15px; font-weight:650; margin-top:2px}
+.month-payment-badge strong {color:var(--success-text)}
+.month-payment-badge[data-bs-toggle] {cursor:help}
+.month-payment-badge[data-bs-toggle] > span {border-bottom:1px dotted var(--muted)}
+.statement-empty {gap:12px; justify-content:center; color:var(--muted); padding:22px 16px; font-size:14px}
+.statement-empty > i {font-size:22px}
+.month-content {border-top:1px solid var(--line)}
+
+/* Ekstre tablosu */
+.statement-table {
+    margin:0;
+    --bs-table-color:var(--text-secondary);
+    --bs-table-bg:transparent;
+    --bs-table-border-color:var(--line);
+    --bs-table-hover-bg:var(--hover);
+    font-size:14px;
+}
+.statement-table th {
+    background:var(--table-head);
+    color:var(--muted);
+    font-size:12px;
+    font-weight:600;
+    padding:11px 10px;
+    white-space:nowrap;
+}
+.statement-table .sort-icon {opacity:.5; margin-left:3px; font-size:10px}
+.statement-table td {padding:12px 10px; background:transparent}
+.statement-table tbody tr:last-child td {border-bottom:none}
+.statement-table tbody tr:last-child td:first-child {border-bottom-left-radius:14px}
+.statement-table tbody tr:last-child td:last-child {border-bottom-right-radius:14px}
+.statement-table tbody tr:hover td {background:var(--hover)}
+.statement-table :is(td,th):first-child {padding-left:20px}
+.statement-table :is(td,th):nth-last-child(-n+2) {text-align:center}
+.statement-table :is(td,th):last-child {width:70px; padding-inline:8px 14px}
+.statement-table td.debt {font-weight:650; color:var(--text); white-space:normal}
+.debt > span:first-child {display:inline-block; overflow-wrap:anywhere; max-width:100%}
+.missing-value {font-weight:400; color:var(--muted); opacity:.6}
+.bank-name {font-size:14px; flex-wrap:wrap; row-gap:4px}
+.bank-cell {min-width:0}
+.card-number {font-size:12px; font-weight:500; white-space:normal; overflow-wrap:anywhere}
+.card-number.missing-card {padding:2px 6px; font-size:11px; background:var(--table-head); border-radius:5px; letter-spacing:0; align-self:flex-start}
+.extract-warning {margin-left:7px; cursor:help; font-size:12px}
+.statement-table .status-btn {min-width:108px; height:35px; white-space:nowrap; font-size:12.5px}
+.status-btn.btn-review {
+    background:rgba(59,130,246,.13);
+    --bs-btn-active-border-color:rgba(96,165,250,.27);
+    border:1px solid var(--bs-btn-active-border-color);
+    color:#96c5ff;
+}
+.status-btn.btn-review:hover,.status-btn.btn-review:active {background:rgba(59,130,246,.26); color:#dbeafe}
+.mobile-sort-toggle {display:none}
+.telegram-chat-toggle:hover {transform:translateY(-2px)}
+@media (max-width:1410px) {
+    .telegram-chat-toggle {width:46px; height:46px; right:12px; bottom:16px}
+}
+@media (max-width:1359.98px) {
+    .telegram-chat-toggle {position:static; margin:-78px max(18px,calc((100vw - 1216px)/2)) 18px auto}
+}
+@media (min-width:1080px) {
+    .statement-table thead.collapse {display:table-header-group}
+}
+@media (max-width:1079.98px) {
+    .top-actions {grid-template-columns:minmax(0,1fr) auto var(--control-height) auto; width:100%}
+    .month-header {flex-wrap:wrap}
+    .month-figures {gap:16px; grid-template-columns:repeat(2,minmax(125px,auto))}
+    .mobile-sort-toggle {display:flex; justify-content:space-between; align-items:center; width:100%; padding:10px 15px; color:var(--primary); font-size:13px}
+    .mobile-sort-label {color:var(--muted); font-size:12px}
+    .statement-table,.statement-table tbody,.statement-table thead.show {display:block}
+    .statement-table thead tr {display:flex; gap:6px; flex-wrap:wrap; padding:0 14px 12px}
+    .statement-table thead th.sortable {width:auto; padding:7px 9px; border:0; border-radius:6px}
+    .statement-table thead th:last-child {display:none}
+    .statement-table .statement-row {
+        display:grid;
+        grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;
+        align-items:center;
+        padding:14px 16px;
+        gap:12px 10px;
+        border-top:1px solid var(--line);
+    }
+    .statement-table .statement-row td {padding:0; border:0; width:auto; text-align:left; white-space:normal!important}
+    .statement-table .statement-row:hover td {background:transparent}
+    .statement-row td:first-child {grid-column:1/3}
+    .statement-row .statement-menu {grid-column:3; grid-row:1; justify-self:end}
+    .statement-row .action-menu-button {height:42px; width:42px}
+    .statement-row td:nth-child(3) {grid-area:2/1}
+    .statement-row td:nth-child(4) {grid-area:2/2/3/4}
+    .statement-row td:nth-child(2) {grid-area:3/1}
+    .statement-row td:nth-child(5) {grid-area:3/2/4/4}
+    .statement-row td:nth-child(6) {grid-area:4/1}
+    .statement-row td:nth-child(7) {grid-area:4/2/5/4; justify-self:end}
+    .statement-table .status-btn {height:41px}
+    .statement-row td:nth-child(n+2):nth-child(-n+6)::before {
+        content:attr(data-label);
+        display:block;
+        font-size:12px;
+        font-weight:500;
+        color:var(--muted);
+        margin-bottom:2px;
+    }
+}
+@media (max-width:767.98px) {
+    .top-header {margin-bottom:16px}
+    .top-actions {gap:8px}
+    .review-month {margin-bottom:16px}
+    .month-header {padding:10px 14px 13px; gap:8px}
+    .month-heading {gap:8px; width:100%}
+    .month-count {margin-left:auto}
+    .month-figures {flex-basis:100%; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; text-align:left}
+    .month-payment-badge {text-align:right}
+    .month-figures strong {font-size:14px; overflow-wrap:anywhere}
+    .statement-empty {flex-wrap:wrap; gap:5px 8px; padding:14px 10px; font-size:13px}
+    .statement-table .statement-row {grid-template-columns:minmax(0,1fr) minmax(0,calc(50% - 52px)) 36px; column-gap:8px}
+    .statement-table .statement-row td {min-width:0}
+}
+@media (max-width:590px) {
+    .top-actions {grid-template-columns:1fr var(--control-height) auto}
+    .top-search-box {grid-column:1/-1}
+    .user-menu-button {max-width:128px}
+    .statement-table .statement-row {padding:13px 14px; font-size:13px}
+}
+@media (max-width:370px) {
+    .top-actions .year-filter {width:76px}
+    .user-menu-button {max-width:104px}
+    .statement-row .source-mark {margin-left:3px}
+}
