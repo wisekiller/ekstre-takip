@@ -36,7 +36,7 @@ from app.statements.changes import history_page
 from app.statements.editing import edit_statement_locked, editor_data, review_statement_locked
 from app.web.schemas import StatementEdit
 from app.web.dependencies import require_csrf, require_gemini, require_page_login as require_login
-from app.statements.validation import bank_identity, is_valid_iso_date, statement_needs_review
+from app.statements.validation import bank_identity, is_valid_iso_date, normalize_bank_name, statement_needs_review
 
 
 router = APIRouter()
@@ -233,7 +233,7 @@ def mark_paid(
         session.commit()
         write_activity_log(
             "Ödeme durumu değiştirildi",
-            f"Ekstre #{statement_id} ({statement.bank_name}) ödeme durumu değişti: "
+            f"Ekstre #{statement_id} ({normalize_bank_name(statement.bank_name)}) ödeme durumu değişti: "
             f"{old_status} -> {'Ödendi' if statement.is_paid else 'Ödenmedi'}; "
             f"Hesap kesim: {statement.statement_date or 'Yok'}; "
             f"Borç: {statement.total_debt if statement.total_debt is not None else 'Yok'} TL.",

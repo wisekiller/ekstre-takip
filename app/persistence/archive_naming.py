@@ -5,7 +5,7 @@ import re
 from unicodedata import normalize
 
 from app.statements.banks import owner_key
-from app.statements.validation import statement_needs_review
+from app.statements.validation import normalize_bank_name, statement_needs_review
 
 
 MONTHS = "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split()
@@ -49,7 +49,7 @@ def archive_names(rows, owners):
         if statement_needs_review(row):
             continue
         year, month = row.statement_date[:7].split("-")
-        bank = _clean(row.bank_name.partition(" (*")[0])
+        bank = _clean(normalize_bank_name(row.bank_name).partition(" (*")[0])
         owner = _clean(owners.get(owner_key(row.bank_name, row.card_last_4), ""))
         stem = f"{bank} {MONTHS[int(month)-1]} {year} Ekstresi"
         if owner:

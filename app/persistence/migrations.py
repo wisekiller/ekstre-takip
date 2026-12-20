@@ -74,11 +74,17 @@ def _upgrade(connection):
     if 24 not in applied:
         _migrate_24(connection)
     if 25 not in applied:
-        _migrate_25(connection)
+        from app.statements.banks import builtin_banks_only
+        with builtin_banks_only():
+            _migrate_25(connection)
     if 26 not in applied:
         _migrate_26(connection)
     if 27 not in applied:
         _migrate_27(connection)
+    if 28 not in applied:
+        _migrate_28(connection)
+    if 29 not in applied:
+        _migrate_29(connection)
     if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
         raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
     connection.commit()
@@ -438,7 +444,8 @@ def _columns(connection, table):
 
 def _migrate_25(connection):
     from collections import defaultdict
-    from app.statements.banks import BANKS, bank_key
+    from app.persistence.bank_catalog import DEFAULTS
+    from app.statements.banks import bank_key
     from app.statements.money import as_tl, to_kurus
     from app.statements.validation import statement_deduplication_key, safe_json_list
 
@@ -452,9 +459,9 @@ def _migrate_25(connection):
         for row in rows:
             key = bank_key(row.bank_name)
             warnings = safe_json_list(row.extraction_warnings)
-            if key in BANKS and row.card_last_4:
+            if key in DEFAULTS and row.card_last_4:
                 cards[row.card_last_4].add(key)
-            elif key not in BANKS and not row.bank_name.startswith("HATA -"):
+            elif key not in DEFAULTS and not row.bank_name.startswith("HATA -"):
                 warnings.append("Banka adı")
             # Kayıpsız dönüştürülemeyen eski tutarda tüm geçişi durdur.
             cents = to_kurus(row.total_debt)
@@ -531,3 +538,35 @@ def _migrate_27(connection):
             sql("INSERT INTO statementchange(statement_id, changes) VALUES (?,?)",
                 (row.id, json.dumps(changes, ensure_ascii=False)))
     sql("INSERT INTO schema_migration(version, applied_at) VALUES (27, CURRENT_TIMESTAMP)")
+
+
+def _migrate_28(connection):
+    from app.persistence.bank_catalog import import_legacy_catalog
+
+    sql = connection.exec_driver_sql
+    sql("""CREATE TABLE banks (
+        id INTEGER PRIMARY KEY, bank_key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+        original_name TEXT NOT NULL, domain TEXT NOT NULL, logo TEXT NOT NULL,
+        is_default BOOLEAN NOT NULL, is_active BOOLEAN NOT NULL
+    )""")
+    sql("""CREATE TABLE bank_identifiers (
+        id INTEGER PRIMARY KEY, bank_id INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK(kind IN ('alias','brand','previous')), value TEXT NOT NULL,
+        UNIQUE(bank_id, kind, value)
+    )""")
+    import_legacy_catalog(connection)
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (28, CURRENT_TIMESTAMP)")
+
+
+def _migrate_29(connection):
+    from app.persistence.bank_catalog import DEFAULTS
+
+    sql = connection.exec_driver_sql
+    sql("ALTER TABLE bank_identifiers ADD COLUMN is_default BOOLEAN NOT NULL DEFAULT 0")
+    # Sadece mevcut satırları işaretle. Elle silinmiş tanımları yeniden oluşturma.
+    sql("""UPDATE bank_identifiers SET is_default=1
+           WHERE bank_id=(SELECT id FROM banks WHERE bank_key=? AND is_default=1)
+             AND kind=? AND value=?""",
+        [(key, kind, value) for key, bank in DEFAULTS.items()
+         for kind, field in (("alias", "aliases"), ("brand", "brands")) for value in bank[field]])
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (29, CURRENT_TIMESTAMP)")

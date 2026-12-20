@@ -1,4 +1,3 @@
-from app.persistence.files import queue_archive_refresh
 from app.core.account_scope import current_account
 from app.core.account_settings import integration_settings, save_integration_settings, pdf_page_limit
 from datetime import datetime, timezone
@@ -6,8 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy import delete
+from sqlalchemy import and_, delete
 from sqlmodel import func, select
 from app.persistence.database import Session
 
@@ -20,29 +18,23 @@ from app.core.config import (
 from app.persistence.database import engine
 from app.integrations.telegram import telegram_notifications_enabled
 from app.core.locking import file_lock
-from app.persistence.models import ActivityLog, AppSetting, CardBankName, NotificationOutbox, Statement
+from app.persistence.models import ActivityLog, AppSetting, CardBankName, CardClosure, NotificationOutbox, Statement
 from app.web.schemas import (
     AccountSettingsRequest,
     CardBankDeleteRequest,
     ParameterSettingsRequest,
-    StatementBankUpdateRequest,
     StatementDeleteRequest,
 )
-from app.statements.banks import bank_key, selectable_bank
+from app.statements.bank_logos import bank_icon
 from app.statements.card_status import closed_card_statuses
-from app.statements.ingestion import update_card_bank_mapping
 from app.statements.validation import (
     bank_name_is_unknown,
-    format_card_display_name,
     format_datetime_display,
     is_valid_iso_date,
     normalize_bank_name,
-    statement_deduplication_key,
     statement_warning_list,
 )
-from app.statements.changes import record_changes
-from app.statements.editing import check_card_change
-from app.statements.management import StatementConflictError, delete_statements_locked, refresh_created_notification
+from app.statements.management import delete_statements_locked
 from app.web.dependencies import require_csrf, require_page_login as require_login
 
 
@@ -75,12 +67,19 @@ def card_bank_names(sort_by: str = "id", direction: str = "desc", page: int = 1,
     order = _settings_sort_order(
         sort_by,
         direction,
-        {"id": CardBankName.id, "bank": func.lower(CardBankName.bank_name), "card": CardBankName.card_last_4},
+        {"id": CardBankName.id, "bank": func.lower(CardBankName.bank_name), "card": CardBankName.card_last_4,
+         "status": CardClosure.bank_key.is_not(None), "closed_at": CardClosure.closed_at},
         CardBankName.id,
     )
+    query = select(CardBankName)
+    if sort_by in ("status", "closed_at"):
+        query = query.outerjoin(CardClosure, and_(CardClosure.bank_key == CardBankName.bank_key,
+                                                  CardClosure.card_last_4 == CardBankName.card_last_4))
+    if sort_by == "closed_at":
+        order = (CardClosure.closed_at.is_(None), *order)
     with Session(engine) as session:
         records, page, pages, total = _settings_page(
-            session, CardBankName, select(CardBankName).order_by(*order), page, all_records
+            session, CardBankName, query.order_by(*order), page, all_records
         )
         statuses = closed_card_statuses(session)
     items = []
@@ -91,8 +90,10 @@ def card_bank_names(sort_by: str = "id", direction: str = "desc", page: int = 1,
             "id": record.id,
             "card_last_4": record.card_last_4,
             "bank_name": normalize_bank_name(record.bank_name),
+            "bank_icon": bank_icon(record.bank_key),
             "status": card_status.status if card_status else "active",
             "closed_date": format_datetime_display(closed_at) if closed_at else None,
+            "closed_at_sort": closed_at.isoformat() if closed_at else "",
         })
     return {
         "items": items,
@@ -105,14 +106,15 @@ def statement_settings(sort_by: str = "id", direction: str = "desc", page: int =
     order = _settings_sort_order(
         sort_by,
         direction,
-        {"id": Statement.id, "bank": func.lower(Statement.bank_name), "card": Statement.card_last_4},
+        {"id": Statement.id, "bank": func.lower(Statement.bank_name), "card": Statement.card_last_4,
+         "created_at": Statement.created_at},
         Statement.id,
     )
     with Session(engine) as session:
         records, page, pages, total = _settings_page(
             session,
             Statement,
-            select(Statement.id, Statement.bank_name, Statement.card_last_4).order_by(*order),
+            select(Statement.id, Statement.bank_name, Statement.card_last_4, Statement.created_at).order_by(*order),
             page,
             all_records,
         )
@@ -121,8 +123,9 @@ def statement_settings(sort_by: str = "id", direction: str = "desc", page: int =
             {
                 "id": record[0],
                 "bank_name": normalize_bank_name(record[1]),
-                "bank_option": selectable_bank(record[1]),
                 "card_last_4": record[2] or "-",
+                "created_at": format_datetime_display(record[3]),
+                "created_at_sort": record[3].isoformat() if record[3] else "",
             }
             for record in records
         ],
@@ -132,69 +135,6 @@ def statement_settings(sort_by: str = "id", direction: str = "desc", page: int =
         "pages": pages,
         "total": total,
     }
-
-
-@router.post("/settings/statements/update")
-async def update_statement_bank_names(
-    request: Request,
-    _: None = Depends(require_login),
-    csrf: None = Depends(require_csrf),
-):
-    try:
-        body = StatementBankUpdateRequest.model_validate(await request.json())
-    except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Kaydedilecek geçerli bir değişiklik bulunamadı.")
-    return await run_in_threadpool(_update_banks, body, request)
-
-
-def _update_banks(body, request):
-    seen_ids = set()
-    normalized_changes = []
-    for change in body.changes:
-        clean_bank_name = selectable_bank(change.bank_name)
-        if change.id in seen_ids or not clean_bank_name or bank_name_is_unknown(clean_bank_name):
-            raise HTTPException(status_code=400, detail="Listeden bir banka seçin.")
-        seen_ids.add(change.id)
-        normalized_changes.append((change.id, normalize_bank_name(clean_bank_name)))
-    log_details = []
-    with file_lock("pdf-processing"), file_lock("notification-delivery"), Session(engine) as session:
-        for statement_id, clean_bank_name in normalized_changes:
-            statement = session.get(Statement, statement_id)
-            if not statement:
-                raise HTTPException(status_code=404, detail=f"#{statement_id} numaralı ekstre bulunamadı.")
-            if statement.statement_date and statement.card_last_4:
-                peers = session.exec(select(Statement.bank_name).where(
-                    Statement.id != statement_id, Statement.card_last_4 == statement.card_last_4,
-                    Statement.statement_date == statement.statement_date,
-                ))
-                if any(bank_key(name) == bank_key(clean_bank_name) for name in peers):
-                    raise HTTPException(409, detail="Aynı kart ve dönem için zaten bir ekstre var.")
-                update_card_bank_mapping(session, statement.card_last_4, clean_bank_name)
-            old_bank_name = statement.bank_name
-            try:
-                check_card_change(session, statement, clean_bank_name, statement.card_last_4, statement.statement_date)
-            except StatementConflictError as exc:
-                raise HTTPException(409, detail=str(exc)) from exc
-            record_changes(session, statement, {"Banka adı": old_bank_name.partition(" (*")[0]},
-                           {"Banka adı": clean_bank_name})
-            statement.bank_name = format_card_display_name(clean_bank_name, statement.card_last_4)
-            statement.deduplication_key = statement_deduplication_key(
-                statement.card_last_4,
-                clean_bank_name,
-                statement.statement_date,
-                statement.total_debt,
-            )
-            session.add(statement)
-            refresh_created_notification(session, statement)
-            log_details.append(f"Ekstre #{statement_id}: '{old_bank_name}' → '{statement.bank_name}'")
-        queue_archive_refresh(session)
-        try:
-            session.commit()
-        except IntegrityError:
-            session.rollback()
-            raise HTTPException(status_code=409, detail="Bu değişiklik mükerrer bir ekstre kaydı oluşturuyor.")
-    write_activity_log("Ekstre banka adları güncellendi", "; ".join(log_details), request)
-    return {"ok": True, "updated": len(normalized_changes)}
 
 
 @router.post("/settings/statements/delete")

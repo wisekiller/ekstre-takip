@@ -1,5 +1,5 @@
 import { initializePasswordForm } from './password.js';
-import { initializeBankPicker, disposeBankPickers } from './bank_picker.js?v=3';
+import { initializeBanks, bankImage } from './banks.js?v=7';
 import { apiRequest } from '../api.js';
 import { setButtonLoading, setListMessage, showAppFeedback, showSettingsToast } from './feedback.js';
 import { APP_FLASH_STORAGE_KEY, redirectWithFlash } from './navigation.js';
@@ -15,11 +15,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const statementSettingsModal=statementSettingsModalElement?bootstrap.Modal.getOrCreateInstance(statementSettingsModalElement,{focus:false}):null;
     const statementSettingsList=document.getElementById("statementSettingsList");
     const deleteStatementsBtn=document.getElementById("deleteStatementsBtn");
-    const saveStatementsBtn=document.getElementById("saveStatementsBtn");
-    const statementSaveModalElement=document.getElementById("statementSaveModal");
-    const statementSaveModal=statementSaveModalElement?bootstrap.Modal.getOrCreateInstance(statementSaveModalElement):null;
-    const statementSaveSummary=document.getElementById("statementSaveSummary");
-    const confirmStatementSaveBtn=document.getElementById("confirmStatementSaveBtn");
     const statementDeleteModalElement=document.getElementById("statementDeleteModal");
     const statementDeleteModal=statementDeleteModalElement?bootstrap.Modal.getOrCreateInstance(statementDeleteModalElement):null;
     const statementDeleteSummary=document.getElementById("statementDeleteSummary");
@@ -73,7 +68,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     let statementSettingsLoaded=false;
     let statementItems=[];
     const selectedStatements=new Set();
-    const pendingStatementChanges=new Map();
     let savedTelegramChatEnabled=Boolean(telegramChatEnabledSetting?.checked);
     let savedTelegramNotificationsEnabled=Boolean(telegramNotificationsEnabledSetting?.checked);
     const updateTelegramSaveButton=()=>{
@@ -90,7 +84,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     let failedSelectAllCheckbox=null;
     let failedNotificationsLoaded=false;
     const updateCardDeleteButton=()=>{if(deleteCardBankNamesBtn)deleteCardBankNamesBtn.disabled=selectedCardMappings.size===0};
-    const updateStatementButtons=()=>{if(deleteStatementsBtn)deleteStatementsBtn.disabled=selectedStatements.size===0;if(saveStatementsBtn)saveStatementsBtn.disabled=pendingStatementChanges.size===0};
+    const updateStatementButtons=()=>{if(deleteStatementsBtn)deleteStatementsBtn.disabled=selectedStatements.size===0;};
     const createSettingsPagination=(data,onPage)=>{
         const page=Number(data.page)||1,pages=Number(data.pages)||1,total=Number(data.total)||0;
         const footer=document.createElement("div");footer.className="settings-pagination";
@@ -114,6 +108,12 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const sortCachedSettingsItems=(items,sortBy,direction)=>[...items].sort((left,right)=>{
         let result=0;
         if(sortBy==="id")result=(Number(left.id)||0)-(Number(right.id)||0);
+        else if(sortBy==="status")result=Number(left.status!=="active")-Number(right.status!=="active");
+        else if(sortBy==="closed_at"){
+            if(Boolean(left.closed_at_sort)!==Boolean(right.closed_at_sort))return left.closed_at_sort?-1:1;
+            result=(left.closed_at_sort||"").localeCompare(right.closed_at_sort||"");
+        }
+        else if(sortBy==="created_at")result=(left.created_at_sort||"").localeCompare(right.created_at_sort||"");
         else if(sortBy==="bank")result=String(left.bank_name||"").localeCompare(String(right.bank_name||""),"tr",{sensitivity:"base",numeric:true});
         else result=String(left.card_last_4||"").localeCompare(String(right.card_last_4||""),"tr",{numeric:true});
         if(result===0)result=(Number(left.id)||0)-(Number(right.id)||0);
@@ -132,11 +132,11 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=item.id;checkbox.className="form-check-input";checkbox.setAttribute("aria-label",`${item.bank_name} •••• ${item.card_last_4} eşlemesini seç`);
                 checkbox.checked=selectedCardMappings.has(item.id);row.classList.toggle("selected",checkbox.checked);
                 checkbox.addEventListener("change",()=>{checkbox.checked?selectedCardMappings.add(item.id):selectedCardMappings.delete(item.id);row.classList.toggle("selected",checkbox.checked);updateCardDeleteButton()});
-                row.addEventListener("click",event=>{if(checkbox.disabled||event.target.closest("button,input,.settings-bank-editor"))return;checkbox.checked=!checkbox.checked;checkbox.dispatchEvent(new Event("change"))});
+                row.addEventListener("click",event=>{if(checkbox.disabled||event.target.closest("button,input"))return;checkbox.checked=!checkbox.checked;checkbox.dispatchEvent(new Event("change"))});
                 const recordId=document.createElement("span");recordId.className="settings-record-id";recordId.textContent=`#${item.id}`;
                 const bankCell=document.createElement("div");bankCell.className="settings-bank-cell";
                 const bank=document.createElement("span");bank.className="settings-bank-name";bank.textContent=item.bank_name;
-                bankCell.append(bank);
+                bankCell.append(bankImage(item.bank_icon),bank);
                 const card=document.createElement("span");card.className="settings-card-number";card.textContent=`•••• ${item.card_last_4}`;
                 const status=document.createElement("span");
                 status.className="badge card-tracking-status";
@@ -162,83 +162,31 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         try{const data=await apiRequest("/settings/card-bank-names?sort_by=id&direction=desc&all_records=true",{method:"GET",csrf:false},"Ayarlar yüklenemedi.");cardMappingItems=data.items||[];currentCardPage=1;renderCardBankNames();return true}
         catch(error){setListMessage(cardBankNameList,error.message||"Ayarlar yüklenemedi.",false,"error");return false}
     }
-    function disposeStatementEditors(){
-        if(!statementSettingsList)return;
-        disposeBankPickers(statementSettingsList);
-        statementSettingsList.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el=>bootstrap.Tooltip.getInstance(el)?.dispose());
-    }
     function renderStatementSettings(){
         if(!statementSettingsList)return;
-        disposeStatementEditors();
         statementSettingsList.replaceChildren();if(statementPagination)statementPagination.replaceChildren();
         const sorted=sortCachedSettingsItems(statementItems,currentStatementSort,currentStatementDirection);const data=cachedPageData(sorted,currentStatementPage);currentStatementPage=data.page;
         if(!data.total){setListMessage(statementSettingsList,"Kayıtlı ekstre bulunmuyor.");return}
         data.items.forEach(item=>{
             const row=document.createElement("div");row.className="settings-statement-row";
-            const pendingChange=pendingStatementChanges.get(item.id);if(pendingChange)row.classList.add("has-pending-change");
             const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.className="form-check-input";checkbox.value=String(item.id);checkbox.setAttribute("aria-label",`#${item.id} numaralı ekstreyi seç`);checkbox.checked=selectedStatements.has(item.id);row.classList.toggle("selected",checkbox.checked);
             checkbox.addEventListener("change",()=>{checkbox.checked?selectedStatements.add(item.id):selectedStatements.delete(item.id);row.classList.toggle("selected",checkbox.checked);updateStatementButtons()});
-            row.addEventListener("click",event=>{if(checkbox.disabled||event.target.closest("button,input,.settings-bank-editor"))return;checkbox.checked=!checkbox.checked;checkbox.dispatchEvent(new Event("change"))});
+            row.addEventListener("click",event=>{if(checkbox.disabled||event.target.closest("button,input"))return;checkbox.checked=!checkbox.checked;checkbox.dispatchEvent(new Event("change"))});
             const recordId=document.createElement("span");recordId.className="settings-record-id";recordId.textContent=`#${item.id}`;
             const bankCell=document.createElement("div");bankCell.className="settings-bank-cell";
-            const originalBank=(item.bank_name||"-").split(" (*",1)[0];
-            const bank=document.createElement("span");bank.className="settings-bank-name";bank.textContent=pendingChange?.bank_name||item.bank_name||"-";bank.title=bank.textContent;
-            const changedBadge=document.createElement("span");changedBadge.className="settings-changed-badge";changedBadge.innerHTML='<i class="bi bi-pencil-fill"></i> Düzenlendi';changedBadge.hidden=!pendingChange;bankCell.append(bank,changedBadge);
+            const bank=document.createElement("span");bank.className="settings-bank-name";bank.textContent=item.bank_name||"-";bank.title=bank.textContent;
+            bankCell.append(bank);
             const card=document.createElement("span");card.className="settings-card-number";card.textContent=item.card_last_4&&item.card_last_4!=="-"?`•••• ${item.card_last_4}`:"-";
-            const edit=document.createElement("button");edit.type="button";edit.className="settings-mapping-edit";edit.setAttribute("aria-label",`#${item.id} banka adını düzenle`);edit.setAttribute("data-bs-toggle","tooltip");edit.setAttribute("data-bs-title","Banka adını düzenle");edit.innerHTML='<i class="bi bi-pencil"></i>';
-            edit.addEventListener("click",()=>{
-                bootstrap.Tooltip.getInstance(edit)?.hide();
-                edit.hidden=true;checkbox.disabled=true;
-                const editor=document.createElement("div");editor.className="settings-bank-editor";
-                const fields=document.createElement("div");
-                fields.className="review-bank-fields";
-                fields.append(document.getElementById("statementBankFields").content.cloneNode(true));
-                const draft=pendingStatementChanges.get(item.id);
-                const {bank:input,toggle}=initializeBankPicker(fields,{
-                    id:"statement-bank-"+item.id,
-                    selection:draft?.bank_name||item.bank_option||""
-                });
-                const save=document.createElement("button");save.type="button";save.className="settings-inline-action save";save.setAttribute("aria-label","Düzenlemeyi uygula");save.innerHTML='<i class="bi bi-check-lg"></i>';
-                const cancel=document.createElement("button");cancel.type="button";cancel.className="settings-inline-action cancel";cancel.setAttribute("aria-label","Düzenlemeyi iptal et");cancel.innerHTML='<i class="bi bi-x-lg"></i>';
-                const closeEditor=()=>{disposeBankPickers(editor);editor.remove();bank.hidden=false;changedBadge.hidden=!pendingStatementChanges.has(item.id);edit.hidden=false;checkbox.disabled=false};
-                const cancelEditor=()=>{pendingStatementChanges.delete(item.id);row.classList.remove("has-pending-change");bank.textContent=item.bank_name||"-";changedBadge.hidden=true;updateStatementButtons();closeEditor()};
-                const applyDraft=()=>{
-                    const bankName=input.value;
-                    if(!bankName){
-                        toggle.classList.add("is-invalid");
-                        toggle.setAttribute("aria-invalid","true");
-                        toggle.focus();
-                        return;
-                    }
-                    if(bankName===originalBank){
-                        pendingStatementChanges.delete(item.id);
-                        row.classList.remove("has-pending-change");
-                        bank.textContent=item.bank_name||"-";
-                    }else{
-                        pendingStatementChanges.set(item.id,{id:item.id,old_name:item.bank_name,bank_name:bankName});
-                        row.classList.add("has-pending-change");
-                        bank.textContent=bankName;
-                    }
-                    bank.title=bank.textContent;
-                    updateStatementButtons();
-                    closeEditor();
-                };
-                save.addEventListener("click",applyDraft);
-                cancel.addEventListener("click",cancelEditor);
-                fields.addEventListener("keydown",event=>{
-                    if(toggle.classList.contains("show"))return;
-                    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();cancelEditor()}
-                });
-                bank.hidden=true;changedBadge.hidden=true;editor.append(fields,save,cancel);bankCell.appendChild(editor);toggle.focus();
-            });
-            row.append(checkbox,recordId,bankCell,card,edit);statementSettingsList.appendChild(row);
+            const created=document.createElement("span");
+            created.className="settings-created-date";
+            created.textContent=item.created_at||"—";
+            row.append(checkbox,recordId,bankCell,card,created);
+            statementSettingsList.appendChild(row);
         });
         statementPagination?.appendChild(createSettingsPagination(data,page=>{currentStatementPage=page;renderStatementSettings()}));
-        setupTooltips(statementSettingsList);
     }
     async function loadStatementSettings(){
         if(!statementSettingsList)return false;
-        disposeStatementEditors();
         setListMessage(statementSettingsList,"Ekstre kayıtları yükleniyor...",true);if(statementPagination)statementPagination.replaceChildren();selectedStatements.clear();updateStatementButtons();
         try{
             const data=await apiRequest("/settings/statements?sort_by=id&direction=desc&all_records=true",{method:"GET",csrf:false},"Ekstre kayıtları alınamadı.");statementItems=data.items||[];currentStatementPage=1;renderStatementSettings();return true;
@@ -375,11 +323,12 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             if(document.querySelector(".modal.show"))document.body.classList.add("modal-open");
         });
     };
-    [failedNotificationsModalElement,cardBankSettingsModalElement,statementSettingsModalElement,document.getElementById("managedUserActionsModal")].forEach(element=>configureNestedModal(element,1070,1060));
-    [settingsDeleteModalElement,statementSaveModalElement,statementDeleteModalElement,failedNotificationDeleteModalElement,parameterSettingsConfirmModalElement].forEach(element=>configureNestedModal(element,1090,1080));
+    [failedNotificationsModalElement,cardBankSettingsModalElement,statementSettingsModalElement,document.getElementById("managedUserActionsModal"),document.getElementById("bankManager")].forEach(element=>configureNestedModal(element,1070,1060));
+    initializeBanks();
+    [settingsDeleteModalElement,statementDeleteModalElement,failedNotificationDeleteModalElement,parameterSettingsConfirmModalElement,document.getElementById("bankConfirm"),document.getElementById("bankDeleteModal")].forEach(element=>configureNestedModal(element,1090,1080));
     settingsModal?.addEventListener("hidden.bs.modal",()=>{
         selectedCardMappings.clear();currentCardPage=1;cardMappingsLoaded=false;updateCardDeleteButton();
-        pendingStatementChanges.clear();selectedStatements.clear();currentStatementPage=1;statementSettingsLoaded=false;updateStatementButtons();
+        selectedStatements.clear();currentStatementPage=1;statementSettingsLoaded=false;updateStatementButtons();
         currentFailedPage=1;failedNotificationsLoaded=false;selectedFailedNotifications.clear();updateFailedNotificationActions();
         parameterSettingsLoaded=false;
     });
@@ -486,8 +435,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         if(cardBankNameList)setListMessage(cardBankNameList,"Kart eşlemeleri yükleniyor...");if(cardBankPagination)cardBankPagination.replaceChildren();
     });
     statementSettingsModalElement?.addEventListener("hidden.bs.modal",()=>{
-        pendingStatementChanges.clear();selectedStatements.clear();statementItems=[];currentStatementPage=1;currentStatementSort="id";currentStatementDirection="desc";statementSettingsLoaded=false;updateStatementButtons();updateSortButtons("[data-statement-sort]","statementSort",currentStatementSort,currentStatementDirection);
-        disposeStatementEditors();
+        selectedStatements.clear();statementItems=[];currentStatementPage=1;currentStatementSort="id";currentStatementDirection="desc";statementSettingsLoaded=false;updateStatementButtons();updateSortButtons("[data-statement-sort]","statementSort",currentStatementSort,currentStatementDirection);
         if(statementSettingsList)setListMessage(statementSettingsList,"Ekstre kayıtları yükleniyor...");if(statementPagination)statementPagination.replaceChildren();
     });
     failedNotificationsModalElement?.addEventListener("hidden.bs.modal",()=>{
@@ -544,23 +492,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         }catch(error){showSettingsToast(error.message||"Kayıtlar silinemedi.","danger");updateCardDeleteButton()}
         finally{setButtonLoading(confirmSettingsDeleteBtn,false)}
     });
-    saveStatementsBtn?.addEventListener("click",()=>{
-        if(!pendingStatementChanges.size)return;
-        statementSaveSummary.replaceChildren();
-        pendingStatementChanges.forEach(change=>{const row=document.createElement("div");row.className="settings-save-summary-item";const id=document.createElement("strong");id.textContent=`#${change.id}`;const names=document.createElement("span");names.textContent=`${change.old_name} → ${change.bank_name}`;row.append(id,names);statementSaveSummary.appendChild(row)});
-        statementSaveModal?.show();
-    });
-    confirmStatementSaveBtn?.addEventListener("click",async()=>{
-        if(!pendingStatementChanges.size)return;
-        setButtonLoading(confirmStatementSaveBtn,true,"Güncelleniyor...");
-        try{
-            const changes=Array.from(pendingStatementChanges.values(),change=>({id:change.id,bank_name:change.bank_name}));
-            const data=await apiRequest("/settings/statements/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({changes})},"Ekstre banka adları güncellenemedi.");
-            pendingStatementChanges.clear();updateStatementButtons();statementSaveModal?.hide();statementSettingsLoaded=await loadStatementSettings();
-            showSettingsToast(`${data.updated||changes.length} ekstre güncellendi.`,"success");
-        }catch(error){showSettingsToast(error.message||"Ekstre banka adları güncellenemedi.","danger")}
-        finally{setButtonLoading(confirmStatementSaveBtn,false)}
-    });
     deleteStatementsBtn?.addEventListener("click",()=>{
         if(!selectedStatements.size)return;
         statementDeleteSummary.replaceChildren();
@@ -573,7 +504,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         try{
             const ids=Array.from(selectedStatements);
             const data=await apiRequest("/settings/statements/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids})},"Ekstreler silinemedi.");
-            ids.forEach(id=>pendingStatementChanges.delete(id));statementDeleteModal?.hide();statementSettingsLoaded=await loadStatementSettings();
+            statementDeleteModal?.hide();statementSettingsLoaded=await loadStatementSettings();
             showSettingsToast(data.message||`${ids.length} ekstre silindi.`,"success");
         }catch(error){statementDeleteModal?.hide();statementSettingsLoaded=await loadStatementSettings();showSettingsToast(error.message||"Ekstreler silinemedi.","danger");updateStatementButtons()}
         finally{setButtonLoading(confirmStatementDeleteBtn,false)}

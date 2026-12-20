@@ -1,4 +1,5 @@
-from app.statements.banks import BANKS, BANK_ICONS
+from app.statements.banks import bank_names
+from app.statements.bank_logos import bank_icon
 from fastapi.templating import Jinja2Templates
 
 from app.core.account_settings import shared_panel_name
@@ -17,5 +18,5 @@ templates = Jinja2Templates(
 templates.env.filters["money"] = format_money
 templates.env.globals["settings"] = SETTINGS
 
-templates.env.globals["banks"] = BANKS
-templates.env.globals["bank_icons"] = BANK_ICONS
+templates.env.globals["bank_names"] = bank_names
+templates.env.globals["bank_icon"] = bank_icon

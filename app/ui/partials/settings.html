@@ -70,8 +70,9 @@
                         <section class="settings-section" data-settings-panel="database" hidden>
                             <div class="settings-section-heading"><span><i class="bi bi-database-gear"></i></span><div><strong>Veritabanı ayarları</strong><small>Veritabanındaki uygulama kayıtlarını yönetin.</small></div></div>
                             <div class="settings-section-content">
-                                <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kart durumlarını görüntüleyin ve banka eşlemelerini düzenleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
-                                <button type="button" id="statementSettingsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-receipt"></i><span class="settings-entry-copy"><strong>Ekstre Silme/Banka Adı Güncelleme</strong><small>Tek tek ekstrelerin banka adını değiştirin veya ekstreyi PDF’siyle silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                                <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kartların durumunu ve kapanış zamanını görüntüleyin, banka eşlemelerini silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                                <button type="button" id="openBanks" class="settings-entry-button mt-3"><span><i class="bi bi-bank2"></i><span class="settings-entry-copy"><strong>Banka Yönetimi</strong><small>Yeni banka ekleyin, logoları ve ekstre tanıma ayarlarını düzenleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                                <button type="button" id="statementSettingsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-receipt"></i><span class="settings-entry-copy"><strong>Ekstre Yönetimi</strong><small>Seçtiğiniz ekstreleri PDF dosyalarıyla birlikte silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
                             </div>
                         </section>
                         <section class="settings-section" data-settings-panel="statistics" hidden>
@@ -112,7 +113,7 @@
                                         <div class="disk-label mb-2">Hesaplara göre depolama</div>
                                         <div class="table-responsive">
                                             <table class="table align-middle mb-0 disk-account-table">
-                                                <thead><tr><th scope="col">Hesap</th><th scope="col" class="text-end">PDF</th><th scope="col" class="text-end">Ekstre boyutu</th><th scope="col" class="text-end">Veritabanı</th></tr></thead>
+                                                <thead><tr><th scope="col">Hesap</th><th scope="col" class="text-end">PDF</th><th scope="col" class="text-end">Ekstre boyutu</th><th scope="col" class="text-end">Logolar</th><th scope="col" class="text-end">Veritabanı</th></tr></thead>
                                                 <tbody id="diskAccountRows"></tbody>
                                             </table>
                                         </div>
@@ -156,15 +157,19 @@
         </fieldset>
     </template>
     {% endif %}
-    <div class="modal fade settings-confirm-modal" id="parameterSettingsConfirmModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-        <div class="modal-dialog modal-dialog-centered">
+    {% macro settings_confirmation(modal_id, title, summary_id, confirm_id) %}
+    <div class="modal fade settings-confirm-modal" id="{{ modal_id }}" aria-labelledby="{{ modal_id }}Title" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
-                <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-question-circle me-2 text-warning"></i>Parametre değişikliğini onayla</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-                <div class="modal-body"><p class="mb-2">Aşağıdaki ayarları değiştirmek istediğinize emin misiniz?</p><div id="parameterSettingsConfirmSummary" class="settings-save-summary"></div></div>
-                <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmParameterSettingsBtn" class="btn btn-modal-submit"><i class="bi bi-check2 me-1"></i>Onayla ve Kaydet</button></div>
+                <div class="modal-header"><h5 class="modal-title fs-6" id="{{ modal_id }}Title"><i class="bi bi-question-circle me-2 text-warning"></i><span>{{ title }}</span></h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+                <div class="modal-body"><p class="mb-2">Aşağıdaki ayarları değiştirmek istediğinize emin misiniz?</p><div id="{{ summary_id }}" class="settings-save-summary"></div></div>
+                <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="{{ confirm_id }}" class="btn btn-modal-submit"><i class="bi bi-check2 me-1"></i>Onayla ve Kaydet</button></div>
             </div>
         </div>
     </div>
+    {% endmacro %}
+    {{ settings_confirmation("parameterSettingsConfirmModal", "Parametre değişikliğini onayla", "parameterSettingsConfirmSummary", "confirmParameterSettingsBtn") }}
+    {{ settings_confirmation("bankConfirm", "Banka değişikliğini onayla", "bankChanges", "confirmBank") }}
     <div class="modal fade settings-submodal" id="failedNotificationsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-exclamation-octagon me-2"></i>Başarısız Bildirimler</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
@@ -172,18 +177,19 @@
             <div class="modal-footer settings-data-footer"><div id="failedNotificationsPagination" class="settings-footer-pagination"></div><div class="settings-outbox-actions"><span id="failedSelectedCount" class="settings-selected-count">0 seçili</span><button type="button" id="deleteFailedNotificationsBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button><button type="button" id="retryFailedNotificationsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-arrow-clockwise me-1"></i>Tekrar Dene</button></div></div>
         </div></div>
     </div>
+    {% include "partials/banks.html" %}
     <div class="modal fade settings-submodal" id="cardBankSettingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-credit-card-2-front me-2"></i>Kart Yönetimi</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-            <div class="modal-body p-0"><div id="cardBankSettingsPanel" class="settings-submodal-content"><div class="settings-sort-panel settings-mapping-columns" aria-label="Kart eşlemesi sıralaması"><span></span><button type="button" class="settings-sort-option active" data-settings-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><span class="settings-operations-heading card-status-heading">Durum</span><span class="settings-operations-heading">Kapanış zamanı</span><span class="settings-operations-heading">İşlemler</span></div><div id="cardBankNameList"><div class="scan-empty">Kart eşlemeleri yükleniyor...</div></div></div></div>
+            <div class="modal-body p-0"><div id="cardBankSettingsPanel" class="settings-submodal-content"><div class="settings-sort-panel settings-mapping-columns" aria-label="Kart eşlemesi sıralaması"><span></span><button type="button" class="settings-sort-option active" data-settings-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option card-status-heading" data-settings-sort="status" aria-selected="false">Durum <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option card-date-heading" data-settings-sort="closed_at" aria-selected="false">Kapanış zamanı <i class="bi bi-arrow-down-up sort-icon"></i></button></div><div id="cardBankNameList"><div class="scan-empty">Kart eşlemeleri yükleniyor...</div></div></div></div>
             <div class="modal-footer settings-data-footer"><div id="cardBankPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="deleteCardBankNamesBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button></div></div>
         </div></div>
     </div>
     <div class="modal fade settings-submodal" id="statementSettingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-receipt me-2"></i>Ekstre Silme/Banka Adı Güncelleme</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-            <div class="modal-body p-0"><div id="statementSettingsContent" class="settings-submodal-content settings-statement-content"><div class="settings-sort-panel settings-statement-columns" role="tablist" aria-label="Ekstre kayıtları sıralaması"><span></span><button type="button" class="settings-sort-option active" data-statement-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><span class="settings-operations-heading">İşlemler</span></div><div id="statementSettingsList" class="settings-statement-table"><div class="scan-empty">Ekstre kayıtları yükleniyor...</div></div></div></div>
-            <div class="modal-footer settings-data-footer"><div id="statementPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="deleteStatementsBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button><button type="button" id="saveStatementsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1"></i>Güncelle</button></div></div>
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-receipt me-2"></i>Ekstre Yönetimi</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body p-0"><div id="statementSettingsContent" class="settings-submodal-content settings-statement-content"><div class="settings-sort-panel settings-statement-columns" role="tablist" aria-label="Ekstre kayıtları sıralaması"><span></span><button type="button" class="settings-sort-option active" data-statement-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="created_at" aria-selected="false">Eklenme tarihi <i class="bi bi-arrow-down-up sort-icon"></i></button></div><div id="statementSettingsList" class="settings-statement-table"><div class="scan-empty">Ekstre kayıtları yükleniyor...</div></div></div></div>
+            <div class="modal-footer settings-data-footer"><div id="statementPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="deleteStatementsBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button></div></div>
         </div></div>
     </div>
     <div class="modal fade" id="telegramDeleteModal" tabindex="-1" aria-hidden="true">
@@ -211,17 +217,14 @@
             </div>
         </div>
     </div>
-    <div class="modal fade settings-confirm-modal" id="statementSaveModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    {% macro delete_confirmation(modal_id, title, message, summary_id, confirm_id) %}
+    <div class="modal fade settings-confirm-modal" id="{{ modal_id }}" aria-labelledby="{{ modal_id }}Title" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-question-circle me-2 text-warning"></i>Ekstre Banka Adlarını Güncelle</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-            <div class="modal-body"><p class="mb-2">Aşağıdaki ekstre değişiklikleri uygulanacak. Onaylıyor musunuz?</p><div id="statementSaveSummary" class="settings-save-summary"></div></div>
-            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmStatementSaveBtn" class="btn btn-modal-submit"><i class="bi bi-check2 me-1"></i>Onayla ve Güncelle</button></div>
+            <div class="modal-header"><h5 class="modal-title fs-6" id="{{ modal_id }}Title"><i class="bi bi-trash me-2 text-danger"></i>{{ title }}</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body"><p class="mb-2">{{ message }}</p><div id="{{ summary_id }}" class="settings-save-summary"></div></div>
+            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="{{ confirm_id }}" class="btn btn-modal-danger"><i class="bi bi-trash me-1"></i>Sil</button></div>
         </div></div>
     </div>
-    <div class="modal fade settings-confirm-modal" id="statementDeleteModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Ekstreleri Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-            <div class="modal-body"><p class="mb-2">Aşağıdaki ekstreler ve ilişkili PDF dosyaları silinecek. Onaylıyor musunuz?</p><div id="statementDeleteSummary" class="settings-save-summary"></div></div>
-            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmStatementDeleteBtn" class="btn btn-modal-danger"><i class="bi bi-trash me-1"></i>Sil</button></div>
-        </div></div>
-    </div>
+    {% endmacro %}
+    {{ delete_confirmation("statementDeleteModal", "Ekstreleri Sil", "Aşağıdaki ekstreler ve ilişkili PDF dosyaları silinecek. Onaylıyor musunuz?", "statementDeleteSummary", "confirmStatementDeleteBtn") }}
+    {{ delete_confirmation("bankDeleteModal", "Bankayı Sil", "Bu banka, tanıma ayarları ve varsa özel logosu silinecek. Onaylıyor musunuz?", "bankDeleteSummary", "confirmBankDeleteBtn") }}

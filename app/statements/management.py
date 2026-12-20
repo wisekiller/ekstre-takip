@@ -212,7 +212,7 @@ def check_duplicate(session, statement_id, clean_card, clean_bank, statement_dat
 def save_statement_fields(session, statement, clean_bank, clean_card, statement_date,
                           due_date, next_statement_date, amount, *, payment_edit=None):
     old_values = {
-        "Banka adı": statement.bank_name.split(" (*", 1)[0],
+        "Banka adı": normalize_bank_name(statement.bank_name).split(" (*", 1)[0],
         "Kartın son 4 hanesi": statement.card_last_4 or "Belirtilmemiş",
         "Hesap kesim tarihi": format_date_display(statement.statement_date),
         "Son ödeme tarihi": format_date_display(statement.due_date),

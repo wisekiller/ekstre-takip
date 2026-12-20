@@ -22,7 +22,7 @@ from app.persistence.models import (
     NotificationOutbox,
     ScanHistory,
 )
-from app.statements.validation import safe_json_dict, safe_json_list
+from app.statements.validation import normalize_bank_name, safe_json_dict, safe_json_list
 from app.statements.management import process_single_pdf_file
 from app.notifications.messages import scan_notification_entry
 from app.notifications.reminders import notify_mail_scan_error
@@ -55,7 +55,7 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     def record_statement(session, statement, needs_review, file_path):
         nonlocal size
         item = {
-            "status": "added", "statement_id": statement.id, "bank_name": statement.bank_name,
+            "status": "added", "statement_id": statement.id, "bank_name": normalize_bank_name(statement.bank_name),
             "statement_date": statement.statement_date, "total_debt": float(statement.total_debt) if statement.total_debt is not None else None,
             "needs_review": needs_review, "file_name": os.path.basename(file_path),
             "source_type": statement.source_type,

@@ -18,7 +18,7 @@ from app.statements.management import (
 )
 from app.statements.money import as_tl, to_kurus
 from app.statements.payments import automatic_payment_kurus, cycle_payments
-from app.statements.validation import format_date_long, format_money, statement_needs_review
+from app.statements.validation import format_date_long, format_money, normalize_bank_name, statement_needs_review
 
 
 def _period(iso_date):
@@ -99,7 +99,7 @@ def review_statement_locked(
 
 def _snapshot(session, statement, target):
     values = dict(
-        bank_name=selectable_bank(statement.bank_name) or statement.bank_name.partition(" (*")[0],
+        bank_name=selectable_bank(statement.bank_name) or normalize_bank_name(statement.bank_name).partition(" (*")[0],
         card_last_4=statement.card_last_4, statement_date=statement.statement_date,
         due_date=statement.due_date, next_statement_date=statement.next_statement_date,
         total_debt=_decimal(statement.total_debt_kurus),
@@ -160,7 +160,7 @@ def edit_statement_locked(session, sid, request, fields):
     snapshot = _snapshot(session, row, target)
     if fields.version != snapshot["version"]:
         raise StatementConflictError("Ekstre veya ödeme eşleşmesi değişti. Paneli kapatıp yeniden açın.")
-    old_bank = row.bank_name.partition(" (*")[0]
+    old_bank = normalize_bank_name(row.bank_name).partition(" (*")[0]
     bank = old_bank if fields.bank_name == snapshot["values"]["bank_name"] else selectable_bank(fields.bank_name)
     cut, due, next_cut = fields.statement_date, fields.due_date, fields.next_statement_date
     bank, card, amount = _validate_review_fields(

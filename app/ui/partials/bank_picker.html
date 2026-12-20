@@ -8,9 +8,10 @@
         <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
     </button>
     <ul class="dropdown-menu w-100">
-        {% for key, names in banks.items() %}
-        <li><button type="button" class="dropdown-item" data-bank="{{ key if owner else names[0] }}">
-            <img src="/resources/{{ bank_icons[key] }}.png" width="24" height="24" alt=""> {{ names[0] }}
+        {% for key, name in bank_names().items() %}
+        {% set icon = bank_icon(key) %}
+        <li><button type="button" class="dropdown-item" data-bank="{{ key if owner else name }}">
+            {% if icon %}<img src="{{ icon }}" width="24" height="24" alt="">{% else %}<i class="bi bi-bank2" aria-hidden="true"></i>{% endif %} {{ name }}
         </button></li>
         {% endfor %}
     </ul>

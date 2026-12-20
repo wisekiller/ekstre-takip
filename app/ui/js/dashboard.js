@@ -2,7 +2,7 @@ import { initializeReviewForms } from './dashboard/review.js?v=6';
 import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
 import { initializeHistory } from './dashboard/history.js';
 import { apiRequest } from './api.js';
-import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261214-7';
+import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261220-1';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
 import {
     ACTIVE_JOB_STORAGE_KEY, appendElapsedTime, createCompletionButton, forgetActiveJob,
@@ -10,7 +10,7 @@ import {
     renderResultItems, startAndWait, waitForJob,
 } from './dashboard/jobs.js?v=2';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261215-2';
+import { initializeSettings } from './dashboard/settings.js?v=20261221-1';
 import { filterStatements, sortTable, toggleMonth } from './dashboard/statements.js?v=20261213-2';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=20261213-1';
 
@@ -62,7 +62,7 @@ document.addEventListener("DOMContentLoaded",()=>{
             const data=await apiRequest("/dashboard-state",{method:"GET",csrf:false,cache:"no-store"},"Dashboard durumu alınamadı.");
             if(!dashboardState){dashboardState=data.signature||"";return}
             const hasDraft=Boolean(document.getElementById("telegramChatInput")?.value.trim()||searchInput?.value.trim());
-            if(data.signature&&data.signature!==dashboardState&&!hasDraft&&!document.querySelector(".modal.show")&&!document.querySelector(".settings-bank-editor")){
+            if(data.signature&&data.signature!==dashboardState&&!hasDraft&&!document.querySelector(".modal.show")){
                 saveScrollPosition();
                 window.location.reload();
             }
@@ -79,6 +79,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         bootstrap.Tooltip.getInstance(element)?.dispose();
         const content=element.querySelector(".month-payment-tooltip-template")?.content.firstElementChild;
         const options={trigger:"hover focus",container:"body",customClass:"app-tooltip"};
+        if(element.classList.contains("source-mark"))options.customClass+=" source-tooltip";
         if(content)Object.assign(options,{
             html:true, title:()=>content.cloneNode(true), customClass:"app-tooltip month-payment-tooltip"
         });
@@ -216,6 +217,7 @@ document.addEventListener("DOMContentLoaded",()=>{
                 for(const value of [
                     account.uploads_pdf_count.toLocaleString("tr-TR"),
                     formatBytes(account.uploads_size),
+                    formatBytes(account.logo_size),
                     formatBytes(account.database_size),
                 ]){
                     const cell=document.createElement("td");

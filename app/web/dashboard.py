@@ -10,9 +10,9 @@ from sqlmodel import func, select
 from app.persistence.models import Statement, StatementChange
 from app.core.account_scope import account_uploads_dir
 from app.core.account_settings import active_card_owners
-from app.core.config import UI_DIR
+from app.statements.bank_logos import bank_icon
 from app.persistence.files import missing_sources
-from app.statements.banks import BANK_ICONS, owner_key, selectable_bank
+from app.statements.banks import owner_key, selectable_bank
 from app.statements.card_status import closed_card_statuses
 from app.statements.money import as_tl
 from app.statements.payments import automatic_payment_kurus, cycle_payments, month_payment_summary, review_payment_targets
@@ -29,17 +29,6 @@ from app.statements.validation import (
     statement_needs_review,
     statement_warning_list,
 )
-
-
-def _bank_icon_url(bank_name: str | None) -> str:
-    _, slug = _bank_identity(bank_name)
-    if slug not in BANK_ICONS:
-        return ""
-    filename = f"{BANK_ICONS[slug]}.png"
-    icon_path = UI_DIR / "images" / filename
-    if not icon_path.is_file():
-        return ""
-    return f"/resources/{filename}?v={icon_path.stat().st_mtime:.0f}"
 
 
 MONTH_NAMES = {
@@ -171,7 +160,7 @@ def _display_item(statement, previous_by_object, card_statuses, card_owners, mis
         "id": statement.id,
         "bank_name": "-" if bank_name_is_unknown(statement.bank_name) else bank_display_name,
         "bank_slug": bank_slug,
-        "bank_icon_url": _bank_icon_url(statement.bank_name),
+        "bank_icon_url": bank_icon(bank_slug),
         "statement_date": format_date_long(statement.statement_date),
         "statement_date_raw": statement.statement_date or "",
         "due_date": format_date_long(statement.due_date),

@@ -5,13 +5,14 @@ from app.statements.validation import (
     bank_name_is_unknown,
     format_date_display,
     format_money,
+    normalize_bank_name,
     statement_warning_list,
 )
 
 
 def _review_notice(statement):
     uid = (statement.mail_uid or "").rsplit("|", 1)[-1]
-    name = f"UID {uid}" if bank_name_is_unknown(statement.bank_name) and uid.isdigit() else statement.bank_name
+    name = f"UID {uid}" if bank_name_is_unknown(statement.bank_name) and uid.isdigit() else normalize_bank_name(statement.bank_name)
     if statement.total_debt is not None and statement.total_debt < 0:
         return f"💳 {name}\n⚠️ Kontrol Gerekli"
     return f"💳 {name}\n⚠️ Eksik Veri"
@@ -27,7 +28,7 @@ def new_statement_notification(
         message = _review_notice(statement)
     else:
         message = (
-            f"💳 Yeni ekstre eklendi\n\n{statement.bank_name}\n"
+            f"💳 Yeni ekstre eklendi\n\n{normalize_bank_name(statement.bank_name)}\n"
             f"Hesap kesim tarihi: {format_date_display(statement.statement_date)}\n"
             f"Son ödeme tarihi: {format_date_display(statement.due_date)}\n"
             f"Toplam borç: {format_money(statement.total_debt)}"
@@ -46,7 +47,7 @@ def scan_notification_entry(statement, needs_review):
     if needs_review:
         return _review_notice(statement)
     return (
-        f"💳 {statement.bank_name}\n"
+        f"💳 {normalize_bank_name(statement.bank_name)}\n"
         f"Hesap kesim tarihi: {format_date_display(statement.statement_date)}\n"
         f"Son ödeme tarihi: {format_date_display(statement.due_date)}\n"
         f"Toplam borç: {format_money(statement.total_debt)}"
@@ -59,7 +60,7 @@ def due_reminder_message(session, day):
         .order_by(Statement.id)
     ).all()
     entries = [
-        f"{statement.bank_name}\nSon ödeme tarihi: {format_date_display(statement.due_date)} (bugün)\n"
+        f"{normalize_bank_name(statement.bank_name)}\nSon ödeme tarihi: {format_date_display(statement.due_date)} (bugün)\n"
         f"Toplam borç: {format_money(statement.total_debt)}"
         for statement in statements
         if not statement_warning_list(statement) and not bank_name_is_unknown(statement.bank_name)

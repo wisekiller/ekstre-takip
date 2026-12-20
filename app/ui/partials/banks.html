@@ -1,0 +1,81 @@
+{% macro rule_label(field, label, help, domain=false) %}
+<div class="edit-label">
+    <label for="{{ field }}" class="form-label mb-0">{{ label }}</label>
+    <button type="button" id="{{ field }}Help" class="edit-link" aria-label="{{ label }} hakkında bilgi" data-bank-help="{{ help }}">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+    </button>
+    {% if domain %}
+    <span id="bankDomainStatus" class="ms-auto small" role="status" aria-live="polite"></span>
+    {% endif %}
+</div>
+{% endmacro %}
+<div class="modal fade settings-submodal" id="bankManager" tabindex="-1" aria-labelledby="banksTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 id="banksTitle" class="modal-title fs-6"><i class="bi bi-bank2 me-2" aria-hidden="true"></i>Banka Yönetimi</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <p id="bankMessage" class="small mb-3" role="status" hidden></p>
+                <div id="bankDirectory">
+                    <div class="d-flex gap-2 mb-3">
+                        <input type="search" id="bankSearch" class="form-control" placeholder="Banka ara…" aria-label="Banka ara">
+                        <button type="button" id="newBank" class="btn btn-modal-submit text-nowrap"><i class="bi bi-plus-lg me-1"></i>Banka ekle</button>
+                    </div>
+                    <div id="bankList"></div>
+                </div>
+                <form id="bankEditor" hidden>
+                    <button type="button" id="bankBack" class="btn btn-link p-0 mb-3"><i class="bi bi-arrow-left me-1"></i>Bankalara dön</button>
+                    <div class="mb-3">
+                        <div class="edit-label">
+                            <label for="bankName" class="form-label mb-0">Banka adı</label>
+                            <button type="button" id="undoBankName" class="edit-link ms-auto" aria-label="Banka adı değişikliğini geri al" hidden><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Geri al</button>
+                        </div>
+                        <input id="bankName" class="form-control" name="name" maxlength="64" required placeholder="Banka adını girin">
+                    </div>
+                    <fieldset class="mb-3">
+                        <legend class="form-label">Banka logosu <small class="text-muted">(isteğe bağlı)</small></legend>
+                        <div class="upload-file-picker">
+                            <input id="bankFile" class="upload-file-native" type="file" name="logo" accept="image/png,image/jpeg,image/webp" aria-label="Banka logosu seç" aria-describedby="bankFileHint">
+                            <div class="upload-file-visual" aria-hidden="true">
+                                <span class="upload-file-action"><i class="bi bi-folder2-open"></i>Görsel seç</span>
+                                <span id="bankFileName" class="upload-file-name">Henüz görsel seçilmedi</span>
+                            </div>
+                        </div>
+                        <div class="bank-previews mt-2">
+                            <div class="bank-sample bank-sample-dark"><span></span>Koyu tema</div>
+                            <div class="bank-sample bank-sample-light"><span></span>Açık tema</div>
+                            <div class="bank-file-info">
+                                <small id="bankFileHint" class="text-muted">PNG, JPG veya WebP · En fazla 2 MB</small>
+                                <button type="button" id="resetLogo" class="btn btn-link p-0" hidden>Logoyu kaldır</button>
+                            </div>
+                        </div>
+                    </fieldset>
+                    <details class="bank-rules">
+                        <summary>Otomatik tanıma ayarları</summary>
+                        <p id="bankRuleHint" class="small text-muted my-2">Her adı yazdıktan sonra Enter’a basın.</p>
+                        {{ rule_label("bankAliases", "Alternatif banka adları", "Ekstre başlığında bankanın farklı bir adı veya kısaltması geçiyorsa buraya ekleyin. Örneğin İş Bankası için İşbank. Onay simgeli hazır adlar sabittir. Eklediğiniz adlar yeni ekstrelerde kullanılır.") }}
+                        <div class="bank-tags mb-3">
+                            <div id="aliasTags"></div>
+                            <input id="bankAliases" maxlength="64" autocomplete="off" aria-describedby="bankRuleHint" enterkeyhint="done" placeholder="Örn. Örnek Finans, Örnek Bankası">
+                        </div>
+                        {{ rule_label("bankBrands", "Kart markaları", "Banka adı yerine kart markası yazan ekstreleri tanımak için yalnız bu bankaya ait markaları ekleyin. World ve Bonus gibi birden fazla bankanın kullandığı markaları tek başına eklemeyin.") }}
+                        <div class="bank-tags mb-3">
+                            <div id="brandTags"></div>
+                            <input id="bankBrands" maxlength="64" autocomplete="off" aria-describedby="bankRuleHint" enterkeyhint="done" placeholder="Örn. Mavi Kart, Plus Kart, Jet Kart">
+                        </div>
+                        {{ rule_label("bankDomain", "Resmî alan adı", "Ekstrede ayrı bir satırda yer alan web adresi bankayı tanımaya yardımcı olur. Tek bir alan adı yazın. Düzenlediğiniz adres DNS üzerinden kontrol edilir. Bu adresle tanımayı kapatmak için alanı boş bırakıp kaydedin.", domain=true) }}
+                        <input id="bankDomain" name="domain" aria-describedby="bankDomainStatus" type="text" class="form-control" placeholder="Örn. banka.com.tr" maxlength="253" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url">
+                    </details>
+                </form>
+            </div>
+            <div class="modal-footer" id="bankActions" hidden>
+                <button type="button" class="btn btn-modal-danger" id="deleteBank"><i class="bi bi-trash me-1" aria-hidden="true"></i>Sil</button>
+                <button type="button" class="btn btn-modal-submit" id="enableBank" hidden>Etkinleştir</button>
+                <button type="button" class="btn btn-modal-cancel ms-auto" id="cancelBank">Vazgeç</button>
+                <button type="submit" form="bankEditor" class="btn btn-modal-submit" id="saveBank" disabled>Kaydet</button>
+            </div>
+        </div>
+    </div>
+</div>

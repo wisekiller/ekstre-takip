@@ -31,7 +31,7 @@ from app.core.permissions import Feature
 from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
 from app.persistence.models import AccountIntegration, AppUser, BackgroundJob, ScheduledRun, Statement
 from app.notifications.outbox import flush_outbox
-from app.statements.validation import safe_json_dict
+from app.statements.validation import normalize_bank_name, safe_json_dict
 from app.statements.management import process_single_pdf_file
 from app.persistence.files import process_statement_file_operations, queue_statement_file_deletion, prepare_archives, relative_source
 from app.integrations.telegram import ensure_telegram_webhook
@@ -130,7 +130,7 @@ def execute_job(kind, payload, token):
                     **safe_json_dict(job.payload),
                     "saved_result": {
                         "status": "added", "statement_id": statement.id,
-                        "bank_name": statement.bank_name, "statement_date": statement.statement_date,
+                        "bank_name": normalize_bank_name(statement.bank_name), "statement_date": statement.statement_date,
                         "total_debt": float(statement.total_debt) if statement.total_debt is not None else None, "needs_review": needs_review,
                     },
                 }, ensure_ascii=False)

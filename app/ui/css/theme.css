@@ -172,8 +172,7 @@
     .settings-toast .toast-header,
     .parameter-time-panel,
     .settings-page-button,
-    .settings-inline-action,
-    .settings-mapping-edit
+    .settings-inline-action
 ) {
     background:var(--card);
 }
@@ -181,7 +180,6 @@
 [data-bs-theme="light"] :is(
     .settings-entry-button:hover,
     .settings-page-button:hover:not(:disabled),
-    .settings-mapping-edit:hover,
     .parameter-time-option:hover,
     .input-group .password-toggle:hover
 ) {
@@ -250,7 +248,6 @@
     .review-month .month-title-icon,
     .status-btn.btn-unpaid:hover,
     .status-btn.btn-unpaid:active,
-    .settings-changed-badge,
     .statistics-card.review .statistics-icon
 ) {color:var(--warning-text)}
 [data-bs-theme="light"] :is(

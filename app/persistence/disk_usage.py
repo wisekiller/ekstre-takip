@@ -51,6 +51,19 @@ def _database_size(path):
     return size
 
 
+def _logo_size(directory):
+    size = 0
+    try:
+        if directory.resolve() != directory.parent.resolve() / "images":
+            return 0
+        for path in directory.glob("*.png"):
+            if not path.is_symlink() and path.is_file():
+                size += path.stat().st_size
+    except OSError:
+        pass
+    return size
+
+
 def _account_disk_usage(engine, uploads_dir):
     with GlobalSession(engine) as db:
         users = db.exec(select(AppUser).order_by(AppUser.username)).all()
@@ -73,6 +86,7 @@ def _account_disk_usage(engine, uploads_dir):
                 database_size = _database_size(account_database_path(main_database_path(engine), user.id))
             accounts.append({
                 "username": user.username, "uploads_size": size,
+                "logo_size": _logo_size(current_dir.parent / "images"),
                 "uploads_pdf_count": count, "database_size": database_size,
             })
     return accounts

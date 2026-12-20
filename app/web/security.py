@@ -149,7 +149,7 @@ class RequestLimitsMiddleware:
         path = scope['path']
         headers = dict(scope.get('headers', []))
         cookie = scope.get('session', {})
-        files = path in ('/upload', '/telegram/send-file')
+        files = path in ('/upload', '/telegram/send-file', '/settings/banks')
         public_paths = ('/login', '/telegram/webhook', path) if path.startswith('/telegram/webhook/') else ('/login', '/telegram/webhook')
         if path not in public_paths:
             if not await run_in_threadpool(active_session, cookie):
@@ -161,6 +161,9 @@ class RequestLimitsMiddleware:
                 return await JSONResponse({'detail': 'Geçersiz istek.'}, 400)(scope, receive, send)
         if path == '/telegram/send-file':
             limit = SETTINGS.max_telegram_file_bytes + 1024 * 1024
+        elif path == '/settings/banks':
+            from app.statements.bank_logos import MAX_LOGO_BYTES
+            limit = MAX_LOGO_BYTES + 64 * 1024
         elif files:
             limit = SETTINGS.max_upload_bytes + 1024 * 1024
         else:

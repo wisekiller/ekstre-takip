@@ -1,4 +1,4 @@
-from app.statements.banks import BANKS
+from app.statements.banks import bank_names
 from datetime import time
 import json
 import re
@@ -129,15 +129,17 @@ def change_user_permissions(user_id: int, change: UserPermissions):
 
 
 def _other_banks(owners):
+    banks = bank_names()
+    known = bank_names(include_inactive=True)
     # Kart sahibi seçimi, yalnız hesabın kaydettiği diğer bankaları da tanır.
     with account_session() as db:
         names = dict(db.exec(select(CardBankName.bank_key, CardBankName.bank_name)
-                             .where(CardBankName.bank_key.not_in(BANKS))).all())
+                             .where(CardBankName.bank_key.not_in(known))).all())
     names.pop("", None)
     for card in owners:
         key, sep, _ = card.partition(":")
-        if sep and key and key not in BANKS:
-            names.setdefault(key, key)
+        if sep and key and key not in banks:
+            names.setdefault(key, known.get(key, key))
     return names
 
 
@@ -177,7 +179,7 @@ def update_integrations(changes: dict):
                 if type(value) is not bool:
                     raise HTTPException(400, "Kart sahipleri ayarı açık veya kapalı olmalı.")
             elif key == "card_owners":
-                allowed = BANKS.keys() | _other_banks(values.get("card_owners", {})).keys()
+                allowed = bank_names().keys() | _other_banks(values.get("card_owners", {})).keys()
                 if not isinstance(value, dict) or any(
                     card.partition(":")[0] not in allowed or not re.fullmatch(r"[0-9]{4}", card.partition(":")[2])
                     or not isinstance(owner, str) or not owner.strip() or len(owner) > 100

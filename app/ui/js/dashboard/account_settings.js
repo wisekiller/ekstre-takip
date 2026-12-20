@@ -173,7 +173,7 @@ export function initializeAccountSettings(){
             option.className = "dropdown-item";
             option.dataset.bank = key;
             const icon = document.createElement("i");
-            icon.className = "bi bi-bank";
+            icon.className = "bi bi-bank2";
             icon.setAttribute("aria-hidden","true");
             option.append(icon, name);
             item.append(option);

@@ -22,16 +22,6 @@ class ParameterSettingsRequest(BaseModel):
         return value
 
 
-class CardBankChange(BaseModel):
-    id: int = Field(gt=0)
-    bank_name: str = Field(min_length=1, max_length=100)
-
-    @field_validator("bank_name")
-    @classmethod
-    def clean_bank_name(cls, value):
-        return value.strip()
-
-
 class CardBankDeleteRequest(BaseModel):
     cards: list[int] = Field(min_length=1, max_length=50)
 
@@ -48,10 +38,6 @@ class StatementEdit(BaseModel):
     manual_payment: str | None
     version: str
     confirmed: StrictBool = False
-
-
-class StatementBankUpdateRequest(BaseModel):
-    changes: list[CardBankChange] = Field(min_length=1, max_length=50)
 
 
 class StatementDeleteRequest(BaseModel):

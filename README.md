@@ -11,6 +11,7 @@ Ekstre Takip, farklı bankalara ait kredi kartı ekstrelerini tek panelde toplar
 - PDF yükleme, Gmail'den otomatik ekstre alma ve taranmış belgeler için Türkçe OCR
 - Gemini ile ekstre analizi, eksik bilgileri inceleme ve elle düzeltme
 - Kart ve kart sahibi yönetimi, dönem karşılaştırması ve ödeme takibi
+- **Ayarlar → Veritabanı Ayarları → Banka Yönetimi** üzerinden hesaba özel bankalar, logolar ve ekstre tanıma kuralları
 - Yaklaşan son ödeme tarihleri ve geciken ekstreler için Telegram bildirimleri
 - Her kullanıcı için ayrı ekstre arşivi ve kullanıcıya özel yükleme izinleri
 
@@ -128,6 +129,7 @@ Ekstre Takip brings credit card statements from different banks into one dashboa
 - Upload PDFs, import statements automatically from Gmail and use Turkish OCR for scanned documents.
 - Analyze statements with Gemini, review missing information and correct errors manually.
 - Manage cards and cardholders, compare billing periods and track payments.
+- Add banks, customize logos and manage additional statement recognition rules under **Settings → Database Settings → Bank Management**.
 - Receive Telegram alerts for upcoming payment deadlines and late statements.
 - Keep a separate statement archive for each user and control who can upload statements.
 

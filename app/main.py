@@ -7,7 +7,7 @@ from app.core.config import SETTINGS, UI_DIR
 from app.jobs.queue import FeatureDeniedError, JobNotFoundError, JobNotRetryableError, JobQueueError, QueueFullError
 from app.core.lifecycle import lifespan
 from app.web.dependencies import AuthenticationRequired
-from app.web.routes import account, dashboard, jobs, settings, statements, users
+from app.web.routes import account, banks, dashboard, jobs, settings, statements, users
 from app.web.routes.telegram import (
     router as telegram_router,
     settings_router as telegram_settings_router,
@@ -41,7 +41,7 @@ app.mount("/resources", StaticFiles(directory=IMAGES_DIR), name="resources")
 for asset in ("css", "js", "vendor"):
     app.mount(f"/static/{asset}", StaticFiles(directory=UI_DIR / asset), name=f"static_{asset}")
 
-for router in (account.router, dashboard.router, settings.router, jobs.router, statements.router, users.router):
+for router in (account.router, banks.router, dashboard.router, settings.router, jobs.router, statements.router, users.router):
     app.include_router(router)
 
 

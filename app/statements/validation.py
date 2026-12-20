@@ -6,7 +6,7 @@ import unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal
 from app.statements.money import to_kurus, as_tl
-from app.statements.banks import bank_key, canonical_bank, owner_key
+from app.statements.banks import bank_key, bank_settings, canonical_bank, owner_key
 
 from app.core.config import TURKEY_TIMEZONE
 
@@ -168,6 +168,8 @@ def extract_labeled_card_last4_details(text: str | None) -> tuple[str, bool]:
 def normalize_bank_name(bank_name: str) -> str:
     base, sep, card = bank_name.partition(" (*")
     key = bank_key(base)
+    if key in bank_settings():
+        return bank_settings()[key]["name"] + sep + card
     if key == "teb" or (key == "qnb" and base.casefold().strip().startswith("o")):
         return canonical_bank(base) + sep + card
     return bank_name
