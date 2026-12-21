@@ -6,7 +6,7 @@ import unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal
 from app.statements.money import to_kurus, as_tl
-from app.statements.banks import bank_key, bank_settings, canonical_bank, owner_key
+from app.statements.banks import bank_key, bank_settings, owner_key, statement_bank
 
 from app.core.config import TURKEY_TIMEZONE
 
@@ -170,8 +170,6 @@ def normalize_bank_name(bank_name: str) -> str:
     key = bank_key(base)
     if key in bank_settings():
         return bank_settings()[key]["name"] + sep + card
-    if key == "teb" or (key == "qnb" and base.casefold().strip().startswith("o")):
-        return canonical_bank(base) + sep + card
     return bank_name
 
 
@@ -374,7 +372,7 @@ def verified_evidence(text, fields, evidence):
             if field in DATE_LABELS:
                 value = _read_date(raw)
             elif field == "bank_name":
-                value = canonical_bank(raw)
+                value = statement_bank("", raw)
             elif field == "card_last_4_digits":
                 value = extract_labeled_card_last4("Kart No: " + raw)
             else:

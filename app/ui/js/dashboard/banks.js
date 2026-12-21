@@ -3,7 +3,7 @@ import {saveScrollPosition} from "./navigation.js";
 import {showSettingsToast} from "./feedback.js";
 import {infoTooltip} from "./review.js?v=6";
 
-function tagField(input,container,onChange){
+function tagField(input,container,onChange,valid){
     let fixed=[],values=[];
     function render(){
         container.replaceChildren();
@@ -40,6 +40,7 @@ function tagField(input,container,onChange){
         return [...values,label];
     }
     function commit(){
+        if(!valid())return;
         values=current();
         input.value="";
         render();
@@ -99,10 +100,16 @@ export function initializeBanks(){
     const deleteDialog=document.getElementById("bankDeleteModal");
     const deleteConfirmation=bootstrap.Modal.getOrCreateInstance(deleteDialog);
     let domainCheck=null;
-    const tags={
-        aliases:tagField(get("bankAliases"),get("aliasTags"),updateForm),
-        brands:tagField(get("bankBrands"),get("brandTags"),updateForm),
-    };
+    const rule=get("bankIdentifiers"),ruleError=get("bankRuleError");
+    const tags=tagField(rule,get("identifierTags"),updateForm,validRule);
+    const token=value=>value.toLocaleLowerCase("tr").replaceAll("ı","i").normalize("NFKD").replace(/[^\p{L}\p{N}]/gu,"");
+    let sharedBrands=new Set();
+    function validRule(){
+        const invalid=sharedBrands.has(token(rule.value));
+        rule.setAttribute("aria-invalid",String(invalid));
+        ruleError.textContent=invalid?"Bu bir ortak kart markası. Banka adını da yazın.":"";
+        return !invalid;
+    }
     for(const button of form.querySelectorAll("[data-bank-help]")){
         infoTooltip(button,()=>button.dataset.bankHelp);
     }
@@ -162,8 +169,7 @@ export function initializeBanks(){
         get("bankDirectory").hidden=true;
         form.hidden=get("bankActions").hidden=false;
         name.value=bank?.name||"";
-        tags.aliases.load(bank?.aliases,bank?.fixed_aliases);
-        tags.brands.load(bank?.brands,bank?.fixed_brands);
+        tags.load(bank?.identifiers,bank?.fixed_identifiers);
         domain.value=bank?.domain||"";
         get("deleteBank").hidden=!bank||bank.builtin;
         get("enableBank").hidden=!bank||bank.active;
@@ -211,11 +217,9 @@ export function initializeBanks(){
             rows.push(["Banka logosu",selected?.custom_icon?"Özel logo":fallback,file.files[0]?.name||fallback]);
         }
         if(nextDomain!==(selected?.domain||""))rows.push(["Resmî alan adı",selected?.domain,nextDomain||"Kaldırılacak"]);
-        for(const [key,heading] of [["aliases","Alternatif ad"],["brands","Kart markası"]]){
-            const before=selected?.[key]||[],after=tags[key].current();
-            for(const value of after)if(!before.includes(value))rows.push([heading,null,value]);
-            for(const value of before)if(!after.includes(value))rows.push([heading,value,null]);
-        }
+        const before=selected?.identifiers||[],after=tags.current();
+        for(const value of after)if(!before.includes(value))rows.push(["Tanıma kuralı",null,value]);
+        for(const value of before)if(!after.includes(value))rows.push(["Tanıma kuralı",value,null]);
         return rows;
     }
     function updateForm(){
@@ -224,7 +228,7 @@ export function initializeBanks(){
         undo.hidden=!selected||cleanName()===target;
         undo.title="Geri al → "+(target||"");
         undo.dataset.target=target||"";
-        const valid=validDomain();
+        const valid=validRule()&&validDomain();
         submit.disabled=busy||!cleanName()||!valid||!changes().length;
     }
     undo.addEventListener("click",()=>{
@@ -262,7 +266,7 @@ export function initializeBanks(){
         if(form.hidden||selected!==context||value!==cleanDomain()||submit.disabled||busy)return;
         name.value=cleanName();
         domain.value=value;
-        for(const field of Object.values(tags))field.commit();
+        tags.commit();
         const rows=changes();
         if(!rows.length)return;
         const summary=document.getElementById("bankChanges");
@@ -284,11 +288,11 @@ export function initializeBanks(){
         const body=action==="save"?new FormData(form):new FormData();
         if(action==="save"){
             body.set("replace_rules","true");
-            for(const [key,field] of Object.entries(tags)){
-                for(const value of field.current())body.append(key,value);
-            }
+            for(const value of tags.current())body.append("identifiers",value);
+            body.set("rules_version","2");
         }
         body.set("key",selected?.key||"");
+        if(selected)body.set("revision",selected.revision);
         body.set("action",action);
         if(!file.files.length)body.delete("logo");
         if(removeLogo)body.set("reset_logo","true");
@@ -323,7 +327,9 @@ export function initializeBanks(){
         list.textContent="Bankalar yükleniyor…";
         get("newBank").disabled=true;
         try{
-            banks=(await apiRequest("/settings/banks")).banks;
+            const data=await apiRequest("/settings/banks");
+            banks=data.banks;
+            sharedBrands=new Set(data.shared_brands.map(token));
             render();
             get("newBank").disabled=false;
         }catch(error){list.textContent="";notify(error.message,true)}

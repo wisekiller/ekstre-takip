@@ -108,6 +108,7 @@ def main():
         tracked = subprocess.check_output(["git","ls-files","-z","app"],cwd=ROOT).decode().split("\0")
         files = {ROOT/name for name in tracked if name} | set(SRC.glob("*.py"))
         files.update({REQUIREMENTS, ROOT/"app/mail/render.py", ROOT/"app/console_style.py"})
+        files.update(ROOT/"app/persistence/seeds"/name for name in ("banks.sql", "shared_card_brands.sql"))
         out.write(ROOT/"LICENSE", "app/LICENSE")
         for path in sorted(files):
             if path.suffix == ".cs" or path == Path(__file__).resolve():

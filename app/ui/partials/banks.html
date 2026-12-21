@@ -55,15 +55,11 @@
                     <details class="bank-rules">
                         <summary>Otomatik tanıma ayarları</summary>
                         <p id="bankRuleHint" class="small text-muted my-2">Her adı yazdıktan sonra Enter’a basın.</p>
-                        {{ rule_label("bankAliases", "Alternatif banka adları", "Ekstre başlığında bankanın farklı bir adı veya kısaltması geçiyorsa buraya ekleyin. Örneğin İş Bankası için İşbank. Onay simgeli hazır adlar sabittir. Eklediğiniz adlar yeni ekstrelerde kullanılır.") }}
+                        {{ rule_label("bankIdentifiers", "Alternatif banka adları ve kart markaları", "Ekstrede geçen banka adını, kısaltmayı veya bankaya özel kart markasını ekleyin. Bonus, Maximum veya World gibi ortak markaları tek başına yazmayın. Örneğin TEB Bonus veya Yapı Kredi World yazın. Onay simgeli hazır değerler sabittir.") }}
                         <div class="bank-tags mb-3">
-                            <div id="aliasTags"></div>
-                            <input id="bankAliases" maxlength="64" autocomplete="off" aria-describedby="bankRuleHint" enterkeyhint="done" placeholder="Örn. Örnek Finans, Örnek Bankası">
-                        </div>
-                        {{ rule_label("bankBrands", "Kart markaları", "Banka adı yerine kart markası yazan ekstreleri tanımak için yalnız bu bankaya ait markaları ekleyin. World ve Bonus gibi birden fazla bankanın kullandığı markaları tek başına eklemeyin.") }}
-                        <div class="bank-tags mb-3">
-                            <div id="brandTags"></div>
-                            <input id="bankBrands" maxlength="64" autocomplete="off" aria-describedby="bankRuleHint" enterkeyhint="done" placeholder="Örn. Mavi Kart, Plus Kart, Jet Kart">
+                            <div id="identifierTags"></div>
+                            <input id="bankIdentifiers" maxlength="64" autocomplete="off" aria-describedby="bankRuleHint bankRuleError" enterkeyhint="done" placeholder="Örn. TEB Bank, CEPTETEB, TEB Bonus">
+                            <span id="bankRuleError" class="small text-danger" role="status"></span>
                         </div>
                         {{ rule_label("bankDomain", "Resmî alan adı", "Ekstrede ayrı bir satırda yer alan web adresi bankayı tanımaya yardımcı olur. Tek bir alan adı yazın. Düzenlediğiniz adres DNS üzerinden kontrol edilir. Bu adresle tanımayı kapatmak için alanı boş bırakıp kaydedin.", domain=true) }}
                         <input id="bankDomain" name="domain" aria-describedby="bankDomainStatus" type="text" class="form-control" placeholder="Örn. banka.com.tr" maxlength="253" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url">

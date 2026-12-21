@@ -71,12 +71,13 @@ def _upgrade(connection):
         _migrate_22(connection)
     if 23 not in applied:
         _migrate_23(connection)
-    if 24 not in applied:
-        _migrate_24(connection)
-    if 25 not in applied:
-        from app.statements.banks import builtin_banks_only
-        with builtin_banks_only():
-            _migrate_25(connection)
+    if 24 not in applied or 25 not in applied:
+        from app.statements.banks import migration_bank_catalog
+        with migration_bank_catalog():
+            if 24 not in applied:
+                _migrate_24(connection)
+            if 25 not in applied:
+                _migrate_25(connection)
     if 26 not in applied:
         _migrate_26(connection)
     if 27 not in applied:
@@ -85,6 +86,10 @@ def _upgrade(connection):
         _migrate_28(connection)
     if 29 not in applied:
         _migrate_29(connection)
+    if 30 not in applied:
+        _migrate_30(connection)
+    if 31 not in applied:
+        _migrate_31(connection)
     if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
         raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
     connection.commit()
@@ -444,7 +449,8 @@ def _columns(connection, table):
 
 def _migrate_25(connection):
     from collections import defaultdict
-    from app.persistence.bank_catalog import DEFAULTS
+    from app.persistence.bank_catalog import installation_data
+    defaults, _ = installation_data()
     from app.statements.banks import bank_key
     from app.statements.money import as_tl, to_kurus
     from app.statements.validation import statement_deduplication_key, safe_json_list
@@ -459,9 +465,9 @@ def _migrate_25(connection):
         for row in rows:
             key = bank_key(row.bank_name)
             warnings = safe_json_list(row.extraction_warnings)
-            if key in DEFAULTS and row.card_last_4:
+            if key in defaults and row.card_last_4:
                 cards[row.card_last_4].add(key)
-            elif key not in DEFAULTS and not row.bank_name.startswith("HATA -"):
+            elif key not in defaults and not row.bank_name.startswith("HATA -"):
                 warnings.append("Banka adı")
             # Kayıpsız dönüştürülemeyen eski tutarda tüm geçişi durdur.
             cents = to_kurus(row.total_debt)
@@ -559,7 +565,8 @@ def _migrate_28(connection):
 
 
 def _migrate_29(connection):
-    from app.persistence.bank_catalog import DEFAULTS
+    from app.persistence.bank_catalog import installation_data
+    defaults, _ = installation_data()
 
     sql = connection.exec_driver_sql
     sql("ALTER TABLE bank_identifiers ADD COLUMN is_default BOOLEAN NOT NULL DEFAULT 0")
@@ -567,6 +574,71 @@ def _migrate_29(connection):
     sql("""UPDATE bank_identifiers SET is_default=1
            WHERE bank_id=(SELECT id FROM banks WHERE bank_key=? AND is_default=1)
              AND kind=? AND value=?""",
-        [(key, kind, value) for key, bank in DEFAULTS.items()
+        [(key, kind, value) for key, bank in defaults.items()
          for kind, field in (("alias", "aliases"), ("brand", "brands")) for value in bank[field]])
     sql("INSERT INTO schema_migration(version, applied_at) VALUES (29, CURRENT_TIMESTAMP)")
+
+
+def _migrate_30(connection, *, fresh=False):
+    import sqlite3
+    from app.persistence.bank_catalog import SEEDS, installation_data
+    from app.statements.banks import base_key
+
+    sql = connection.exec_driver_sql
+    sql("""CREATE TABLE shared_card_brands (name TEXT PRIMARY KEY NOT NULL)""")
+    sql("""CREATE TABLE shared_card_brand_aliases (
+        brand TEXT NOT NULL REFERENCES shared_card_brands(name) ON DELETE CASCADE,
+        value TEXT PRIMARY KEY NOT NULL)""")
+    sql("""CREATE TABLE shared_card_history (
+        brand TEXT NOT NULL REFERENCES shared_card_brands(name) ON DELETE CASCADE,
+        bank_key TEXT NOT NULL REFERENCES banks(bank_key) ON DELETE CASCADE,
+        PRIMARY KEY(brand, bank_key))""")
+    # executescript önce COMMIT yapar. Her komutu mevcut işlemde ayrı çalıştır.
+    pending = ""
+    for line in (SEEDS / "shared_card_brands.sql").read_text(encoding="utf8").splitlines(True):
+        pending += line
+        if sqlite3.complete_statement(pending):
+            sql(pending)
+            pending = ""
+    if pending.strip() or not sql("SELECT 1 FROM shared_card_brands").first():
+        raise ValueError("Ortak kart markaları yüklenemedi.")
+
+    sql("""CREATE TABLE bank_identity_history (
+        token TEXT PRIMARY KEY NOT NULL, bank_key TEXT NOT NULL)""")
+    # Tarihi kimlikler yalnız eski kayıtlar içindir. Yeni belge sözlüğüne ekleme.
+    names = [] if fresh else sql("""
+        SELECT bank_name FROM statement UNION SELECT bank_name FROM cardbankname
+        UNION SELECT bank_key FROM cardbankname UNION SELECT bank_key FROM cardclosure
+        UNION SELECT replacement_bank_key FROM cardclosure WHERE replacement_bank_key IS NOT NULL
+    """).all()
+    if names:
+        defaults, old = installation_data()
+        prior = {base_key(v): key for key, row in defaults.items()
+                 for v in (key, row["name"], *row["aliases"], *row["brands"])}
+        prior.update(old)
+        tokens = {base_key(name) for name, in names}
+        # Bir eski adın kalıcı kimliği de aynı kayda çözülmeli.
+        tokens.update({base_key(prior[token]) for token in tokens if token in prior})
+        for token in sorted(tokens):
+            if token in prior and token != prior[token]:
+                sql("INSERT INTO bank_identity_history VALUES (?, ?)", (token, prior[token]))
+
+    sql("ALTER TABLE bank_identifiers RENAME TO old_bank_identifiers")
+    sql("""CREATE TABLE bank_identifiers (
+        id INTEGER PRIMARY KEY, bank_id INTEGER NOT NULL REFERENCES banks(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK(kind IN ('identifier','previous')), value TEXT NOT NULL,
+        is_default BOOLEAN NOT NULL DEFAULT 0, UNIQUE(bank_id, kind, value))""")
+    # Yalnızca birebir tekrarları birleştir. Farklı yazımları ve sabit işaretini koru.
+    sql("""INSERT INTO bank_identifiers(id, bank_id, kind, value, is_default)
+           SELECT MIN(id), bank_id, CASE WHEN kind='previous' THEN kind ELSE 'identifier' END,
+                  value, MAX(is_default)
+           FROM old_bank_identifiers GROUP BY bank_id, 3, value""")
+    sql("DROP TABLE old_bank_identifiers")
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (30, CURRENT_TIMESTAMP)")
+
+
+def _migrate_31(connection):
+    sql = connection.exec_driver_sql
+    sql("ALTER TABLE banks ADD COLUMN revision TEXT NOT NULL DEFAULT ''")
+    sql("UPDATE banks SET revision=lower(hex(randomblob(16)))")
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (31, CURRENT_TIMESTAMP)")

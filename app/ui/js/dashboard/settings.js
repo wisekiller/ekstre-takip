@@ -1,5 +1,5 @@
 import { initializePasswordForm } from './password.js';
-import { initializeBanks, bankImage } from './banks.js?v=7';
+import { initializeBanks, bankImage } from './banks.js?v=9';
 import { apiRequest } from '../api.js';
 import { setButtonLoading, setListMessage, showAppFeedback, showSettingsToast } from './feedback.js';
 import { APP_FLASH_STORAGE_KEY, redirectWithFlash } from './navigation.js';

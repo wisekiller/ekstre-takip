@@ -306,7 +306,7 @@ def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
     initial = build_statement_candidate(text, values, session=session)
     missing = {k for k in DATE_LABELS if not getattr(initial, k)}
     model_bank = values.get("bank_name")
-    if initial.bank_name == "Bilinmiyor" and not (isinstance(model_bank, str) and bank_key(model_bank)):
+    if initial.bank_name == "Bilinmiyor" and statement_bank("", model_bank) == "Bilinmiyor":
         missing.add("bank_name")
     if len(initial.card_last_4) != 4:
         missing.add("card_last_4_digits")

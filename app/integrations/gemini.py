@@ -31,8 +31,7 @@ Bu metinden istenen bilgileri çıkar ve JSON formatında döndür.
 bank_name alanına kartı düzenleyen bankanın adını yaz. Ekstre başlığını,
 bankanın yasal unvanını ve resmi web adresini esas al. Kart markasını,
 işlem açıklamasında veya kampanyada geçen başka bir bankayı kullanma.
-Örneğin Axess Platinum için Akbank, CEPTETEB için TEB yaz. Maximum,
-Bonus ve World tek başına bankayı belirlemez. Emin değilsen Bilinmiyor yaz.
+Kart markasından tek başına banka tahmin etme. Emin değilsen Bilinmiyor yaz.
 
 Not: Tarihler Türkçe ay adıyla (örn: '24 Ağustos 2026') veya DD/MM/YYYY formatında olabilir,
 her ikisini de doğru şekilde YYYY-MM-DD formatına çevir.
@@ -106,7 +105,7 @@ def _statement_payload(text, ask_for_debt):
                 "properties": {
                     "bank_name": {
                         "type": "STRING",
-                        "description": "banka adı (örn: Garanti BBVA, Akbank, İş Bankası)"
+                        "description": "Ekstreyi düzenleyen bankanın adı"
                     },
                     "card_last_4_digits": {
                         "type": "STRING",

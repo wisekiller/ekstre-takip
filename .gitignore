@@ -16,6 +16,8 @@ id_ed25519
 *.bak
 *.backup
 *.sql
+!app/persistence/seeds/banks.sql
+!app/persistence/seeds/shared_card_brands.sql
 *.sql.gz
 *.dump
 *.zip

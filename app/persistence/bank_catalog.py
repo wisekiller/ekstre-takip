@@ -1,54 +1,37 @@
-"""Hesap veritabanındaki banka kayıtları ve ilk kurulum değerleri."""
+"""Hesap kataloğu ve eski şemaların başlangıç verisi."""
+from contextlib import closing
+from functools import lru_cache
 import json
+from pathlib import Path
+import sqlite3
 
-# İlk kurulum ve eski şemaların aktarımı için başlangıç verisi.
-DEFAULTS = {
-    "akbank": {
-        "name": "Akbank", "domain": "akbank.com", "logo": "akbank",
-        "aliases": ["Akbank T.A.Ş."],
-        "brands": ["Akbank Axess", "Axess", "Axess Platinum", "Axess Gold", "Axess Classic", "Wings"],
-    },
-    "halkbank": {
-        "name": "Halkbank", "domain": "halkbank.com.tr", "logo": "halkbank",
-        "aliases": ["Halk Bankası", "Türkiye Halk Bankası"],
-        "brands": ["Paraf", "Paraf Gold", "Paraf Platinum"],
-    },
-    "is-bankasi": {
-        "name": "İş Bankası", "domain": "isbank.com.tr", "logo": "isbank",
-        "aliases": ["Türkiye İş Bankası", "İşbank", "İş Bank"],
-        "brands": [],
-    },
-    "qnb": {
-        "name": "QNB", "domain": "qnb.com.tr", "logo": "qnb",
-        "aliases": ["ONB", "ONB Bank", "ONB Banka", "ONB Bankası", "QNB Bank", "QNB Bankası", "QNB Finansbank", "Finansbank", "QNB Türkiye"],
-        "brands": ["CardFinans"],
-    },
-    "teb": {
-        "name": "TEB", "domain": "teb.com.tr", "logo": "teb",
-        "aliases": ["TEB Bank", "TEB Bankası", "CEPTETEB", "CEPTETEB Bank", "CEPTETEB Bankası", "Türk Ekonomi Bankası"],
-        "brands": ["TEB Bonus", "TEB Maximum"],
-    },
-    "vakifbank": {
-        "name": "VakıfBank", "domain": "vakifbank.com.tr", "logo": "vakifbank",
-        "aliases": ["Vakıf Bankası", "Türkiye Vakıflar Bankası"],
-        "brands": ["VakıfBank Worldcard"],
-    },
-    "yapi-kredi": {
-        "name": "Yapı Kredi", "domain": "yapikredi.com.tr", "logo": "yapikredi",
-        "aliases": ["Yapı ve Kredi Bankası", "Yapı Kredi Bankası"],
-        "brands": ["Yapı Kredi Worldcard"],
-    },
-    "ziraat-bankasi": {
-        "name": "Ziraat Bankası", "domain": "ziraatbank.com.tr", "logo": "ziraatbank",
-        "aliases": ["Ziraat", "T.C. Ziraat Bankası", "Ziraat Bank", "Ziraatbank"],
-        "brands": ["Bankkart", "Bankkart Combo"],
-    },
-}
-_KINDS = {"alias": "aliases", "brand": "brands", "previous": "previous"}
+SEEDS = Path(__file__).with_name("seeds")
+
+
+@lru_cache(maxsize=1)
+def installation_data():
+    # Bu bağlantı hesap veritabanı değildir. executescript açık geçişi sonlandırmamalı.
+    with closing(sqlite3.connect(":memory:")) as seed:
+        seed.executescript((SEEDS / "banks.sql").read_text(encoding="utf8"))
+        rows = {key: dict(name=name, domain=domain, logo=logo, old_domain=old,
+                          aliases=[], brands=[])
+                for key, name, domain, logo, old in seed.execute("SELECT * FROM seed_bank")}
+        for key, kind, value in seed.execute("SELECT * FROM seed_rule"):
+            rows[key][{"alias": "aliases", "brand": "brands"}[kind]].append(value)
+        return rows, dict(seed.execute("SELECT token, bank_key FROM old_identity"))
+
+
+class BankCatalog(dict):
+    def __init__(self):
+        super().__init__()
+        self.shared = {}
+        self.history = {}
+        self.old_keys = {}
+        self.identities = None
 
 
 def default_record(key):
-    data = DEFAULTS[key]
+    data = installation_data()[0][key]
     return dict(name=data["name"], original_name=data["name"], builtin=True, active=True,
                 logo=data["logo"], official_domain=data["domain"], previous=[],
                 aliases=list(data["aliases"]), brands=list(data["brands"]))
@@ -58,12 +41,13 @@ def bank_domain(key, row):
     """Eski katalog biçimlerinde bilerek boş bırakılan alanları da koru."""
     if "official_domain" in row:
         return row["official_domain"]
-    default = DEFAULTS.get(key, {}).get("domain", "")
+    seed = installation_data()[0].get(key, {})
+    default = seed.get("domain", "")
     if "domains" in row:
         values = row["domains"]
         if not values:
             return ""
-        secondary = {"qnb": "qnbfinansbank.com", "teb": "cepteteb.com.tr"}.get(key)
+        secondary = seed.get("old_domain")
         return next((v for v in values if v not in (default, secondary)), default)
     return row.get("domain") or default
 
@@ -73,16 +57,22 @@ def read_catalog(connection):
         SELECT b.*, i.kind, i.value, i.is_default AS fixed FROM banks b
         LEFT JOIN bank_identifiers i ON i.bank_id = b.id ORDER BY b.id, i.id
     """)
-    result = {}
+    result = BankCatalog()
+    sql = connection.exec_driver_sql
+    result.shared = dict(sql("SELECT name, name FROM shared_card_brands").all())
+    result.shared.update(sql("SELECT value, brand FROM shared_card_brand_aliases").all())
+    for brand, key in sql("SELECT brand, bank_key FROM shared_card_history"):
+        result.history.setdefault(brand, set()).add(key)
+    result.old_keys = dict(sql("SELECT token, bank_key FROM bank_identity_history").all())
     for item in rows.mappings():
         key = item["bank_key"]
         if key not in result:
-            result[key] = dict(name=item["name"], original_name=item["original_name"],
+            result[key] = dict(name=item["name"], original_name=item["original_name"], revision=item["revision"],
                                official_domain=item["domain"], logo=item["logo"],
                                active=bool(item["is_active"]), builtin=bool(item["is_default"]),
-                               aliases=[], brands=[], previous=[], fixed_aliases=[], fixed_brands=[])
+                               identifiers=[], previous=[], fixed_identifiers=[])
         if item["kind"]:
-            field = _KINDS[item["kind"]]
+            field = "previous" if item["kind"] == "previous" else "identifiers"
             result[key][field].append(item["value"])
             if item["fixed"] and field != "previous":
                 result[key]["fixed_" + field].append(item["value"])
@@ -101,7 +91,8 @@ def store_bank(connection, key, row, *, initial=False):
     bank_id = sql("SELECT id FROM banks WHERE bank_key=?", (key,)).scalar_one()
     if not initial:
         sql("DELETE FROM bank_identifiers WHERE bank_id=? AND is_default=0", (bank_id,))
-    values = [(bank_id, kind, value) for kind, field in _KINDS.items()
+    fields = [("alias", "aliases"), ("brand", "brands")] if initial else [("identifier", "identifiers")]
+    values = [(bank_id, kind, value) for kind, field in [*fields, ("previous", "previous")]
               for value in dict.fromkeys(row[field]) if value not in row.get("fixed_" + field, ())]
     if values:
         sql("INSERT INTO bank_identifiers (bank_id, kind, value) VALUES (?, ?, ?)", values)
@@ -112,13 +103,14 @@ def import_legacy_catalog(connection):
     old = json.loads(raw) if raw is not None else {}
     if not isinstance(old, dict):
         raise ValueError("Eski banka ayarları okunamadı.")
-    for key in dict.fromkeys([*DEFAULTS, *old]):
+    defaults, _ = installation_data()
+    for key in dict.fromkeys([*defaults, *old]):
         saved = old.get(key, {})
         if not isinstance(saved, dict) or any(
             not isinstance(saved.get(field, []), list) for field in ("aliases", "brands", "previous", "domains")
         ):
             raise ValueError("Eski banka tanımları okunamadı.")
-        if key in DEFAULTS:
+        if key in defaults:
             row = default_record(key)
         else:
             row = dict(builtin=False, logo="", original_name=saved.get("original_name", saved["name"]),

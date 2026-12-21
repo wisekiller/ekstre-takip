@@ -10,7 +10,7 @@ import {
     renderResultItems, startAndWait, waitForJob,
 } from './dashboard/jobs.js?v=2';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261221-1';
+import { initializeSettings } from './dashboard/settings.js?v=20261221-3';
 import { filterStatements, sortTable, toggleMonth } from './dashboard/statements.js?v=20261213-2';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=20261213-1';
 
