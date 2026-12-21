@@ -11,7 +11,7 @@ from sqlmodel import select
 from app.core.account_settings import integration_settings
 from app.core.locking import file_lock
 from app.persistence.database import account_session
-from app.persistence.files import queue_archive_refresh
+from app.persistence.statement_files import queue_archive_refresh
 from app.persistence.models import CardBankName, CardClosure, Statement
 from app.persistence.bank_catalog import read_catalog, store_bank
 from app.statements.bank_logos import (

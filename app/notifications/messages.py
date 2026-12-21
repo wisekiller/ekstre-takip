@@ -6,6 +6,7 @@ from app.statements.validation import (
     format_date_display,
     format_money,
     normalize_bank_name,
+    statement_needs_review,
     statement_warning_list,
 )
 
@@ -63,14 +64,13 @@ def due_reminder_message(session, day):
         f"{normalize_bank_name(statement.bank_name)}\nSon ödeme tarihi: {format_date_display(statement.due_date)} (bugün)\n"
         f"Toplam borç: {format_money(statement.total_debt)}"
         for statement in statements
-        if not statement_warning_list(statement) and not bank_name_is_unknown(statement.bank_name)
+        if not statement_needs_review(statement)
     ]
     if entries:
         return f"⏰ Kredi kartı ödeme hatırlatması ({len(entries)})\n\n" + "\n\n".join(entries)
     return None
 
 
-def build_delayed_mail_message(warnings: list[dict], *, test: bool = False) -> str:
+def build_delayed_mail_message(warnings: list[dict]) -> str:
     lines = "\n".join(f"• {item['bank_name']} — beklenen kesim: {item['next_statement_date']}" for item in warnings)
-    title = "🧪 Geciken ekstre testi" if test else "⚠️ Geciken ekstre mailleri"
-    return f"{title}\n\n{lines}\n\nEkstreler beklenen hesap kesim tarihinden üç gün sonra hâlâ ulaşmadı."
+    return f"⚠️ Geciken ekstre mailleri\n\n{lines}\n\nEkstreler beklenen hesap kesim tarihinden üç gün sonra hâlâ ulaşmadı."

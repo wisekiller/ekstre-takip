@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 from app.core.defaults import DefaultsError
-from app.console_style import ERROR, OK, WARN, paint
+from app.core.console_style import ERROR, OK, WARN, paint
 
 ROOT = Path(__file__).resolve().parents[1]
 

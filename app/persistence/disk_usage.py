@@ -10,7 +10,7 @@ from sqlmodel import select
 from app.core.account_scope import account_scope, account_uploads_dir, current_account, legacy_account_uploads_dir
 from app.persistence.database import GlobalSession, main_database_path
 from app.persistence.models import AppUser
-from app.persistence.storage import account_database_path
+from app.persistence.database_layout import account_database_path
 
 
 _ARCHIVE_SUMMARY = {}

@@ -78,10 +78,14 @@ class StatementCandidate:
     diagnostics: list[str]
 
 
-def build_statement_candidate(text: str, extracted: dict, *, session=None, recovered_card="") -> StatementCandidate:
+def _pdf_labels(text):
+    return extract_labeled_total_debt_details(text), extract_labeled_card_last4_details(text)
+
+
+def build_statement_candidate(text: str, extracted: dict, *, session=None, recovered_card="", labels=None) -> StatementCandidate:
     extracted = extracted.copy()
     diagnostics = []
-    labeled_total_debt, _, debt_ambiguous = extract_labeled_total_debt_details(text)
+    (labeled_total_debt, _, debt_ambiguous), (labeled_card_last4, card_field_unreadable) = labels or _pdf_labels(text)
     if debt_ambiguous:
         diagnostics.append("PDF'de güncel borç adayları uyuşmuyor; tutar kontrol için boş bırakıldı.")
         extracted["total_debt"] = None
@@ -90,7 +94,6 @@ def build_statement_candidate(text: str, extracted: dict, *, session=None, recov
         diagnostics.append("Gemini ve etiketli PDF tutarı farklı; PDF değeri kullanıldı.")
         extracted["total_debt"] = labeled_total_debt
 
-    labeled_card_last4, card_field_unreadable = extract_labeled_card_last4_details(text)
     labeled_card_last4 = labeled_card_last4 or recovered_card
     model_card = extracted.get("card_last_4_digits")
     card_last_4 = normalize_last4(model_card) if isinstance(model_card, str) else ""
@@ -300,14 +303,16 @@ def _cut_discrepancy(session, candidate):
 def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
     """Tek kayıt öncesinde yalnızca doğrulanamayan alanları tamamla."""
     values = extracted.copy()
-    initial = build_statement_candidate(text, values, session=session)
+    labels = _pdf_labels(text)
+    (_, _, debt_ambiguous), _ = labels
+    initial = build_statement_candidate(text, values, session=session, labels=labels)
     missing = {k for k in DATE_LABELS if not getattr(initial, k)}
     model_bank = values.get("bank_name")
     if initial.bank_name == "Bilinmiyor" and statement_bank("", model_bank) == "Bilinmiyor":
         missing.add("bank_name")
     if len(initial.card_last_4) != 4:
         missing.add("card_last_4_digits")
-    if initial.total_debt is None and not extract_labeled_total_debt_details(text)[2]:
+    if initial.total_debt is None and not debt_ambiguous:
         missing.add("total_debt")
 
     dates = labeled_dates(text)
@@ -398,7 +403,9 @@ def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
                 recovered_card = found.get("card_last_4_digits", recovered_card)
                 missing -= found.keys()
 
-    final = build_statement_candidate(text, values, session=session, recovered_card=recovered_card) if attempted else initial
+    final = build_statement_candidate(
+        text, values, session=session, recovered_card=recovered_card, labels=labels
+    ) if attempted else initial
     if conflicts:
         final.warnings.append("PDF üzerinde çelişkili tarihler")
     if "statement_date" in missing and discrepancy == "ay_ici":
@@ -576,6 +583,8 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
         except deps.job_cancelled_error:
             raise
         except Exception:
+            # Ödemeler aynı oturumda kaydedilirken yarım kalan alanları da kaydetme.
+            session.rollback()
             logging.getLogger(__name__).exception(
                 "Kayıtlı ekstre tutarı yeniden doğrulanamadı.",
             )

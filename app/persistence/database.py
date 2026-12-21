@@ -10,7 +10,7 @@ from app.persistence import models as _models  # Bütün tabloları SQLModel üs
 from app.core.config import PROJECT_ROOT, SETTINGS
 from app.core.account_scope import account_uploads_dir, current_account, legacy_account_uploads_dir
 from app.persistence.migrations import initialize_schema
-from app.persistence.storage import account_database_path, prepare_layout, prepare_account_database
+from app.persistence.database_layout import account_database_path, prepare_layout, prepare_account_database
 
 DATABASE_URL = SETTINGS.database_url
 db_url = make_url(DATABASE_URL)

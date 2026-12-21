@@ -62,7 +62,7 @@ export function initializeTelegramChat(){
         if(telegramPollInFlight||(!showError&&document.hidden))return;
         telegramPollInFlight=true;
         try{
-            const data=await apiRequest("/telegram/messages",{method:"GET",csrf:false},"Mesajlar yüklenemedi.");renderTelegramMessages(data.items||[],forceScroll);
+            const data=await apiRequest("/telegram/messages",{method:"GET"},"Mesajlar yüklenemedi.");renderTelegramMessages(data.items||[],forceScroll);
         }catch{if(showError){telegramMessageSignature="";telegramMessages.replaceChildren();const error=document.createElement("div");error.className="telegram-chat-state is-error";error.innerHTML='<i class="bi bi-exclamation-circle me-1"></i>Mesajlar yüklenemedi.';telegramMessages.appendChild(error)}}finally{telegramPollInFlight=false}
     }
     function openTelegramChat(){
@@ -85,12 +85,6 @@ export function initializeTelegramChat(){
         setButtonLoading(confirmTelegramDeleteBtn,true,"Siliniyor...");
         try{
             const data=await apiRequest("/telegram/messages/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:Array.from(selectedTelegramMessages)})},"Mesajlar silinemedi.");
-            if(data.failures?.length){
-                selectedTelegramMessages.clear();data.failures.forEach(item=>selectedTelegramMessages.add(item.id));updateTelegramSelection();telegramMessageSignature="";telegramDeleteModal?.hide();await loadTelegramMessages(true);
-                if(data.deleted_ids?.length)showSettingsToast(`${data.deleted_ids.length} mesaj Telegram ve dashboard sohbetinden silindi.`,"success");
-                showTelegramDeleteFailures(data.failures);
-                return;
-            }
             selectedTelegramMessages.clear();updateTelegramSelection();telegramMessageSignature="";telegramDeleteModal?.hide();await loadTelegramMessages(true);
             showSettingsToast(`${data.deleted_ids?.length||1} mesaj Telegram ve dashboard sohbetinden silindi.`,"success");
         }catch(error){

@@ -20,7 +20,7 @@ from app.persistence.database import account_session, get_session
 from app.core.locking import file_lock
 from app.persistence.models import ActivityLog, CardClosure, Statement
 from app.persistence.models.common import utcnow
-from app.persistence.files import archive_digest
+from app.persistence.statement_files import archive_digest
 from app.integrations.pdf import is_pdf_content
 from app.jobs.queue import ensure_job_permission
 from app.statements.card_status import card_statement_dates, latest_card_statement_dates
@@ -28,7 +28,7 @@ from app.statements.management import (
     StatementConflictError,
     InvalidStatementReviewError,
     StatementNotFoundError,
-    delete_statement_locked,
+    delete_statements_locked,
     get_valid_file_path,
     persist_uploaded_pdf,
 )
@@ -321,7 +321,7 @@ def delete_statement(
     _: None = Depends(require_login), csrf: None = Depends(require_csrf),
 ):
     with file_lock("pdf-processing"):
-        deleted = delete_statement_locked(statement_id, request, session)
+        deleted = delete_statements_locked([statement_id], request, session)
     redirect_url = "/?year=" + year if year else "/"
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         if not deleted:

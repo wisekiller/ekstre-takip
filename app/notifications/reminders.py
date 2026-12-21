@@ -12,21 +12,15 @@ from app.persistence.database import engine
 from app.persistence.models import ScheduledRun, Statement
 
 
-
-
-def send_tracked_notification(statement_id: int | None, notification_key: str, message: str, intended_at=None) -> bool:
-    return enqueue_notification(statement_id, notification_key, message, intended_at=intended_at)
-
-
 def notify_unreadable_statement(statement: Statement, detail: str):
-    return send_tracked_notification(
+    return enqueue_notification(
         statement.id, f"statement:{statement.notification_id}:unreadable",
         f"⚠️ Ekstre okunamadı\n\n{detail}",
     )
 
 
 def notify_mail_scan_error(scan_type: str, detail: str):
-    return send_tracked_notification(
+    return enqueue_notification(
         None, f"mail-scan-error:{secrets.token_hex(16)}",
         f"🚨 Mail taraması başarısız oldu\n\nTarama türü: {scan_type}\nHata: {detail}",
     )
@@ -44,7 +38,7 @@ def run_due_date_notifications():
     with Session(engine) as session:
         message = due_reminder_message(session, today)
     if message:
-        send_tracked_notification(
+        enqueue_notification(
             None, f"due-reminders:{today.isoformat()}", message, intended_at=intended_at.timestamp()
         )
 

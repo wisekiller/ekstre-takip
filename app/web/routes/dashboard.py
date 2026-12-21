@@ -6,13 +6,13 @@ import secrets
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from sqlmodel import func, select
+from sqlmodel import select
 
 from app.persistence.activity import activity_log_page, log_application_activity as write_activity_log
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
-from app.notifications.history import notification_page, scan_to_dict, unread_notification_total
-from app.web.dashboard import dashboard_statements, group_statements_by_month
+from app.notifications.history import notification_page, scan_history_items, unread_notification_total
+from app.web.dashboard_data import dashboard_statements, group_statements_by_month
 from app.persistence.database import Session, dashboard_revision, engine, get_session
 from app.persistence.models import (
     AppSetting,
@@ -189,11 +189,11 @@ def scan_history_page(offset: int = 0, _: None = Depends(require_login)):
     if offset < 0 or offset > 10000:
         raise HTTPException(status_code=400, detail="Geçersiz başlangıç değeri.")
     with Session(engine) as session:
+        limit = 10
         records = session.exec(
-            select(ScanHistory).order_by(ScanHistory.scanned_at.desc()).offset(offset).limit(10)
+            select(ScanHistory).order_by(ScanHistory.scanned_at.desc(), ScanHistory.id.desc()).offset(offset).limit(limit + 1)
         ).all()
-        total = session.exec(select(func.count()).select_from(ScanHistory)).one()
-        return {"items": [scan_to_dict(record, session) for record in records], "has_more": offset + len(records) < total}
+        return {"items": scan_history_items(session, records[:limit]), "has_more": len(records) > limit}
 
 
 @router.get("/notifications")

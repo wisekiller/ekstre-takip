@@ -200,7 +200,7 @@ body {
     .login-art-check {animation:login-art-check 3.6s linear .12s infinite both}
 }
 @media(max-width:849.98px) and (prefers-reduced-motion:no-preference) {
-    .brand-icon .bi {animation:login-logo-check 3.6s linear infinite}
+    .brand-icon .bi-check2 {animation:login-logo-check 3.6s linear infinite}
 }
 
 @keyframes login-art-check {

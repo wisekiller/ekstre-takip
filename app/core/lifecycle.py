@@ -33,7 +33,7 @@ from app.persistence.models import AccountIntegration, AppUser, BackgroundJob, S
 from app.notifications.outbox import flush_outbox
 from app.statements.validation import normalize_bank_name, safe_json_dict
 from app.statements.management import process_single_pdf_file
-from app.persistence.files import process_statement_file_operations, queue_statement_file_deletion, prepare_archives, relative_source
+from app.persistence.statement_files import process_statement_file_operations, queue_statement_file_deletion, prepare_archives, relative_source
 from app.integrations.telegram import ensure_telegram_webhook
 from app.notifications.reminders import (
     notify_mail_scan_error,

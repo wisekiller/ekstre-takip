@@ -15,7 +15,7 @@ async function readApiResponse(response,fallback){
 function csrfToken(){return document.querySelector('meta[name="csrf-token"]')?.content||""}
 export async function apiRequest(url,options={},fallback="İşlem tamamlanamadı."){
     const headers=new Headers(options.headers||{});
-    if(options.csrf!==false&&options.method&&options.method.toUpperCase()!=="GET")headers.set("X-CSRF-Token",csrfToken());
+    if(options.method&&options.method.toUpperCase()!=="GET")headers.set("X-CSRF-Token",csrfToken());
     const response=await fetch(url,{...options,headers});
     if(response.status===401){window.location.assign("/login");const error=new Error("Oturum sona erdi.");error.code="AUTH_REQUIRED";throw error}
     return readApiResponse(response,fallback);

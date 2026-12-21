@@ -1,6 +1,6 @@
 import { apiRequest } from '../api.js';
 import { setListMessage } from './feedback.js';
-import { formatDateDisplay } from './jobs.js?v=3';
+import { formatDateDisplay } from './jobs.js?v=1.1.3';
 
 export function initializeHistory(){
     function addLogItem(container,log,before=null){
@@ -24,7 +24,7 @@ export function initializeHistory(){
         const loadLogs=async(reset=false)=>{
             const version=++requestVersion;
             if(reset){offset=0;setListMessage(list,"Loglar yükleniyor...",true)}
-            const data=await apiRequest(`/activity-logs?offset=${offset}&category=${encodeURIComponent(category)}`,{method:"GET",csrf:false},"Loglar yüklenemedi.");if(version!==requestVersion)return;
+            const data=await apiRequest(`/activity-logs?offset=${offset}&category=${encodeURIComponent(category)}`,{method:"GET"},"Loglar yüklenemedi.");if(version!==requestVersion)return;
             list.querySelector(".load-more-logs")?.remove();
             if(reset)list.replaceChildren();
             data.logs.forEach(log=>addLogItem(list,log));offset+=data.logs.length;loadedCategory=category;
@@ -62,23 +62,23 @@ export function initializeHistory(){
             const missingName=!entry.bank_name||/^HATA\s*-|^(Okunamayan|Sorunlu) ekstre$/i.test(entry.bank_name);
             const entryUid=entry.uid;
             const htmlFailure=entry.source_type==="mail_body"&&missingName;
-            if(htmlFailure){
-                const errorLabel=document.createElement("span");errorLabel.className="scan-history-entry-label";errorLabel.textContent=`• UID ${entryUid||"-"}: HTML ekstresi işlenemedi. Detaylar için loglara bakın.`;detail.appendChild(errorLabel);
-                if(entry.needs_review){const warning=document.createElement("span");warning.className="scan-review-label";warning.innerHTML='<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>Eksik Veri</span>';detail.appendChild(warning)}
-                row.appendChild(detail);return;
-            }
             const entryName=entry.needs_review&&missingName&&entryUid?`UID ${entryUid}`:entry.bank_name||"Ekstre";
-            const label=document.createElement("span");label.className="scan-history-entry-label";label.textContent=`• ${entryName}${entry.needs_review?"":entry.statement_date?" · "+formatDateDisplay(entry.statement_date):""}`;detail.appendChild(label);
+            const label=document.createElement("span");
+            label.className="scan-history-entry-label";
+            label.textContent=htmlFailure
+                ? '• UID '+(entryUid||"-")+': HTML ekstresi işlenemedi. Detaylar için loglara bakın.'
+                : '• '+entryName+(!entry.needs_review&&entry.statement_date?' · '+formatDateDisplay(entry.statement_date):'');
+            detail.appendChild(label);
             if(entry.needs_review){const warning=document.createElement("span");warning.className="scan-review-label";warning.innerHTML='<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>Eksik Veri</span>';detail.appendChild(warning)}
             row.appendChild(detail);
-            if(entry.needs_review&&entry.message){const reason=document.createElement("div");reason.className="scan-item-meta result-review-reason";reason.textContent=`• ${entryName}: ${entry.message}`;row.appendChild(reason)}
+            if(!htmlFailure&&entry.needs_review&&entry.message){const reason=document.createElement("div");reason.className="scan-item-meta result-review-reason";reason.textContent=`• ${entryName}: ${entry.message}`;row.appendChild(reason)}
         });
         container.insertBefore(row,before);
     }
     const scanHistoryModal=document.getElementById("scanHistoryModal");
     if(scanHistoryModal){let loaded=false;let offset=0;scanHistoryModal.addEventListener("show.bs.modal",async()=>{
         if(loaded)return;loaded=true;const list=document.getElementById("scanHistoryList");setListMessage(list,"Tarama geçmişi yükleniyor...",true);
-        const load=()=>apiRequest(`/scan-history?offset=${offset}`,{method:"GET",csrf:false},"Tarama geçmişi yüklenemedi.");
+        const load=()=>apiRequest(`/scan-history?offset=${offset}`,{method:"GET"},"Tarama geçmişi yüklenemedi.");
         try{const data=await load();list.replaceChildren();data.items.forEach(item=>addScanHistoryItem(list,item,null));offset+=data.items.length;
             if(!data.items.length)setListMessage(list,"Henüz mail taraması yapılmadı.");
             else if(data.has_more){const more=createMoreButton(async()=>{more.disabled=true;try{const next=await load();next.items.forEach(item=>addScanHistoryItem(list,item,more));offset+=next.items.length;if(!next.has_more)more.remove();else more.disabled=false}catch{more.disabled=false}});list.appendChild(more)}
@@ -112,11 +112,11 @@ export function initializeHistory(){
         notificationBadge.textContent=count>9?"9+":String(count);
         notificationBadge.classList.toggle("d-none",count<1);
     };
-    const refreshNotificationBadge=async()=>{try{const data=await apiRequest("/notifications/unread-count",{method:"GET",csrf:false},"Bildirim sayısı alınamadı.");updateNotificationBadge(Number(data.count)||0)}catch{}};
+    const refreshNotificationBadge=async()=>{try{const data=await apiRequest("/notifications/unread-count",{method:"GET"},"Bildirim sayısı alınamadı.");updateNotificationBadge(Number(data.count)||0)}catch{}};
     window.setInterval(refreshNotificationBadge,60000);
     if(notificationsModal){let offset=0;notificationsModal.addEventListener("show.bs.modal",async()=>{
         offset=0;const list=document.getElementById("notificationList");setListMessage(list,"Bildirimler yükleniyor...",true);
-        const load=()=>apiRequest(`/notifications?offset=${offset}`,{method:"GET",csrf:false},"Bildirimler yüklenemedi.");
+        const load=()=>apiRequest(`/notifications?offset=${offset}`,{method:"GET"},"Bildirimler yüklenemedi.");
         try{const data=await load();list.replaceChildren();data.items.forEach(item=>addNotificationItem(list,item,null));offset+=data.items.length;
             const markRead=async()=>{const keys=Array.from(list.querySelectorAll("[data-notification-keys]"),item=>{try{return JSON.parse(item.dataset.notificationKeys||"[]")}catch{return[]}}).flat();if(!keys.length)return;try{await apiRequest("/notifications/read",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({notification_keys:JSON.stringify(keys)})},"Bildirimler okundu olarak işaretlenemedi.");await refreshNotificationBadge()}catch(error){console.error(error)}};
             markRead();

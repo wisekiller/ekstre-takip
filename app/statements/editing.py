@@ -18,11 +18,7 @@ from app.statements.management import (
 )
 from app.statements.money import as_tl, to_kurus
 from app.statements.payments import automatic_payment_kurus, cycle_payments
-from app.statements.validation import format_date_long, format_money, normalize_bank_name, statement_needs_review
-
-
-def _period(iso_date):
-    return format_date_long(iso_date).split(" ", 1)[1]
+from app.statements.validation import format_period, format_money, normalize_bank_name, statement_needs_review
 
 
 def _decimal(cents):
@@ -109,14 +105,14 @@ def _snapshot(session, statement, target):
     state = [statement.notification_id, values, statement.payment_transactions, count,
              (target.id, target.statement_date) if target else None]
     return dict(values=values, version=sha256(json.dumps(state).encode()).hexdigest(),
-                history_count=count, payment_period=_period(target.statement_date) if target else None,
+                history_count=count, payment_period=format_period(target.statement_date) if target else None,
                 automatic_payment=_decimal(automatic_payment_kurus(statement, target)))
 
 
 def editor_data(session, sid):
     row = _editable(session, sid)
     data = _snapshot(session, row, _payment_target(session, row))
-    return dict(**data, period=_period(row.statement_date),
+    return dict(**data, period=format_period(row.statement_date),
                 file_name=PureWindowsPath(row.source).name if row.source else "",
                 file_missing=not get_valid_file_path(row.source), is_mail=row.source_type == "mail_body")
 
@@ -141,12 +137,12 @@ def _warnings(row, bank, card, cut, next_cut, amount, old_target, new_target):
     if (bank_key(bank), card) != (bank_key(row.bank_name), row.card_last_4):
         messages.append(f"Yalnızca bu ekstre {bank} •••• {card} kartına taşınacak. Diğer ekstreler değişmeyecek.")
     if cut[:7] != row.statement_date[:7]:
-        messages.append(f"Ekstre {_period(row.statement_date)} döneminden {_period(cut)} dönemine taşınacak.")
+        messages.append(f"Ekstre {format_period(row.statement_date)} döneminden {format_period(cut)} dönemine taşınacak.")
     if getattr(old_target, "id", None) != getattr(new_target, "id", None):
         if old_target:
-            messages.append(f"Ödenen tutar artık {_period(old_target.statement_date)} ekstresine yansımayacak.")
+            messages.append(f"Ödenen tutar artık {format_period(old_target.statement_date)} ekstresine yansımayacak.")
         if new_target:
-            messages.append(f"Ödenen tutar {_period(new_target.statement_date)} ekstresine yansıyacak.")
+            messages.append(f"Ödenen tutar {format_period(new_target.statement_date)} ekstresine yansıyacak.")
     if cut != row.statement_date or next_cut != row.next_statement_date or messages:
         messages.append("Komşu dönemlerin ödeme eşleşmeleri yeniden hesaplanacak.")
     if amount < 0 and amount != row.total_debt:

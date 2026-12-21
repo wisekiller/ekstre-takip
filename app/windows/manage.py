@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from zipfile import ZipFile, ZIP_DEFLATED
 
 if __package__:
-    from app.console_style import ERROR, OK, WARN, paint
+    from app.core.console_style import ERROR, OK, WARN, paint
 else:  # Bakım penceresi, kurulu dizinden bağımsız geçici kopyayı çalıştırır.
     from console_style import ERROR, OK, WARN, paint
 

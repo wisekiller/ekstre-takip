@@ -17,9 +17,7 @@ def record_changes(session, statement, before, after):
     ]
     if changes:
         session.add(StatementChange(statement_id=statement.id, changes=json.dumps(changes, ensure_ascii=False)))
-        statement.manual_review_changes = json.dumps([
-            f"{item['field']}: {item['old']} → {item['new']}" for item in changes
-        ], ensure_ascii=False)
+    return len(changes)
 
 
 def change_count(session, statement_id):

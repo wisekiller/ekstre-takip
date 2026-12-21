@@ -21,7 +21,7 @@ from app.persistence.database import Session
 
 from app.persistence.database import engine
 from app.persistence.models import AppSetting, ProcessedMail, Statement
-from app.persistence.files import delete_uploaded_file, missing_sources, staging_path, relative_source
+from app.persistence.statement_files import delete_uploaded_file, missing_sources, staging_path, relative_source
 from app.core.config import SETTINGS
 from app.statements.validation import safe_json_list
 
@@ -250,6 +250,16 @@ def fetch_and_process_emails(process_pdf_callback, uploads_dir, cancel_event=Non
         if referenced is None:
             delete_uploaded_file(uploads_dir, path)
 
+    def record_result(uid, digest, result, fallback):
+        if result and result.get("status") in ("added", "duplicate"):
+            hashes.add(digest)
+            return True
+        errors.append(MailItemError(
+            f"UID {uid}: {(result or {}).get('message') or fallback}",
+            retryable=bool(result and result.get("retryable")),
+        ))
+        return False
+
     def process_file(path, identity, digest):
         try:
             check_cancel()
@@ -306,16 +316,9 @@ def fetch_and_process_emails(process_pdf_callback, uploads_dir, cancel_event=Non
                         raise
                     report('processing', f'PDF ekstresi işleniyor ({mail_index}/{total_mails})...', current=mail_index, total=total_mails)
                     result = process_file(path, identity, digest)
-                    success = result and result.get('status') in ('added', 'duplicate')
+                    success = record_result(uid, digest, result, "PDF işlenemedi.")
                     handled = handled or success
                     complete = complete and success
-                    if success:
-                        hashes.add(digest)
-                    else:
-                        errors.append(MailItemError(
-                            f"UID {uid}: {(result or {}).get('message') or 'PDF işlenemedi.'}",
-                            retryable=bool(result and result.get('retryable')),
-                        ))
                 mail_body = html_body if html_body else plain_body
                 if not attachments and mail_body:
                     digest = get_payload_hash(mail_body.encode('utf-8'))
@@ -332,15 +335,7 @@ def fetch_and_process_emails(process_pdf_callback, uploads_dir, cancel_event=Non
                             report('processing', f'Dönüştürülen ekstre işleniyor ({mail_index}/{total_mails})...', current=mail_index, total=total_mails)
                             check_cancel()
                             result = process_pdf_callback(path, identity, digest, source_type="mail_body")
-                            success = result and result.get('status') in ('added', 'duplicate')
-                            handled, complete = success, success
-                            if success:
-                                hashes.add(digest)
-                            else:
-                                errors.append(MailItemError(
-                                    f"UID {uid}: {(result or {}).get('message') or 'HTML ekstresi işlenemedi.'}",
-                                    retryable=bool(result and result.get('retryable')),
-                                ))
+                            handled = complete = record_result(uid, digest, result, "HTML ekstresi işlenemedi.")
                         finally:
                             remove_staging_file(path)
                 if not attachments and not mail_body:

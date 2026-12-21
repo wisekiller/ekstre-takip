@@ -157,7 +157,7 @@ def bootstrap(source=None):
             if (stage/"app/requirements.txt").exists():
                 raise RuntimeError("İki bağımlılık listesi bulundu.")
             (stage/"requirements.txt").rename(stage/"app/requirements.txt")
-        for name in ("app/core/defaults.py","app/setup.py","app/main.py","app/doctor.py","app/local_access.py","app/version.py","update.sh","app/requirements.txt",".env.example"):
+        for name in ("app/core/defaults.py","app/setup.py","app/main.py","app/doctor.py","app/core/local_access.py","app/version.py","update.sh","app/requirements.txt",".env.example"):
             if not (stage/name).is_file():
                 raise RuntimeError("Paket eksik: "+name)
         if tag is None:
@@ -209,7 +209,7 @@ with socket.socket() as sock:
         raise SystemExit(1)
 ' || fail "127.0.0.1:8000 kullanılamıyor. Portu kullanan servisi kontrol edin: ss -ltnp 'sport = :8000'"
 if (( $# == 0 )); then
-    [[ -f app/local_access.py ]] || fail "app/local_access.py eksik. Kurucu ile uygulama aynı sürümde olmalı."
+    [[ -f app/core/local_access.py ]] || fail "app/core/local_access.py eksik. Kurucu ile uygulama aynı sürümde olmalı."
     grep -Eq '^[[:space:]]*GEMINI_MODEL[[:space:]]*=[[:space:]]*[^#[:space:]]' .env ||
         fail ".env içinde GEMINI_MODEL değerini girip bash install.sh çalıştırın."
     step "[2/5] Python ortamı hazırlanıyor."
@@ -217,7 +217,7 @@ if (( $# == 0 )); then
     "$py" -m pip install -r "$req"
     "$py" -m pip check
     echo "Nginx ve yerel erişim kontrol ediliyor."
-    "$py" -B -m app.local_access --prepare
+    "$py" -B -m app.core.local_access --prepare
     step "[3/5] Yönetici hesabı"
     "$py" -B -m app.setup
 else
@@ -268,8 +268,8 @@ done
 "$py" -B -m app.doctor --strict || fail "Servis günlüğü: journalctl -u $service -n 50 --no-pager"
 message 32 "Uygulama servisi hazır."
 if (( $# == 0 )); then
-    if ! "$py" -B -m app.local_access --installed; then
-        message 33 "[UYARI] Ağ erişimini düzeltip şu komutu çalıştırın: $env_dir/bin/python -B -m app.local_access" >&2
+    if ! "$py" -B -m app.core.local_access --installed; then
+        message 33 "[UYARI] Ağ erişimini düzeltip şu komutu çalıştırın: $env_dir/bin/python -B -m app.core.local_access" >&2
         exit 1
     fi
 fi

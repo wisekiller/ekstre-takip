@@ -109,8 +109,9 @@ def main():
         out.write(license_file, "runtime/tessdata/LICENSE")
         tracked = subprocess.check_output(["git","ls-files","-z","app"],cwd=ROOT).decode().split("\0")
         files = {ROOT/name for name in tracked if name} | set(SRC.glob("*.py"))
-        files.update({REQUIREMENTS, ROOT/"app/mail/render.py", ROOT/"app/console_style.py"})
-        files.update({ROOT/"app/core/defaults.py", ROOT/"app/defaults/settings.json"})
+        files.update({REQUIREMENTS, ROOT/"app/mail/render.py", ROOT/"app/core/console_style.py"})
+        files.update({ROOT/"app/core/defaults.py", ROOT/"app/defaults/settings.json",
+                      ROOT/"app/web/application.py", ROOT/"app/web/unavailable.py", ROOT/"app/ui/missing_defaults.html"})
         files.update(ROOT/"app/persistence/seeds"/name for name in ("banks.sql", "shared_card_brands.sql"))
         out.write(ROOT/"LICENSE", "app/LICENSE")
         for path in sorted(files):

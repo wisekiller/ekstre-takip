@@ -1,18 +1,18 @@
 import { initializeReviewForms } from './dashboard/review.js?v=6';
 import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
-import { initializeHistory } from './dashboard/history.js?v=2';
+import { initializeHistory } from './dashboard/history.js?v=1.1.3';
 import { apiRequest } from './api.js';
-import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261221-1';
+import { initializeAccountSettings } from './dashboard/account_settings.js?v=1.1.3';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
 import {
     ACTIVE_JOB_STORAGE_KEY, appendElapsedTime, createCompletionButton, forgetActiveJob,
     rememberActiveJob, renderDeferredJobStatus, renderJobProgress, renderMailScanProgress,
     renderResultItems, startAndWait, waitForJob,
-} from './dashboard/jobs.js?v=3';
+} from './dashboard/jobs.js?v=1.1.3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261221-4';
+import { initializeSettings } from './dashboard/settings.js?v=1.1.3';
 import { filterStatements, sortTable, toggleMonth } from './dashboard/statements.js?v=20261213-2';
-import { initializeTelegramChat } from './dashboard/telegram.js?v=20261213-1';
+import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
 
 function debounce(func,delay=150){let timeoutId;return function(...args){clearTimeout(timeoutId);timeoutId=setTimeout(()=>func.apply(this,args),delay)}}
 let pendingForm=null;
@@ -59,7 +59,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     const refreshDashboardWhenIdle=async()=>{
         if(document.hidden)return;
         try{
-            const data=await apiRequest("/dashboard-state",{method:"GET",csrf:false,cache:"no-store"},"Dashboard durumu alınamadı.");
+            const data=await apiRequest("/dashboard-state",{method:"GET",cache:"no-store"},"Dashboard durumu alınamadı.");
             if(!dashboardState){dashboardState=data.signature||"";return}
             const hasDraft=Boolean(document.getElementById("telegramChatInput")?.value.trim()||searchInput?.value.trim());
             if(data.signature&&data.signature!==dashboardState&&!hasDraft&&!document.querySelector(".modal.show")){
@@ -199,7 +199,7 @@ document.addEventListener("DOMContentLoaded",()=>{
             return `${value.toLocaleString("tr-TR",{maximumFractionDigits:index>=3?1:0})} ${units[index]}`;
         };
         diskUsageLoadingPromise=(async()=>{try{
-            const data=await apiRequest("/disk-usage",{method:"GET",csrf:false,headers:{"Accept":"application/json"},cache:"no-store"},"Disk bilgisi alınamadı.");
+            const data=await apiRequest("/disk-usage",{method:"GET",headers:{"Accept":"application/json"},cache:"no-store"},"Disk bilgisi alınamadı.");
             document.getElementById("diskUsed").textContent=formatBytes(data.used);
             document.getElementById("diskFree").textContent=formatBytes(data.free);
             document.getElementById("diskTotal").textContent=formatBytes(data.total);
@@ -381,7 +381,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     document.getElementById("uploadModal")?.addEventListener("show.bs.modal",async()=>{
         const help=document.getElementById("uploadFileHelp");
         try{
-            const limits=await apiRequest("/upload-settings",{method:"GET",csrf:false},"Yükleme ayarları alınamadı.");
+            const limits=await apiRequest("/upload-settings",{method:"GET"},"Yükleme ayarları alınamadı.");
             if(help)help.textContent=`Bankanızdan aldığınız PDF ekstreyi buradan sisteme ekleyebilirsiniz. En fazla ${limits.max_upload_mb} MB ve ${limits.pdf_max_pages} sayfa; PDF okuma süresi en fazla ${limits.pdf_timeout_seconds} saniyedir.`;
         }catch(error){console.error(error)}
     });

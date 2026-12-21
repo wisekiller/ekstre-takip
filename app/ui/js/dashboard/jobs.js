@@ -86,7 +86,7 @@ async function waitForJob(jobId,onStatus=null){
     const deadline=Date.now()+30*60*1000;
     while(Date.now()<deadline){
         await sleep(1000);
-        const status=await apiRequest(`/jobs/${encodeURIComponent(jobId)}`,{method:"GET",csrf:false},"İşlem durumu alınamadı.");
+        const status=await apiRequest(`/jobs/${encodeURIComponent(jobId)}`,{method:"GET"},"İşlem durumu alınamadı.");
         if(!status.status)throw new Error("Geçersiz iş durumu yanıtı.");
         if(onStatus)onStatus(status);
         if(status.status==="done"){forgetActiveJob(jobId);return status.result||{}}

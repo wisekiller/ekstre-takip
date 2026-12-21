@@ -96,7 +96,7 @@ def month_payment_summary(items, payments_by_object, card_owners, card_statuses,
         item.card_last_4 or "",
     ))
     for item in statements:
-        bank = bank_identity(item.bank_name)[0]
+        bank, bank_slug = bank_identity(item.bank_name)
         card = item.card_last_4
         label = bank
         if card:
@@ -105,7 +105,7 @@ def month_payment_summary(items, payments_by_object, card_owners, card_statuses,
             label = f"{bank} (*{card}{' ' + owner if owner else ''})"
         item_key = id(item)
         amount = payments_by_object.get(item_key)
-        card_status = card_statuses.get((bank_identity(item.bank_name)[1], card))
+        card_status = card_statuses.get((bank_slug, card))
         source = transferred_sources.get(item_key)
         if source:
             label += f" → {bank_identity(source.bank_name)[0]} (*{source.card_last_4})"
@@ -117,7 +117,7 @@ def month_payment_summary(items, payments_by_object, card_owners, card_statuses,
                 unknown.append(label)
             elif card_status and card_status.status == "awaiting_replacement":
                 transfer = card_status.transfer
-                if bank_identity(item.bank_name)[1] == transfer.bank_key and (item.statement_date or "") >= transfer.previous_date:
+                if bank_slug == transfer.bank_key and (item.statement_date or "") >= transfer.previous_date:
                     waiting.append(f"{label} → {bank} (*{transfer.target_last_4})")
             elif card_status is None or card_status.status == "awaiting_final_statement":
                 waiting.append(label)

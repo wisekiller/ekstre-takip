@@ -9,7 +9,7 @@ export function initializeAccountSettings(){
     const userActionsTemplate = document.getElementById('managedUserActionsTemplate');
     const userActionsModal = document.getElementById('managedUserActionsModal');
     const userActionsPanelTemplate = document.getElementById('managedUserActionsPanelTemplate');
-    const getData = (url) => apiRequest(url, {method:'GET', csrf:false});
+    const getData = (url) => apiRequest(url, {method:'GET'});
     const postData = (url, data) => apiRequest(url, {
         method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data),
     });

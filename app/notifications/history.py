@@ -33,8 +33,9 @@ def store_outgoing_message(result: dict | None, text: str):
         return
 
 
-def _statement_items_with_uid(session, items):
-    enriched = [dict(item) for item in items if isinstance(item, dict)]
+def _items_by_scan(session, scans):
+    by_scan = {scan.id: [item for item in safe_json_list(scan.added_items) if isinstance(item, dict)] for scan in scans}
+    enriched = [item for items in by_scan.values() for item in items]
     ids = list({item["statement_id"] for item in enriched if item.get("needs_review")
                 and (not item.get("uid") or not item.get("source_type")) and isinstance(item.get("statement_id"), int)})
     metadata = {}
@@ -50,22 +51,20 @@ def _statement_items_with_uid(session, items):
             item["uid"] = identity
         if kind:
             item["source_type"] = kind
-    return enriched
+    return by_scan
 
 
-def scan_to_dict(scan, session=None):
-    added_items = safe_json_list(scan.added_items)
-    if session is not None:
-        added_items = _statement_items_with_uid(session, added_items)
-    return {
+def scan_history_items(session, scans):
+    items = _items_by_scan(session, scans)
+    return [{
         "id": scan.id,
         "scan_type": scan.scan_type,
         "scanned_at": format_datetime_display(scan.scanned_at),
         "added_count": scan.added_count,
-        "added_items": added_items,
+        "added_items": items[scan.id],
         "status": scan.status,
         "error": scan.error,
-    }
+    } for scan in scans]
 
 
 def notification_page(session, offset=0, limit=10):
@@ -102,11 +101,12 @@ def notification_page(session, offset=0, limit=10):
         if notification.created_at > entry["latest_notification"]:
             entry["latest_notification"] = notification.created_at
 
+    items = _items_by_scan(session, (entry["scan"] for entry in grouped.values()))
     page = []
     for scan_id in scan_ids:
         entry = grouped[scan_id]
         scan = entry["scan"]
-        added_items = _statement_items_with_uid(session, safe_json_list(scan.added_items))
+        added_items = items[scan_id]
         page.append({
             "scan_id": scan.id,
             "notification_keys": entry["keys"],

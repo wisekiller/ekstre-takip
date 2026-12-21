@@ -29,11 +29,10 @@ from app.web.schemas import (
 from app.statements.bank_logos import bank_icon
 from app.statements.card_status import closed_card_statuses
 from app.statements.validation import (
-    bank_name_is_unknown,
     format_datetime_display,
     is_valid_iso_date,
     normalize_bank_name,
-    statement_warning_list,
+    statement_needs_review,
 )
 from app.statements.management import delete_statements_locked
 from app.web.dependencies import require_csrf, require_page_login as require_login
@@ -171,7 +170,7 @@ def settings_statistics(_: None = Depends(require_login)):
     totals_by_year = {}
     review_required = 0
     for statement in statements:
-        if bank_name_is_unknown(statement.bank_name) or bool(statement_warning_list(statement)):
+        if statement_needs_review(statement):
             review_required += 1
             continue
         year = None

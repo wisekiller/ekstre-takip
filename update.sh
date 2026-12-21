@@ -158,8 +158,7 @@ def layout():
     raw = command(PY, "-B", "-c", """
 import json
 from app.core.config import SETTINGS, PROJECT_ROOT
-from app.persistence.database import engine, main_database_path
-from app.persistence.storage import account_database_path
+from app.persistence.database import account_database_path, engine, main_database_path
 if engine.url.get_backend_name() != "sqlite" or engine.url.database in (None, "", ":memory:"):
     raise ValueError()
 main=main_database_path(engine)

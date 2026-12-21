@@ -38,8 +38,8 @@ def _integer(name: str) -> int:
     return checked_integer(name, value)
 
 
-def _boolean(name: str, default: bool = False) -> bool:
-    raw = str(os.environ.get(name, DEFAULTS.get(name, default))).strip().casefold()
+def _boolean(name: str) -> bool:
+    raw = str(os.environ.get(name, DEFAULTS.get(name, False))).strip().casefold()
     if raw in {"1", "true", "yes", "on"}:
         return True
     if raw in {"0", "false", "no", "off"}:

@@ -30,6 +30,10 @@ class DefaultsError(ConfigurationError):
         super().__init__(f"Yapılandırma hatası\n\napp/defaults/settings.json {message}")
 
 
+class MissingDefaultsError(DefaultsError):
+    pass
+
+
 def checked_integer(name, value):
     minimum, maximum = _BOUNDS.get(name, (1, None))
     if type(value) is not int:
@@ -85,7 +89,7 @@ def load_defaults():
     try:
         data = json.loads(_FILE.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
     except FileNotFoundError:
-        raise DefaultsError(
+        raise MissingDefaultsError(
             "dosyası bulunamadı.\n\n"
             "Lütfen uygulama kurulumunu onarın veya\n"
             "aynı sürümün yapılandırma dosyasını geri yükleyin."

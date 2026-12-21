@@ -1,5 +1,6 @@
 """Sistem tepsisinin başlattığı, sadece geri döngüde dinleyen Windows sunucusu."""
 import asyncio
+from http.client import HTTPConnection
 import os
 from pathlib import Path
 import socket
@@ -102,7 +103,10 @@ async def serve(sock, *, probe=False):
             await task
             raise RuntimeError("Sunucu başlatılamadı.")
         port = sock.getsockname()[1]
-        if not await asyncio.to_thread(doctor.local_login,HOST,port) or not await asyncio.to_thread(
+        if getattr(app.state, "missing_defaults", False):
+            if probe or not await asyncio.to_thread(_error_page_ready, port):
+                raise RuntimeError("Yapılandırma hatası sayfasına ulaşılamadı.")
+        elif not await asyncio.to_thread(doctor.local_login,HOST,port) or not await asyncio.to_thread(
                 doctor.assets_ok,HOST,port):
             raise RuntimeError("Tarayıcı erişimi doğrulanamadı.")
         if probe:
@@ -119,6 +123,16 @@ async def serve(sock, *, probe=False):
             PORT.unlink(missing_ok=True)
 
 
+def _error_page_ready(port):
+    connection = HTTPConnection(HOST, port, timeout=3)
+    try:
+        connection.request("GET", "/login")
+        response = connection.getresponse()
+        return response.status == 503 and b"app/defaults/settings.json" in response.read(8192)
+    finally:
+        connection.close()
+
+
 def main():
     os.chdir(ROOT)
     if len(sys.argv)>1:
@@ -126,6 +140,12 @@ def main():
         if command=="dependencies":
             return dependencies()
         return validate(online=command=="health")
+    # Dosya kilidinin dizini de yapılandırmaya bağlıdır.
+    from app.main import app
+    if getattr(app.state, "missing_defaults", False):
+        with listener() as sock:
+            asyncio.run(serve(sock))
+        return True
     from app.core.locking import file_lock
     with file_lock("windows-server",blocking=False) as acquired:
         if not acquired:

@@ -2,7 +2,7 @@ from app.core.account_scope import current_account
 import logging
 
 from sqlalchemy import or_
-from sqlmodel import func, select
+from sqlmodel import select
 from app.persistence.database import Session
 
 from app.core.config import SETTINGS
@@ -64,15 +64,11 @@ def activity_log_page(engine, offset: int, category: str, limit: int = 10):
     filters = [ActivityLog.action.startswith(prefix) for prefix in category_prefixes[category]]
     with Session(engine) as session:
         records_query = select(ActivityLog)
-        count_query = select(func.count()).select_from(ActivityLog)
         if filters:
-            condition = or_(*filters)
-            records_query = records_query.where(condition)
-            count_query = count_query.where(condition)
+            records_query = records_query.where(or_(*filters))
         records = session.exec(
-            records_query.order_by(ActivityLog.created_at.desc()).offset(offset).limit(limit)
+            records_query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc()).offset(offset).limit(limit + 1)
         ).all()
-        total = session.exec(count_query).one()
     return {
         "logs": [
             {
@@ -82,7 +78,7 @@ def activity_log_page(engine, offset: int, category: str, limit: int = 10):
                 "client_ip": record.client_ip or "-",
                 "created_at": format_datetime_display(record.created_at),
             }
-            for record in records
+            for record in records[:limit]
         ],
-        "has_more": offset + len(records) < total,
+        "has_more": len(records) > limit,
     }

@@ -215,7 +215,7 @@ def update_integrations(changes: dict):
         save_integration_settings(values, panel_name=panel_name)
     if {"card_owners", "card_owners_enabled"} & changes.keys():
         from app.persistence.database import account_session
-        from app.persistence.files import queue_archive_refresh
+        from app.persistence.statement_files import queue_archive_refresh
         with file_lock("pdf-processing"), account_session() as db:
             queue_archive_refresh(db)
             db.commit()

@@ -20,6 +20,3 @@ class StatementProcessResult(BaseModel):
     retryable: bool = False
     needs_review: bool = False
     statement_id: int | None = None
-
-    def as_dict(self):
-        return self.model_dump(mode="json", exclude_none=True)

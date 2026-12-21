@@ -52,8 +52,7 @@ def extract_labeled_total_debt_details(text: str | None):
     )
     lines = []
     for raw in text.replace("−", "-").replace("–", "-").splitlines():
-        line = " ".join("".join(c for c in unicodedata.normalize("NFKD", raw.casefold())
-                                if not unicodedata.combining(c)).replace("ı", "i").split())
+        line = _plain_line(raw)
         if not line or re.fullmatch(r"(?:sayfa\s*:?\s*)?\d+\s*/\s*\d+|sayfa\s*:?\s*\d+", line):
             continue
         if lines and re.search(r"\b(?:donem|hesap ozeti|ekstre)$", lines[-1]) and re.match(r"borcu(?:nuz)?\b", line):
@@ -168,8 +167,9 @@ def extract_labeled_card_last4_details(text: str | None) -> tuple[str, bool]:
 def normalize_bank_name(bank_name: str) -> str:
     base, sep, card = bank_name.partition(" (*")
     key = bank_key(base)
-    if key in bank_settings():
-        return bank_settings()[key]["name"] + sep + card
+    settings = bank_settings()
+    if key in settings:
+        return settings[key]["name"] + sep + card
     return bank_name
 
 
@@ -202,27 +202,30 @@ def format_money(value) -> str:
     return f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".") + " TL"
 
 
-def format_date_display(value, fallback="-") -> str:
-    if not value:
-        return fallback
-    try:
-        return datetime.strptime(str(value)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
-    except (ValueError, TypeError):
-        return fallback if fallback is not None else str(value)
+MONTH_NAMES = {f"{n:02d}": name for n, name in enumerate(
+    "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split(), 1
+)}
 
 
-def format_date_long(value, fallback="-") -> str:
-    if not value:
-        return fallback
+def _display_date(value):
     try:
-        parsed = datetime.strptime(str(value)[:10], "%Y-%m-%d")
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d") if value else None
     except (ValueError, TypeError):
-        return fallback if fallback is not None else str(value)
-    months = (
-        "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
-        "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
-    )
-    return f"{parsed.day} {months[parsed.month - 1]} {parsed.year}"
+        return None
+
+
+def format_date_display(value) -> str:
+    parsed = _display_date(value)
+    return parsed.strftime("%d/%m/%Y") if parsed else "-"
+
+
+def format_period(iso_date):
+    return f"{MONTH_NAMES[iso_date[5:7]]} {int(iso_date[:4])}"
+
+
+def format_date_long(value) -> str:
+    parsed = _display_date(value)
+    return f"{parsed.day} {format_period(parsed.date().isoformat())}" if parsed else "-"
 
 
 def format_datetime_display(value) -> str:
@@ -391,20 +394,19 @@ def extraction_warning_list(extracted: dict, bank_name: str, card_last_4: str, *
         warnings.append("Banka adı")
     if len(card_last_4) != 4:
         warnings.append("Kartın son 4 hanesi")
+    dates = []
     for field, label in (
         ("statement_date", "Hesap kesim tarihi"),
         ("due_date", "Son ödeme tarihi"),
+        ("next_statement_date", "Sonraki hesap kesim tarihi"),
     ):
-        if not is_valid_iso_date(extracted.get(field)):
+        value = extracted.get(field)
+        if is_valid_iso_date(value):
+            dates.append(value)
+        else:
             warnings.append(label)
-    next_date = extracted.get("next_statement_date")
-    if not is_valid_iso_date(next_date):
-        warnings.append("Sonraki hesap kesim tarihi")
-    statement_date = extracted.get("statement_date")
-    due_date = extracted.get("due_date")
-    if all(is_valid_iso_date(value) for value in (statement_date, due_date, next_date)):
-        if not statement_date <= due_date <= next_date:
-            warnings.append("Tarih sıralaması")
+    if len(dates) == 3 and not dates[0] <= dates[1] <= dates[2]:
+        warnings.append("Tarih sıralaması")
     total_debt = extracted.get("total_debt")
     if not is_valid_total_debt(total_debt):
         warnings.append(

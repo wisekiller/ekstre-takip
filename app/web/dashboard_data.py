@@ -11,9 +11,8 @@ from app.persistence.models import Statement, StatementChange
 from app.core.account_scope import account_uploads_dir
 from app.core.account_settings import active_card_owners
 from app.statements.bank_logos import bank_icon
-from app.persistence.files import missing_sources
+from app.persistence.statement_files import missing_sources
 from app.statements.banks import owner_key, selectable_bank
-from app.statements.card_status import closed_card_statuses
 from app.statements.money import as_tl
 from app.statements.payments import automatic_payment_kurus, cycle_payments, month_payment_summary, review_payment_targets
 from app.statements.validation import (
@@ -26,16 +25,10 @@ from app.statements.validation import (
     format_money,
     is_valid_iso_date,
     is_valid_total_debt,
-    statement_needs_review,
+    MONTH_NAMES,
+    format_period,
     statement_warning_list,
 )
-
-
-MONTH_NAMES = {
-    "01": "Ocak", "02": "Şubat", "03": "Mart", "04": "Nisan",
-    "05": "Mayıs", "06": "Haziran", "07": "Temmuz", "08": "Ağustos",
-    "09": "Eylül", "10": "Ekim", "11": "Kasım", "12": "Aralık",
-}
 
 
 def dashboard_statements(session):
@@ -125,13 +118,13 @@ def _display_item(statement, previous_by_object, card_statuses, card_owners, mis
     amount = statement.total_debt
     if amount is not None and not math.isfinite(amount):
         amount = None
-    extraction_warnings = statement_warning_list(statement)
+    extraction_warnings = statement.review_warnings
     warning_text = ", ".join(w for w in extraction_warnings if w != CREDIT_WARNING)
     if CREDIT_WARNING in extraction_warnings:
         warning_text = "Alacak bakiyesi onay bekliyor." + (f" {warning_text}" if warning_text else "")
     elif warning_text:
         warning_text = f"Veri kontrolü gerekli — {warning_text}"
-    needs_review = bank_name_is_unknown(statement.bank_name) or bool(extraction_warnings)
+    needs_review = statement.needs_review
     fields = review_groups(statement, extraction_warnings, payment_target) if needs_review else None
     if fields and any(field["kind"] == "payment" for field in fields[0]):
         warning_text = (warning_text + "\nÖdenen tutar okunamadı. Bu alan isteğe bağlıdır.").strip()
@@ -182,7 +175,7 @@ def _display_item(statement, previous_by_object, card_statuses, card_owners, mis
         "needs_review": needs_review,
         "history_count": getattr(statement, "history_count", 0),
         "review_groups": fields,
-        "payment_period": format_date_long(payment_target.statement_date).split(" ", 1)[1] if payment_target else "",
+        "payment_period": format_period(payment_target.statement_date) if payment_target else "",
         "card_last_4": statement.card_last_4 or "",
         "card_status": card_status.status if card_status else "active",
         "card_closed_at_display": format_datetime_display(card_status.closed_at) if card_status and card_status.closed_at else None,
@@ -203,18 +196,17 @@ def _statement_year(statement):
     return str(statement.created_at.year) if statement.created_at else None
 
 
-def group_statements_by_month(statements, month_panels=None, selected_year=None, session=None, *, extra_month_keys=(), card_statuses=None):
-    available_years_set = set()
-    month_panels = month_panels or []
+def group_statements_by_month(statements, month_panels, selected_year, session, *, card_statuses, extra_month_keys=()):
     card_owners = active_card_owners()
     statements = [SimpleNamespace(**statement.model_dump(), total_debt=statement.total_debt) for statement in statements]
-    if card_statuses is None:
-        card_statuses = closed_card_statuses(session, statements) if session is not None else {}
     for statement in statements:
         for field in ("statement_date", "due_date", "next_statement_date"):
             if getattr(statement, field) and not is_valid_iso_date(getattr(statement, field)):
                 setattr(statement, field, None)
-    review_items = {id(item) for item in statements if statement_needs_review(item)}
+        statement.review_warnings = statement_warning_list(statement)
+        statement.needs_review = bank_name_is_unknown(statement.bank_name) or bool(statement.review_warnings)
+        statement.year = _statement_year(statement)
+    review_items = {id(item) for item in statements if item.needs_review}
 
     previous_by_object, payments_by_object, transferred_sources = cycle_payments(
         statements, review_items, card_statuses,
@@ -222,8 +214,8 @@ def group_statements_by_month(statements, month_panels=None, selected_year=None,
     review_targets = review_payment_targets(statements, review_items, card_statuses)
     all_panel_keys = {panel.month_key for panel in month_panels if panel.month_key}
     all_panel_keys.update(extra_month_keys)
-    available_years_set.update(key[:4] for key in all_panel_keys if len(key) >= 4)
-    available_years_set.update(filter(None, map(_statement_year, statements)))
+    available_years_set = {key[:4] for key in all_panel_keys if len(key) >= 4}
+    available_years_set.update(item.year for item in statements if item.year)
 
     sorted_years = sorted(available_years_set, reverse=True)
     if not selected_year and sorted_years:
@@ -236,15 +228,14 @@ def group_statements_by_month(statements, month_panels=None, selected_year=None,
     }
 
     for statement in statements:
-        needs_review = id(statement) in review_items
-        year = _statement_year(statement) or "Bilinmiyor"
+        needs_review = statement.needs_review
+        year = statement.year or "Bilinmiyor"
         if selected_year and year != selected_year and not needs_review:
             continue
         key = "0000-00" if needs_review else statement.statement_date[:7]
         groups[key].append(statement)
 
-    if session is not None:
-        _load_visible_details(session, groups)
+    _load_visible_details(session, groups)
 
     missing = missing_sources(account_uploads_dir(), {item.source for items in groups.values() for item in items})
     all_keys = sorted(
@@ -258,7 +249,7 @@ def group_statements_by_month(statements, month_panels=None, selected_year=None,
         items = sorted(
             groups[key],
             key=lambda statement: (
-                not bool(statement_warning_list(statement)),
+                not bool(statement.review_warnings),
                 statement.due_date is None,
                 statement.due_date or "9999-12-31",
                 _bank_identity(statement.bank_name)[0].casefold(),

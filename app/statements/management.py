@@ -43,7 +43,7 @@ from app.statements.validation import (
     statement_deduplication_key,
     statement_warning_list,
 )
-from app.persistence.files import (
+from app.persistence.statement_files import (
     calculate_file_hash,
     delete_uploaded_file,
     queue_statement_archive,
@@ -117,17 +117,6 @@ def _statement_processing_dependencies(cancel_event=None, defer_statement_notifi
     )
 
 
-def _process_single_pdf_file(file_path: str, mail_uid: str = None, source_hash: str = None, cancel_event=None, defer_statement_notifications=False, on_statement_saved=None, source_type=None):
-    result = process_statement_pdf(
-        file_path,
-        dependencies=_statement_processing_dependencies(cancel_event, defer_statement_notifications, on_statement_saved),
-        mail_uid=mail_uid,
-        source_hash=source_hash, source_type=source_type,
-        cancel_event=cancel_event,
-    )
-    return StatementProcessResult.model_validate(result).as_dict()
-
-
 def process_single_pdf_file(file_path: str, mail_uid: str = None, source_hash: str = None, cancel_event=None, defer_statement_notifications=False, on_statement_saved=None, source_type=None):
     lock_handle = None
     while lock_handle is None:
@@ -137,12 +126,12 @@ def process_single_pdf_file(file_path: str, mail_uid: str = None, source_hash: s
         if lock_handle is None:
             time.sleep(0.2)
     try:
-        return _process_single_pdf_file(
-            file_path, mail_uid=mail_uid, source_hash=source_hash, source_type=source_type,
-            cancel_event=cancel_event,
-            defer_statement_notifications=defer_statement_notifications,
-            on_statement_saved=on_statement_saved,
+        result = process_statement_pdf(
+            file_path,
+            dependencies=_statement_processing_dependencies(cancel_event, defer_statement_notifications, on_statement_saved),
+            mail_uid=mail_uid, source_hash=source_hash, source_type=source_type, cancel_event=cancel_event,
         )
+        return StatementProcessResult.model_validate(result).model_dump(mode="json", exclude_none=True)
     finally:
         release_file_lock(lock_handle)
 
@@ -230,8 +219,7 @@ def save_statement_fields(session, statement, clean_bank, clean_card, statement_
     }
     if payment_edit is not None:
         saved_values["Ödenen"] = payment_edit["after"]
-    changed = sum(value != old_values[key] for key, value in saved_values.items())
-    record_changes(session, statement, old_values, saved_values)
+    changed = record_changes(session, statement, old_values, saved_values)
     session.add(statement)
     try:
         queue_statement_archive(session, account_uploads_dir(), statement)
@@ -250,10 +238,6 @@ def save_statement_fields(session, statement, clean_bank, clean_card, statement_
 
 def get_valid_file_path(source_path: str) -> str:
     return resolve_valid_file_path(account_uploads_dir(), source_path)
-
-
-def delete_statement_locked(statement_id: int, request, session: Session) -> bool:
-    return delete_statements_locked([statement_id], request, session)
 
 
 def delete_statements_locked(ids, request, session):

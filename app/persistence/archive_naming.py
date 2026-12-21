@@ -5,11 +5,7 @@ import re
 from unicodedata import normalize
 
 from app.statements.banks import owner_key
-from app.statements.validation import normalize_bank_name, statement_needs_review
-
-
-MONTHS = "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split()
-
+from app.statements.validation import MONTH_NAMES, normalize_bank_name, statement_needs_review
 
 def _clean(value):
     value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", normalize("NFC", value))
@@ -51,7 +47,7 @@ def archive_names(rows, owners):
         year, month = row.statement_date[:7].split("-")
         bank = _clean(normalize_bank_name(row.bank_name).partition(" (*")[0])
         owner = _clean(owners.get(owner_key(row.bank_name, row.card_last_4), ""))
-        stem = f"{bank} {MONTHS[int(month)-1]} {year} Ekstresi"
+        stem = f"{bank} {MONTH_NAMES[month]} {year} Ekstresi"
         if owner:
             stem += f" ({owner})"
         if len(stem.encode("utf-8")) > 212:

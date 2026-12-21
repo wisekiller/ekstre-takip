@@ -97,7 +97,7 @@ internal static class Desktop {
             File.Copy(path, Path.Combine(dir, Path.GetFileName(path)));
         File.WriteAllText(Path.Combine(dir,"python314._pth"), "python314.zip\n.\n");
         File.Copy(Path.Combine(Root, @"app\windows\manage.py"),Path.Combine(dir,"manage.py"));
-        File.Copy(Path.Combine(Root, @"app\console_style.py"),Path.Combine(dir,"console_style.py"));
+        File.Copy(Path.Combine(Root, @"app\core\console_style.py"),Path.Combine(dir,"console_style.py"));
         const string script = @"$p=(Get-Location).ProviderPath; try { & .\python.exe -B manage.py ";
         const string cleanup = @" } finally {
             Set-Location -LiteralPath $env:SystemRoot
