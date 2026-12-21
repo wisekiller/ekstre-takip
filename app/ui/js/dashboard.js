@@ -1,16 +1,16 @@
 import { initializeReviewForms } from './dashboard/review.js?v=6';
 import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
-import { initializeHistory } from './dashboard/history.js';
+import { initializeHistory } from './dashboard/history.js?v=2';
 import { apiRequest } from './api.js';
-import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261220-1';
+import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261221-1';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
 import {
     ACTIVE_JOB_STORAGE_KEY, appendElapsedTime, createCompletionButton, forgetActiveJob,
     rememberActiveJob, renderDeferredJobStatus, renderJobProgress, renderMailScanProgress,
     renderResultItems, startAndWait, waitForJob,
-} from './dashboard/jobs.js?v=2';
+} from './dashboard/jobs.js?v=3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261221-3';
+import { initializeSettings } from './dashboard/settings.js?v=20261221-4';
 import { filterStatements, sortTable, toggleMonth } from './dashboard/statements.js?v=20261213-2';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=20261213-1';
 

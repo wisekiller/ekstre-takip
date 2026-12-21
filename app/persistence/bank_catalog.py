@@ -28,6 +28,7 @@ class BankCatalog(dict):
         self.history = {}
         self.old_keys = {}
         self.identities = None
+        self.recognition_index = None
 
 
 def default_record(key):

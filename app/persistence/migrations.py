@@ -1,6 +1,7 @@
 import hashlib
 import json
 import uuid
+from functools import lru_cache
 
 from sqlmodel import SQLModel
 
@@ -82,14 +83,7 @@ def _upgrade(connection):
         _migrate_26(connection)
     if 27 not in applied:
         _migrate_27(connection)
-    if 28 not in applied:
-        _migrate_28(connection)
-    if 29 not in applied:
-        _migrate_29(connection)
-    if 30 not in applied:
-        _migrate_30(connection)
-    if 31 not in applied:
-        _migrate_31(connection)
+    _upgrade_bank_catalog(connection, applied)
     if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
         raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
     connection.commit()
@@ -544,6 +538,35 @@ def _migrate_27(connection):
             sql("INSERT INTO statementchange(statement_id, changes) VALUES (?,?)",
                 (row.id, json.dumps(changes, ensure_ascii=False)))
     sql("INSERT INTO schema_migration(version, applied_at) VALUES (27, CURRENT_TIMESTAMP)")
+
+
+@lru_cache(maxsize=1)
+def standalone_bank_catalog():
+    """Hesapsız PDF denetimi için yalıtılmış, boş bir SQLite kurulumu."""
+    from sqlalchemy import create_engine
+    from app.persistence.bank_catalog import read_catalog
+
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            sql = connection.exec_driver_sql
+            sql("CREATE TABLE schema_migration(version INTEGER PRIMARY KEY, applied_at TEXT)")
+            sql("CREATE TABLE appsetting(key TEXT, value TEXT)")
+            _upgrade_bank_catalog(connection, set(), fresh=True)
+            return read_catalog(connection)
+    finally:
+        engine.dispose()
+
+
+def _upgrade_bank_catalog(connection, applied, *, fresh=False):
+    if 28 not in applied:
+        _migrate_28(connection)
+    if 29 not in applied:
+        _migrate_29(connection)
+    if 30 not in applied:
+        _migrate_30(connection, fresh=fresh)
+    if 31 not in applied:
+        _migrate_31(connection)
 
 
 def _migrate_28(connection):

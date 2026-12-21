@@ -1,6 +1,6 @@
 import { apiRequest } from '../api.js';
 import { setButtonLoading, showSettingsToast } from './feedback.js';
-import { redirectWithFlash } from './navigation.js';
+import { redirectWithFlash } from './navigation.js?v=20261211-6';
 
 export function initializePasswordForm(){
     const newPassInput=document.getElementById("newPassword");

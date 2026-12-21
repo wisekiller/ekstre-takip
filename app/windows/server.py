@@ -7,6 +7,8 @@ import sqlite3
 import sys
 import threading
 
+from app.core.defaults import DefaultsError, load_defaults
+
 ROOT = Path(__file__).resolve().parents[2]
 PORT = ROOT / ".port"
 HOST = "127.0.0.1"
@@ -26,6 +28,7 @@ def listener():
 
 
 def dependencies():
+    load_defaults()
     import pypdfium2
     from app.windows.ocr import library
     tesserocr = library()
@@ -135,6 +138,8 @@ def main():
 if __name__=="__main__":
     try:
         sys.exit(0 if main() else 1)
+    except DefaultsError as exc:
+        sys.exit(str(exc))
     except Exception as exc:
         detail=str(exc) if type(exc) is RuntimeError else type(exc).__name__
         print("[HATA] Windows sistem kontrolü: "+detail,file=sys.stderr)

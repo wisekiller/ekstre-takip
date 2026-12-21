@@ -2,7 +2,6 @@
 
 import hashlib
 from ipaddress import IPv4Address, IPv4Network
-import os
 from pathlib import Path
 import re
 import shutil

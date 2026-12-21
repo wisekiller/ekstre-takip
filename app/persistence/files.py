@@ -172,11 +172,6 @@ def delete_uploaded_file(uploads_dir: str, source_path: str) -> DeleteResult:
         return DeleteResult("failed", path=source_path, error=str(exc))
 
 
-def organize_statement_file(uploads_dir, source_path, statement_date, needs_review=False):
-    # Gerçek taşıma, kayıt ve işlem isteği birlikte kaydedildikten sonra yapılır.
-    return get_valid_file_path(uploads_dir, source_path) or source_path
-
-
 def relative_source(directory, source):
     path = Path(source).resolve()
     root = Path(directory).resolve()

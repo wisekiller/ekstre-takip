@@ -178,7 +178,11 @@ internal static class Desktop {
                 if (stop.WaitOne(0)) { Quit(); return; }
                 if (server.HasExited || (url == null && ++attempts > 150)) {
                     timer.Stop();
-                    MessageBox.Show("Başlatma hatası. Başlat menüsünden Ekstre Takip → Bakım → Sistem kontrolü seçin.",Title);
+                    if (!File.Exists(Path.Combine(Root, @"app\defaults\settings.json")))
+                        MessageBox.Show("Yapılandırma hatası\n\napp/defaults/settings.json dosyası bulunamadı.\n\n" +
+                            "Lütfen uygulama kurulumunu onarın veya\naynı sürümün yapılandırma dosyasını geri yükleyin.", Title);
+                    else
+                        MessageBox.Show("Başlatma hatası. Başlat menüsünden Ekstre Takip → Bakım → Sistem kontrolü seçin.", Title);
                     Quit();
                     return;
                 }

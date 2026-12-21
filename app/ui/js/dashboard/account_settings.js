@@ -1,4 +1,4 @@
-import { initializeBankPicker, disposeBankPickers } from './bank_picker.js?v=3';
+import { initializeBankPicker, disposeBankPickers } from './bank_picker.js?v=4';
 import { apiRequest } from '../api.js';
 import { setButtonLoading, showSettingsToast } from './feedback.js';
 

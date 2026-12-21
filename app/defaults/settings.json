@@ -1,0 +1,43 @@
+{
+    "application": {
+        "APP_NAME": "Kredi Kartı Ekstre Takibi",
+        "APP_TIMEZONE": "Europe/Istanbul",
+        "HTTPS": true
+    },
+    "session": {
+        "SESSION_IDLE_MINUTES": 30,
+        "SESSION_MAX_DAYS": 7,
+        "MIN_PASSWORD_LENGTH": 10
+    },
+    "gemini": {
+        "GEMINI_TIMEOUT_SECONDS": 30,
+        "GEMINI_MAX_RETRIES": 5,
+        "GEMINI_MAX_INPUT_CHARS": 15000
+    },
+    "mail": {
+        "MAIL_FOLDER": "Kredi Kart Ekstre",
+        "IMAP_SERVER": "imap.gmail.com",
+        "IMAP_PORT": 993,
+        "MAIL_SCAN_TIME": "19:00"
+    },
+    "notifications": {
+        "DUE_REMINDER_TIME": "12:00",
+        "DELAYED_MAIL_NOTIFICATION_TIME": "12:45"
+    },
+    "limits": {
+        "MAX_UPLOAD_MB": 15,
+        "MAX_MAIL_MB": 22,
+        "MAX_ATTACHMENT_MB": 15,
+        "MAX_TELEGRAM_FILE_MB": 20
+    },
+    "pdf": {
+        "PDF_MAX_PAGES": 5,
+        "PDF_TIMEOUT_SECONDS": 150,
+        "OCR_STAGE_TIMEOUT_SECONDS": 20,
+        "OCR_LANGUAGE": "tur"
+    },
+    "jobs": {
+        "JOB_MAX_PENDING": 10,
+        "FAILED_UPLOAD_RETENTION_DAYS": 30
+    }
+}

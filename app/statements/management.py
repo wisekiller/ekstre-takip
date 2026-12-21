@@ -24,14 +24,14 @@ from app.integrations.gemini import (
 )
 from app.core.locking import release_file_lock, try_file_lock
 from app.mail.imap_client import reopen_deleted_sources
-from app.persistence.models import NotificationOutbox, Statement
+from app.persistence.models import Statement
 from app.notifications.outbox import enqueue_notification_in_session
 from app.integrations.pdf import PDFProcessingError, extract_text_from_pdf, is_pdf_content
 from app.statements.results import StatementProcessResult
 from app.statements.ingestion import (
     StatementProcessingDependencies,
     process_statement_pdf,
-    refresh_pending_created_notification,
+    refresh_pending_notifications,
     update_card_bank_mapping,
 )
 from app.statements.validation import (
@@ -44,7 +44,6 @@ from app.statements.validation import (
     statement_warning_list,
 )
 from app.persistence.files import (
-    organize_statement_file as archive_statement_file,
     calculate_file_hash,
     delete_uploaded_file,
     queue_statement_archive,
@@ -89,9 +88,6 @@ def _statement_processing_dependencies(cancel_event=None, defer_statement_notifi
         gemini_quota_error=GeminiQuotaError,
         gemini_transient_error=GeminiTransientError,
         calculate_file_hash=calculate_file_hash,
-        organize_statement_file=lambda path, statement_date, needs_review=False: archive_statement_file(
-            account_uploads_dir(), path, statement_date, needs_review
-        ),
         is_pdf_content=is_pdf_content,
         get_valid_file_path=get_valid_file_path,
         delete_file=lambda path: delete_uploaded_file(account_uploads_dir(), path),
@@ -118,15 +114,6 @@ def _statement_processing_dependencies(cancel_event=None, defer_statement_notifi
         defer_statement_notifications=defer_statement_notifications,
         queue_archive=lambda db, statement: queue_statement_archive(db, account_uploads_dir(), statement),
         on_statement_saved=on_statement_saved,
-    )
-
-
-def refresh_created_notification(session: Session, statement: Statement) -> None:
-    refresh_pending_created_notification(
-        session,
-        statement,
-        new_statement_notification=new_statement_notification,
-        statement_warning_list=statement_warning_list,
     )
 
 
@@ -248,14 +235,10 @@ def save_statement_fields(session, statement, clean_bank, clean_card, statement_
     session.add(statement)
     try:
         queue_statement_archive(session, account_uploads_dir(), statement)
-        refresh_created_notification(session, statement)
-        for pending in session.exec(
-            select(NotificationOutbox).where(NotificationOutbox.statement_id == statement.id)
-        ).all():
-            if ":due:" in pending.notification_key:
-                session.delete(pending)
-            elif pending.notification_key.endswith(":unreadable"):
-                session.delete(pending)
+        refresh_pending_notifications(
+            session, statement, new_statement_notification=new_statement_notification,
+            statement_warning_list=statement_warning_list, manual_review=True,
+        )
         session.commit()
     except IntegrityError as exc:
         session.rollback()

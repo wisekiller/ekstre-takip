@@ -1,5 +1,5 @@
 import {apiRequest} from "../api.js";
-import {saveScrollPosition} from "./navigation.js";
+import {saveScrollPosition} from "./navigation.js?v=20261211-6";
 import {showSettingsToast} from "./feedback.js";
 import {infoTooltip} from "./review.js?v=6";
 

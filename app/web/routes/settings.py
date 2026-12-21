@@ -12,6 +12,7 @@ from app.persistence.database import Session
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.core.config import (
     ConfigurationError,
+    DEFAULTS,
     EDITABLE_PARAMETER_DEFAULTS,
     SETTINGS,
 )
@@ -54,12 +55,13 @@ def _settings_sort_order(sort_by, direction, columns, id_column):
 def _settings_page(session, model, query, page, all_records, page_size=10):
     if page < 1:
         raise HTTPException(status_code=400, detail="Geçersiz sayfa numarası.")
-    total = session.exec(select(func.count()).select_from(model)).one()
+    records = session.exec(query).all() if all_records else None
+    total = len(records) if all_records else session.exec(select(func.count()).select_from(model)).one()
     pages = max(1, (total + page_size - 1) // page_size)
     current_page = min(page, pages)
     if not all_records:
-        query = query.offset((current_page - 1) * page_size).limit(page_size)
-    return session.exec(query).all(), current_page, pages, total
+        records = session.exec(query.offset((current_page - 1) * page_size).limit(page_size)).all()
+    return records, current_page, pages, total
 
 
 @router.get("/settings/card-bank-names")
@@ -260,8 +262,8 @@ def _parameter_settings_payload():
         })
     readonly = [
         {"label": "Model", "value": SETTINGS.gemini_model},
-        {"label": "Zaman dilimi", "value": SETTINGS.timezone_name, "default": "Europe/Istanbul"},
-        {"label": "Mail sunucusu", "value": f"{SETTINGS.imap_server}:{SETTINGS.imap_port}", "default": "imap.gmail.com:993"},
+        {"label": "Zaman dilimi", "value": SETTINGS.timezone_name, "default": DEFAULTS["APP_TIMEZONE"]},
+        {"label": "Mail sunucusu", "value": f"{SETTINGS.imap_server}:{SETTINGS.imap_port}", "default": f"{DEFAULTS['IMAP_SERVER']}:{DEFAULTS['IMAP_PORT']}"},
     ]
     return {"editable": editable, "readonly": readonly if current_account.get().role == "admin" else []}
 

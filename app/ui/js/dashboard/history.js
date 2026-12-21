@@ -1,6 +1,6 @@
 import { apiRequest } from '../api.js';
 import { setListMessage } from './feedback.js';
-import { formatDateDisplay } from './jobs.js?v=2';
+import { formatDateDisplay } from './jobs.js?v=3';
 
 export function initializeHistory(){
     function addLogItem(container,log,before=null){
@@ -114,14 +114,14 @@ export function initializeHistory(){
     };
     const refreshNotificationBadge=async()=>{try{const data=await apiRequest("/notifications/unread-count",{method:"GET",csrf:false},"Bildirim sayısı alınamadı.");updateNotificationBadge(Number(data.count)||0)}catch{}};
     window.setInterval(refreshNotificationBadge,60000);
-    if(notificationsModal){let loaded=false;let offset=0;notificationsModal.addEventListener("show.bs.modal",async()=>{
-        loaded=true;offset=0;const list=document.getElementById("notificationList");setListMessage(list,"Bildirimler yükleniyor...",true);
+    if(notificationsModal){let offset=0;notificationsModal.addEventListener("show.bs.modal",async()=>{
+        offset=0;const list=document.getElementById("notificationList");setListMessage(list,"Bildirimler yükleniyor...",true);
         const load=()=>apiRequest(`/notifications?offset=${offset}`,{method:"GET",csrf:false},"Bildirimler yüklenemedi.");
         try{const data=await load();list.replaceChildren();data.items.forEach(item=>addNotificationItem(list,item,null));offset+=data.items.length;
             const markRead=async()=>{const keys=Array.from(list.querySelectorAll("[data-notification-keys]"),item=>{try{return JSON.parse(item.dataset.notificationKeys||"[]")}catch{return[]}}).flat();if(!keys.length)return;try{await apiRequest("/notifications/read",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({notification_keys:JSON.stringify(keys)})},"Bildirimler okundu olarak işaretlenemedi.");await refreshNotificationBadge()}catch(error){console.error(error)}};
             markRead();
             if(!data.items.length)setListMessage(list,"Yeni ekstre bildirimi yok.");
             else if(data.has_more){const more=createMoreButton(async()=>{more.disabled=true;try{const next=await load();next.items.forEach(item=>addNotificationItem(list,item,more));offset+=next.items.length;markRead();if(!next.has_more)more.remove();else more.disabled=false}catch{more.disabled=false}});list.appendChild(more)}
-        }catch{loaded=false;setListMessage(list,"Bildirimler yüklenemedi. Tekrar deneyin.",false,"error")}
+        }catch{setListMessage(list,"Bildirimler yüklenemedi. Tekrar deneyin.",false,"error")}
     })}
 }

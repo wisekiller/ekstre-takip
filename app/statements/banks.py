@@ -1,7 +1,6 @@
 """Merkezi banka tablosu. Anahtarlar kalıcıdır, takma adlar yalnızca girişte kullanılır."""
 from contextlib import contextmanager
 from contextvars import ContextVar
-from functools import lru_cache
 import re
 import unicodedata
 
@@ -14,27 +13,6 @@ def _fold(name):
 
 
 _catalog = ContextVar("bank_catalog", default=None)
-
-
-@lru_cache(maxsize=1)
-def _standalone_catalog():
-    """Hesapsız PDF denetimi için yalıtılmış, boş bir SQLite kurulumu."""
-    from sqlalchemy import create_engine
-    from app.persistence.migrations import _migrate_28, _migrate_29, _migrate_30, _migrate_31
-
-    engine = create_engine("sqlite://")
-    try:
-        with engine.begin() as connection:
-            sql = connection.exec_driver_sql
-            sql("CREATE TABLE schema_migration(version INTEGER PRIMARY KEY, applied_at TEXT)")
-            sql("CREATE TABLE appsetting(key TEXT, value TEXT)")
-            _migrate_28(connection)
-            _migrate_29(connection)
-            _migrate_30(connection, fresh=True)
-            _migrate_31(connection)
-            return read_catalog(connection)
-    finally:
-        engine.dispose()
 
 
 @contextmanager
@@ -52,7 +30,8 @@ def bank_settings(*, refresh=False):
     scope = current_account.get()
     cached = _catalog.get()
     if scope is None or cached is False:
-        return _standalone_catalog()
+        from app.persistence.migrations import standalone_bank_catalog
+        return standalone_bank_catalog()
     if not refresh and cached and cached[0] is scope:
         return cached[1]
     from app.persistence.database import account_session
@@ -92,10 +71,6 @@ def bank_key(name):
                 identities.setdefault(base_key(label), key)
         settings.identities = identities
     return settings.identities.get(token, token)
-
-
-def canonical_bank(name):
-    return selectable_bank(name) or "Bilinmiyor"
 
 
 def _token(name):
@@ -150,8 +125,7 @@ def _statement_bank_keys(text, index, domains, brands):
     return issuers, shared
 
 
-def statement_bank(text, model_name, *, card_history=None):
-    settings = bank_settings()
+def _build_recognition_index(settings):
     brands = shared_tokens(settings)
     index, names, domains = {}, {}, {}
     eligible = {brand: set(keys) for brand, keys in settings.history.items()}
@@ -168,6 +142,14 @@ def statement_bank(text, model_name, *, card_history=None):
         if row["official_domain"]:
             domains.setdefault(row["official_domain"], set()).add(key)
 
+    return brands, index, names, domains, eligible
+
+
+def statement_bank(text, model_name, *, card_history=None):
+    settings = bank_settings()
+    if settings.recognition_index is None:
+        settings.recognition_index = _build_recognition_index(settings)
+    brands, index, names, domains, eligible = settings.recognition_index
     issuers, shared = _statement_bank_keys(text, index, domains, brands)
     model = set()
     if isinstance(model_name, str) and base_key(model_name):
@@ -195,7 +177,8 @@ def statement_bank(text, model_name, *, card_history=None):
     if len(issuers) != 1:
         return "Bilinmiyor"
     key = next(iter(issuers))
-    return bank_names().get(key, "Bilinmiyor")
+    row = settings.get(key)
+    return row["name"] if row and row["active"] else "Bilinmiyor"
 
 
 def owner_key(bank, card):

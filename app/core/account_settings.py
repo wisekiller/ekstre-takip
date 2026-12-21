@@ -9,7 +9,7 @@ from cryptography.fernet import Fernet
 from sqlmodel import Session
 
 from app.core.account_scope import account_scope, current_account
-from app.core.config import APP_USER, EDITABLE_PARAMETER_DEFAULTS, SETTINGS, runtime_clock
+from app.core.config import APP_USER, DEFAULTS, EDITABLE_PARAMETER_DEFAULTS, SETTINGS, runtime_clock
 from app.persistence.database import engine
 from app.persistence.models import AccountIntegration, AppSetting, AppUser
 from sqlmodel import select
@@ -36,7 +36,7 @@ def integration_settings():
                 return _resolve_legacy_owners(settings)
     result = {
         "gemini_api_key": "", "email_user": "", "email_password": "",
-        "mail_folder": "Kredi Kart Ekstre", "telegram_bot_token": "", "telegram_chat_id": "",
+        "mail_folder": DEFAULTS["MAIL_FOLDER"], "telegram_bot_token": "", "telegram_chat_id": "",
         "app_name": SETTINGS.app_name,
         "card_owners": {}, "card_owners_enabled": False,
         **{key.lower(): value for key, value in EDITABLE_PARAMETER_DEFAULTS.items()},

@@ -10,58 +10,41 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import dotenv_values, load_dotenv
 
+from app.core.defaults import CLOCK_KEYS, ConfigurationError, checked_integer, load_defaults
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 UI_DIR = PROJECT_ROOT / "app" / "ui"
 ENV_FILE = PROJECT_ROOT / ".env"
+DEFAULTS = load_defaults()
+EDITABLE_PARAMETER_DEFAULTS = {key: DEFAULTS[key] for key in CLOCK_KEYS}
+# .env sonradan değişebilir, ancak hizmete verilen saatler önceliklidir.
+_SERVICE_CLOCKS = {key: os.environ[key] for key in CLOCK_KEYS if key in os.environ}
 load_dotenv(ENV_FILE, override=False)
-
-EDITABLE_PARAMETER_DEFAULTS = {
-    "MAIL_SCAN_TIME": "19:00",
-    "DUE_REMINDER_TIME": "12:00",
-    "DELAYED_MAIL_NOTIFICATION_TIME": "12:45",
-}
-
-
-class ConfigurationError(RuntimeError):
-    pass
 
 
 def _text(name: str, default: str = "", *, required: bool = False) -> str:
-    value = os.environ.get(name, default).strip()
+    value = os.environ.get(name, DEFAULTS.get(name, default)).strip()
     if required and not value:
         raise ConfigurationError(f"{name} tanımlı olmalı.")
     return value
 
 
-def _integer(name: str, default: int, *, minimum: int = 0, maximum: int | None = None) -> int:
-    raw = _text(name, str(default))
+def _integer(name: str) -> int:
     try:
-        value = int(raw)
+        value = int(os.environ.get(name, DEFAULTS[name]))
     except ValueError as exc:
         raise ConfigurationError(f"{name} tam sayı olmalı.") from exc
-    if value < minimum or (maximum is not None and value > maximum):
-        upper = f" ve en fazla {maximum}" if maximum is not None else ""
-        raise ConfigurationError(f"{name} en az {minimum}{upper} olmalı.")
-    return value
+    return checked_integer(name, value)
 
 
 def _boolean(name: str, default: bool = False) -> bool:
-    raw = _text(name, "true" if default else "false").casefold()
+    raw = str(os.environ.get(name, DEFAULTS.get(name, default))).strip().casefold()
     if raw in {"1", "true", "yes", "on"}:
         return True
     if raw in {"0", "false", "no", "off"}:
         return False
     raise ConfigurationError(f"{name} true/false olmalı.")
-
-
-def _clock(name: str, default: str) -> time:
-    raw = _text(name, default)
-    try:
-        hour, minute = (int(part) for part in raw.split(":"))
-        return time(hour=hour, minute=minute)
-    except (TypeError, ValueError) as exc:
-        raise ConfigurationError(f"{name} HH:MM biçiminde olmalı.") from exc
 
 
 def _parse_clock_value(name: str, value: str) -> time:
@@ -83,8 +66,10 @@ def read_env_parameters() -> dict[str, str]:
 def runtime_clock(name: str) -> time:
     if name not in EDITABLE_PARAMETER_DEFAULTS:
         raise ConfigurationError("Desteklenmeyen çalışma zamanı parametresi.")
-    raw = read_env_parameters().get(name, EDITABLE_PARAMETER_DEFAULTS[name]).strip()
-    return _parse_clock_value(name, raw)
+    raw = _SERVICE_CLOCKS.get(name)
+    if raw is None:
+        raw = read_env_parameters().get(name, EDITABLE_PARAMETER_DEFAULTS[name])
+    return _parse_clock_value(name, raw.strip())
 
 
 def clear_bootstrap_parameters():
@@ -211,52 +196,52 @@ class AppSettings:
 
 
 def load_settings() -> AppSettings:
-    timezone_name = _text("APP_TIMEZONE", "Europe/Istanbul")
+    timezone_name = _text("APP_TIMEZONE")
     secret_key = _text("SECRET_KEY", required=True)
     if len(secret_key) < 32:
         raise ConfigurationError("SECRET_KEY en az 32 karakter olmalı.")
     return AppSettings(
-        app_name=_text("APP_NAME", "Kredi Kartı Ekstre Takibi"),
+        app_name=_text("APP_NAME"),
         timezone_name=timezone_name,
         timezone=_timezone(timezone_name),
         app_user=_text("APP_USER", required=True),
         app_password=_text("APP_PASS"),
         app_bootstrap=_boolean("APP_BOOTSTRAP"),
         secret_key=secret_key,
-        https=_boolean('HTTPS', default=True),
+        https=_boolean("HTTPS"),
         database_url=_text("DATABASE_URL", "sqlite:///./data/database/kredi_ekstre.db"),
-        session_idle_minutes=_integer("SESSION_IDLE_MINUTES", 30, minimum=1),
-        session_max_days=_integer("SESSION_MAX_DAYS", 7, minimum=1),
-        min_password_length=_integer("MIN_PASSWORD_LENGTH", 10, minimum=8, maximum=1024),
+        session_idle_minutes=_integer("SESSION_IDLE_MINUTES"),
+        session_max_days=_integer("SESSION_MAX_DAYS"),
+        min_password_length=_integer("MIN_PASSWORD_LENGTH"),
         gemini_api_key=_text("GEMINI_API_KEY"),
         gemini_model=_text("GEMINI_MODEL", required=True),
-        gemini_timeout_seconds=_integer("GEMINI_TIMEOUT_SECONDS", 30, minimum=1),
-        gemini_max_retries=_integer("GEMINI_MAX_RETRIES", 5, minimum=1, maximum=10),
-        gemini_max_input_chars=_integer("GEMINI_MAX_INPUT_CHARS", 15_000, minimum=100),
+        gemini_timeout_seconds=_integer("GEMINI_TIMEOUT_SECONDS"),
+        gemini_max_retries=_integer("GEMINI_MAX_RETRIES"),
+        gemini_max_input_chars=_integer("GEMINI_MAX_INPUT_CHARS"),
         email_user=_text("EMAIL_USER"),
         email_password=_text("EMAIL_PASS"),
-        mail_folder=_text("MAIL_FOLDER", "Kredi Kart Ekstre"),
-        imap_server=_text("IMAP_SERVER", "imap.gmail.com"),
-        imap_port=_integer("IMAP_PORT", 993, minimum=1, maximum=65535),
-        mail_scan_time=_clock("MAIL_SCAN_TIME", "19:00"),
+        mail_folder=_text("MAIL_FOLDER"),
+        imap_server=_text("IMAP_SERVER"),
+        imap_port=_integer("IMAP_PORT"),
+        mail_scan_time=_parse_clock_value("MAIL_SCAN_TIME", _text("MAIL_SCAN_TIME")),
         telegram_bot_token=_text("TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=_text("TELEGRAM_CHAT_ID"),
         telegram_webhook_url=_text("TELEGRAM_WEBHOOK_URL"),
         telegram_webhook_secret=_text("TELEGRAM_WEBHOOK_SECRET"),
-        due_reminder_time=_clock("DUE_REMINDER_TIME", "12:00"),
-        delayed_mail_notification_time=_clock("DELAYED_MAIL_NOTIFICATION_TIME", "12:45"),
+        due_reminder_time=_parse_clock_value("DUE_REMINDER_TIME", _text("DUE_REMINDER_TIME")),
+        delayed_mail_notification_time=_parse_clock_value("DELAYED_MAIL_NOTIFICATION_TIME", _text("DELAYED_MAIL_NOTIFICATION_TIME")),
         uploads_dir=_text("UPLOADS_DIR", "data/uploads"),
         locks_dir=_text("LOCKS_DIR", "data/locks"),
-        max_upload_mb=_integer("MAX_UPLOAD_MB", 15, minimum=1),
-        max_mail_mb=_integer("MAX_MAIL_MB", 22, minimum=1),
-        max_attachment_mb=_integer("MAX_ATTACHMENT_MB", 15, minimum=1),
-        max_telegram_file_mb=_integer("MAX_TELEGRAM_FILE_MB", 20, minimum=1),
-        pdf_max_pages=_integer("PDF_MAX_PAGES", 5, minimum=1),
-        pdf_timeout_seconds=_integer("PDF_TIMEOUT_SECONDS", 150, minimum=1),
-        ocr_stage_timeout_seconds=_integer("OCR_STAGE_TIMEOUT_SECONDS", 20, minimum=1),
-        ocr_language=_text("OCR_LANGUAGE", "tur"),
-        job_max_pending=_integer("JOB_MAX_PENDING", 10, minimum=1),
-        failed_upload_retention_days=_integer("FAILED_UPLOAD_RETENTION_DAYS", 30, minimum=1),
+        max_upload_mb=_integer("MAX_UPLOAD_MB"),
+        max_mail_mb=_integer("MAX_MAIL_MB"),
+        max_attachment_mb=_integer("MAX_ATTACHMENT_MB"),
+        max_telegram_file_mb=_integer("MAX_TELEGRAM_FILE_MB"),
+        pdf_max_pages=_integer("PDF_MAX_PAGES"),
+        pdf_timeout_seconds=_integer("PDF_TIMEOUT_SECONDS"),
+        ocr_stage_timeout_seconds=_integer("OCR_STAGE_TIMEOUT_SECONDS"),
+        ocr_language=_text("OCR_LANGUAGE"),
+        job_max_pending=_integer("JOB_MAX_PENDING"),
+        failed_upload_retention_days=_integer("FAILED_UPLOAD_RETENTION_DAYS"),
         card_owners=_card_owners(),
     )
 

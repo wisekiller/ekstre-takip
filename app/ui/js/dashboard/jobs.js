@@ -3,7 +3,7 @@ import { apiRequest } from '../api.js';
 function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
 function deferredJobLabel(status){
     const attempt=`${Number(status.attempts)||0}/${Number(status.max_attempts)||8}`;
-    const timeZone=document.body?.dataset.appTimezone||"Europe/Istanbul";
+    const timeZone=document.body.dataset.appTimezone || undefined;
     const next=Number(status.next_attempt)>0?new Date(Number(status.next_attempt)*1000).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit",timeZone}):"birazdan";
     return `Tekrar denenecek: ${next} (${attempt})`;
 }

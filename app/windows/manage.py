@@ -12,7 +12,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -228,6 +227,7 @@ def install(source):
                 shutil.copy2(source/name,stage/name)
         (stage/".ekstre").write_text(MAGIC)
         if upgrading:
+            run(stage, "app.core.defaults")
             with stopped():
                 backup()
                 shutil.copytree(ROOT/"data",stage/"data")

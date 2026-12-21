@@ -10,6 +10,7 @@ import warnings
 from dotenv import dotenv_values
 from dotenv.parser import parse_stream
 
+from app.core.defaults import DefaultsError, checked_integer, load_defaults
 from app.console_style import ERROR, OK, WARN, paint
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,11 +45,10 @@ def prompt(values):
     default = (values.get("APP_USER") or "").strip()
     name_prompt = f"Yönetici kullanıcı adı [{default}]: " if default else "Yönetici kullanıcı adı: "
     try:
-        minimum = int(values.get("MIN_PASSWORD_LENGTH", "10"))
+        minimum = int(values.get("MIN_PASSWORD_LENGTH", load_defaults()["MIN_PASSWORD_LENGTH"]))
     except (TypeError, ValueError):
         raise ValueError("MIN_PASSWORD_LENGTH tam sayı olmalı.") from None
-    if not 8 <= minimum <= 1024:
-        raise ValueError("MIN_PASSWORD_LENGTH 8–1024 arasında olmalı.")
+    checked_integer("MIN_PASSWORD_LENGTH", minimum)
     while True:
         name = input(paint(name_prompt)).strip() or default
         try:
@@ -98,6 +98,7 @@ def write_env(entries, updates):
 
 def main():
     try:
+        load_defaults()
         entries, values = read_template()
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
@@ -122,6 +123,8 @@ def main():
         return 0
     except (EOFError, KeyboardInterrupt, getpass.GetPassWarning):
         print(paint("\nKurulum iptal edildi. Gizli parola girişi için etkileşimli terminal kullanın.", WARN, stream=sys.stderr), file=sys.stderr)
+    except DefaultsError as error:
+        print(str(error), file=sys.stderr)
     except (ValueError, RuntimeError) as error:
         print(paint(f"Kurulum durdu: {error}", ERROR, stream=sys.stderr), file=sys.stderr)
     except Exception as error:

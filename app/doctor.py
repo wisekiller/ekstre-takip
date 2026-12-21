@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 
+from app.core.defaults import DefaultsError
 from app.console_style import ERROR, OK, WARN, paint
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,6 +186,9 @@ def main():
         # Güncellemenin doğrulama aşamasında yalnızca /login açık.
         if login and not (ROOT / ".ekstre-maintenance/validating").exists():
             ok &= assets_ok()
+    except DefaultsError as exc:
+        print(str(exc))
+        return 1
     except ModuleNotFoundError as exc:
         print(f"[HATA] Python modülü bulunamadı ({exc.name}).")
         return 1

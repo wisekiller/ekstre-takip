@@ -116,7 +116,6 @@
 [data-bs-theme="light"] .top-header .brand-icon {background:var(--header-logo-surface);color:var(--header-logo-ink)}
 [data-bs-theme="light"] :is(
     .text-warning,
-    .result-review-label,
     .notification-review-label,
     .scan-review-label,
     .settings-outbox-attempts
@@ -141,7 +140,6 @@
     .settings-section,
     .parameter-accordion-body,
     .parameter-list,
-    .settings-database-group,
     .settings-submodal .modal-body,
     .settings-submodal-content,
     .statistics-years,
@@ -162,7 +160,6 @@
     .settings-section-actions,
     .settings-sort-panel,
     .settings-save-summary-item,
-    .settings-status-card,
     .settings-outbox-row,
     .statistics-years-heading,
     .card-owner-editor,
@@ -255,7 +252,6 @@
     .status-btn.btn-paid:hover,
     .status-btn.btn-paid:active,
     .settings-inline-action.save,
-    .settings-status-card.is-success .settings-status-icon,
     .settings-toast.is-success .toast-header,
     .settings-toast.is-success .toast-body,
     .settings-toast.is-success #settingsToastIcon,
@@ -267,7 +263,6 @@
     .danger-month-button:hover,
     .settings-inline-action.cancel,
     .settings-inline-action.cancel:hover,
-    .settings-status-card.is-danger .settings-status-icon,
     .settings-toast.is-danger .toast-header,
     .settings-toast.is-danger .toast-body,
     .settings-toast.is-danger #settingsToastIcon,

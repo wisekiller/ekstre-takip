@@ -62,6 +62,7 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -156,7 +157,7 @@ def bootstrap(source=None):
             if (stage/"app/requirements.txt").exists():
                 raise RuntimeError("İki bağımlılık listesi bulundu.")
             (stage/"requirements.txt").rename(stage/"app/requirements.txt")
-        for name in ("app/setup.py","app/main.py","app/doctor.py","app/local_access.py","app/version.py","update.sh","app/requirements.txt",".env.example"):
+        for name in ("app/core/defaults.py","app/setup.py","app/main.py","app/doctor.py","app/local_access.py","app/version.py","update.sh","app/requirements.txt",".env.example"):
             if not (stage/name).is_file():
                 raise RuntimeError("Paket eksik: "+name)
         if tag is None:
@@ -166,6 +167,8 @@ def bootstrap(source=None):
             tag="v"+match[1]
         if (stage/"app/version.py").read_text().strip()!='VERSION = "'+tag[1:]+'"':
             raise RuntimeError("Sürüm etiketi paketle uyuşmuyor.")
+        if subprocess.run([sys.executable, "-I", "-B", stage/"app/core/defaults.py"]).returncode:
+            sys.exit(1)
         (stage/"update.sh").chmod(0o700)
         if not Path(".env").exists():
             (stage/".env.example").rename(".env")
@@ -189,6 +192,8 @@ BOOTSTRAP
 fi
 
 [[ -f .env && -f app/setup.py && -f update.sh ]] || fail "Uygulama dosyaları veya .env eksik."
+[[ -f app/core/defaults.py ]] || fail "app/core/defaults.py eksik."
+python3 -I -B app/core/defaults.py
 req=app/requirements.txt
 [[ -f $req ]] || req=requirements.txt
 [[ -f $req ]] || fail "Bağımlılık listesi eksik."

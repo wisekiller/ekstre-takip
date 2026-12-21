@@ -45,7 +45,7 @@ class StatementProcessingDependencies:
     gemini_quota_error: type[Exception]
     gemini_transient_error: type[Exception]
     calculate_file_hash: Callable
-    organize_statement_file: Callable
+    queue_archive: Callable
     is_pdf_content: Callable
     get_valid_file_path: Callable
     delete_file: Callable
@@ -61,7 +61,6 @@ class StatementProcessingDependencies:
     write_activity_log: Callable
     progress_callback: Callable | None = None
     defer_statement_notifications: bool = False
-    queue_archive: Callable | None = None
     on_statement_saved: Callable | None = None
     extract_statement_fields: Callable | None = None
 
@@ -162,12 +161,6 @@ def _restore_missing_statement_file(
     incoming_file = deps.get_valid_file_path(incoming_path)
     if not incoming_file:
         return False
-    if os.path.realpath(incoming_file) == os.path.realpath(incoming_path):
-        incoming_file = deps.organize_statement_file(
-            incoming_path,
-            statement.statement_date,
-            bool(deps.statement_warning_list(statement)),
-        )
     statement.source = incoming_file
     return True
 
@@ -227,17 +220,21 @@ def _check_identity(session, bank, card, cut, warnings, exclude_id=None):
         update_card_bank_mapping(session, card, bank)
 
 
-def refresh_pending_created_notification(
+def refresh_pending_notifications(
     session: Session,
     statement: Statement,
     *,
     new_statement_notification: Callable,
     statement_warning_list: Callable,
+    manual_review: bool = False,
 ) -> None:
     for pending in session.exec(
         select(NotificationOutbox).where(NotificationOutbox.statement_id == statement.id)
     ).all():
-        if pending.notification_key.endswith(":created"):
+        key = pending.notification_key
+        if manual_review and (":due:" in key or key.endswith(":unreadable")):
+            session.delete(pending)
+        elif key.endswith(":created"):
             _, pending.message = new_statement_notification(
                 statement,
                 statement_warning_list(statement),
@@ -425,8 +422,6 @@ def _save_new_statement(session, deps, file_path, mail_uid, file_md5, source_typ
     bank_display_name = deps.format_card_display_name(bank_name, card_last_4)
     previous_statement = _find_previous_statement(session, card_last_4, statement_date, bank_name)
 
-    if deps.queue_archive is None:
-        file_path = deps.organize_statement_file(file_path, statement_date, bool(extraction_warnings))
     statement = Statement(
         bank_name=bank_display_name,
         card_last_4=card_last_4 or None,
@@ -449,8 +444,7 @@ def _save_new_statement(session, deps, file_path, mail_uid, file_md5, source_typ
     try:
         session.add(statement)
         session.flush()
-        if deps.queue_archive:
-            deps.queue_archive(session, statement)
+        deps.queue_archive(session, statement)
         if deps.on_statement_saved:
             deps.on_statement_saved(session, statement, bool(extraction_warnings))
         if deps.telegram_is_configured() and not deps.defer_statement_notifications:
@@ -511,12 +505,6 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
             if debt_ambiguous and existing_hash.total_debt is not None:
                 previous_amount = existing_hash.total_debt
                 existing_hash.total_debt = None
-                existing_hash.deduplication_key = deps.statement_deduplication_key(
-                    existing_hash.card_last_4,
-                    existing_hash.bank_name,
-                    existing_hash.statement_date,
-                    None,
-                )
                 corrected_fields.append(
                     f"Toplam borç: {format_money(previous_amount)} → doğrulanamadı; kontrol gerekli"
                 )
@@ -527,12 +515,6 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
             ):
                 previous_amount = existing_hash.total_debt
                 existing_hash.total_debt = labeled_amount
-                existing_hash.deduplication_key = deps.statement_deduplication_key(
-                    existing_hash.card_last_4,
-                    existing_hash.bank_name,
-                    existing_hash.statement_date,
-                    labeled_amount,
-                )
                 corrected_fields.append(
                     f"Toplam borç: {format_money(previous_amount)} → {format_money(labeled_amount)}"
                 )
@@ -543,13 +525,6 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
                 existing_hash.bank_name = deps.format_card_display_name(
                     bank_name, labeled_card_last4
                 )
-                existing_hash.deduplication_key = deps.statement_deduplication_key(
-                    labeled_card_last4,
-                    bank_name,
-                    existing_hash.statement_date,
-                    existing_hash.total_debt,
-                )
-                session.add(existing_hash)
                 corrected_fields.append(
                     f"Kartın son 4 hanesi: {old_card_last4} → {labeled_card_last4}"
                 )
@@ -568,16 +543,17 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
                 with session.no_autoflush:
                     _check_identity(session, existing_hash.bank_name, existing_hash.card_last_4,
                                     existing_hash.statement_date, refreshed_warnings, existing_hash.id)
-                if refreshed_warnings:
-                    existing_hash.deduplication_key = None
+                existing_hash.deduplication_key = None if refreshed_warnings else deps.statement_deduplication_key(
+                    existing_hash.card_last_4, existing_hash.bank_name, existing_hash.statement_date,
+                    existing_hash.total_debt,
+                )
                 existing_hash.extraction_warnings = (
                     json.dumps(refreshed_warnings, ensure_ascii=False)
                     if refreshed_warnings else None
                 )
                 session.add(existing_hash)
-                if deps.queue_archive:
-                    deps.queue_archive(session, existing_hash)
-                refresh_pending_created_notification(
+                deps.queue_archive(session, existing_hash)
+                refresh_pending_notifications(
                     session,
                     existing_hash,
                     new_statement_notification=deps.new_statement_notification,
@@ -644,8 +620,7 @@ def _recover_existing(session, deps, existing_hash, file_path, cancel_event):
     if file_restored:
         existing_hash.archive_hash = None
         session.add(existing_hash)
-        if deps.queue_archive:
-            deps.queue_archive(session, existing_hash)
+        deps.queue_archive(session, existing_hash)
         session.commit()
     if deps.get_valid_file_path(existing_hash.source) != deps.get_valid_file_path(file_path):
         _remove_temporary_file(deps, file_path)
@@ -655,6 +630,28 @@ def _recover_existing(session, deps, existing_hash, file_path, cancel_event):
         "message": "Kayıtlı ekstrenin ödeme bilgileri güncellendi." if payments_added else "Ekstre zaten kayıtlı.",
     }
 
+
+def _save_failed_statement(session, deps, file_path, mail_uid, file_md5, source_type,
+                           previous_error, old_path, error_name, message):
+    statement = previous_error or Statement(bank_name=error_name)
+    statement.bank_name = error_name
+    # Kuyruk kaynağı göreli yola çevirir. Temizlikte ilk çözümlenen yolu karşılaştır.
+    source = deps.get_valid_file_path(file_path) or file_path
+    statement.source = source
+    statement.source_type = source_type
+    statement.archive_hash = None
+    statement.mail_uid = mail_uid
+    statement.file_hash = file_md5
+    statement.raw_text = message
+    session.add(statement)
+    session.flush()
+    deps.queue_archive(session, statement)
+    if deps.on_statement_saved:
+        deps.on_statement_saved(session, statement, True)
+    session.commit()
+    if old_path and os.path.realpath(old_path) != os.path.realpath(source):
+        _remove_file(deps, old_path)
+    return statement
 
 
 def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event, source_type):
@@ -689,24 +686,10 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
 
     if not text or len(text.strip()) < 10:
         logging.getLogger(__name__).info("ekstre_analiz sonuc=hata asama=pdf")
-        file_path = deps.organize_statement_file(file_path, None, True)
-        statement = previous_error or Statement(bank_name="HATA - Metin çıkarılamadı")
-        statement.bank_name = "HATA - Metin çıkarılamadı"
-        statement.source = file_path
-        statement.source_type = source_type
-        statement.archive_hash = None
-        statement.mail_uid = mail_uid
-        statement.file_hash = file_md5
-        statement.raw_text = "PDF metni doğrulanamadı."
-        session.add(statement)
-        session.flush()
-        if deps.queue_archive:
-            deps.queue_archive(session, statement)
-        if deps.on_statement_saved:
-            deps.on_statement_saved(session, statement, True)
-        session.commit()
-        if previous_error and old_path and os.path.realpath(old_path) != os.path.realpath(file_path):
-            _remove_file(deps, old_path)
+        statement = _save_failed_statement(
+            session, deps, file_path, mail_uid, file_md5, source_type, previous_error, old_path,
+            "HATA - Metin çıkarılamadı", "PDF metni doğrulanamadı.",
+        )
         _write_log(
             deps,
             "PDF işlenemedi",
@@ -742,26 +725,12 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
             "file_name": os.path.basename(file_path),
             "message": str(exc),
         }
-    except Exception as exc:
+    except Exception:
         logging.getLogger(__name__).info("ekstre_analiz sonuc=hata asama=ilk")
-        file_path = deps.organize_statement_file(file_path, None, True)
-        statement = previous_error or Statement(bank_name="HATA - Gemini Yanıtlayamadı")
-        statement.bank_name = "HATA - Gemini Yanıtlayamadı"
-        statement.source = file_path
-        statement.source_type = source_type
-        statement.archive_hash = None
-        statement.mail_uid = mail_uid
-        statement.file_hash = file_md5
-        statement.raw_text = "Gemini yanıtı doğrulanamadı. Bilgileri belgeden kontrol edin."
-        session.add(statement)
-        session.flush()
-        if deps.queue_archive:
-            deps.queue_archive(session, statement)
-        if deps.on_statement_saved:
-            deps.on_statement_saved(session, statement, True)
-        session.commit()
-        if previous_error and old_path and os.path.realpath(old_path) != os.path.realpath(file_path):
-            _remove_file(deps, old_path)
+        statement = _save_failed_statement(
+            session, deps, file_path, mail_uid, file_md5, source_type, previous_error, old_path,
+            "HATA - Gemini Yanıtlayamadı", "Gemini yanıtı doğrulanamadı. Bilgileri belgeden kontrol edin.",
+        )
         _write_log(
             deps,
             "PDF işlenemedi",

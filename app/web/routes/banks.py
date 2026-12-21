@@ -3,7 +3,7 @@ import asyncio
 import re
 import socket
 
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import text
 from sqlmodel import select
@@ -144,8 +144,6 @@ def _update(db, settings, key, name, identifiers, domain, action, replace_rules)
             raise ValueError("Bu banka kullanımda olduğu için silinemez.")
         db.connection().exec_driver_sql("DELETE FROM banks WHERE bank_key=?", (key,))
         return key
-    if action == "reset":
-        return key  # Yalnızca logoyu kaldır.
     if action == "enable" and not row["active"]:
         db.connection().exec_driver_sql("UPDATE banks SET is_active=1 WHERE bank_key=?", (key,))
         return key
@@ -166,11 +164,16 @@ def _update(db, settings, key, name, identifiers, domain, action, replace_rules)
     return key
 
 
-@router.post("", dependencies=[Depends(require_csrf)])
+async def _reject_legacy_fields(request: Request):
+    # Eski bir sekmenin tanımları sessizce silmesine izin verme.
+    form = await request.form()
+    if {"aliases", "brands", "domains"}.intersection(form) or form.get("action") == "reset":
+        raise HTTPException(400, "Banka ayarları değişti. Sayfayı yenileyip tekrar deneyin.")
+
+
+@router.post("", dependencies=[Depends(require_csrf), Depends(_reject_legacy_fields)])
 def save_bank(key: str = Form(""), name: str = Form(""), identifiers: list[str] = Form([]),
-              aliases: list[str] = Form([]),
-              brands: list[str] = Form([]), domain: list[str] = Form([]),
-              domains: list[str] = Form([]), action: str = Form("save"),
+              domain: list[str] = Form([]), action: str = Form("save"),
               logo: UploadFile | None = None, reset_logo: bool = Form(False),
               replace_rules: bool = Form(False), rules_version: str = Form(""), revision: str = Form("")):
     try:
@@ -187,16 +190,16 @@ def save_bank(key: str = Form(""), name: str = Form(""), identifiers: list[str] 
             # Aynı hesap kilidi altında sürümü kontrol et ve yaz. Logo ve silme de korunur.
             if key and (not revision or settings.get(key, {}).get("revision") != revision):
                 raise HTTPException(409, "Banka kaydı değişti. Banka Yönetimi’ni kapatıp yeniden açın.")
-            if domains or len(domain) > 1:
+            if len(domain) > 1:
                 raise ValueError("Yalnızca bir resmî alan adı girin. Gerekirse sayfayı yenileyin.")
-            key = _update(db, settings, key, name, [*identifiers, *aliases, *brands], domain[0] if domain else None,
+            key = _update(db, settings, key, name, identifiers, domain[0] if domain else None,
                           action, replace_rules)
             if action != "delete":
                 db.connection().exec_driver_sql(
                     "UPDATE banks SET revision=lower(hex(randomblob(16))) WHERE bank_key=?", (key,))
             db.exec(text("UPDATE dashboard_revision SET revision = revision + 1 WHERE id = 1"))
             path = None
-            if action in ("delete", "reset") or (action == "save" and (image or reset_logo)):
+            if action == "delete" or (action == "save" and (image or reset_logo)):
                 path = logo_path(key)
                 before = path.read_bytes() if path.is_file() else None
                 write_logo(path, image if action == "save" else None)

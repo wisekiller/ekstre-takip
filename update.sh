@@ -301,6 +301,8 @@ def check_code(folder, release=False):
     for name in ("app/main.py","app/doctor.py","update.sh"):
         require((folder/name).is_file(), f"Paket eksik: {name}")
     if release:
+        for name in ("app/defaults/settings.json", "app/core/defaults.py"):
+            require((folder/name).is_file(), f"Paket eksik: {name}")
         require(version(folder) != "unknown", "Sürümsüz paket kullanılamaz.")
         require((folder/"install.sh").is_file(), "Kurulum dosyası eksik.")
         for source in (folder/"app").rglob("*.py"):
@@ -692,6 +694,9 @@ def deploy(path, restore=False, expected=None, approve=None):
             print("Python ortamı yenilenecek.")
         if approve and not approve():
             return
+        # Yalnız onaylanmış yeni paketi denetle. Eski yedeklerde JSON olmayabilir.
+        if not restore and not repair:
+            command(PY, "-I", "-B", folder/"app/core/defaults.py")
         wheels=tmp/"wheels"
         print("Bağımlılıklar ve boş alan kontrol ediliyor…")
         if rebuild:

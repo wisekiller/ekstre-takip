@@ -56,6 +56,8 @@ def compile_app(source, output, icon, metadata, *extras):
 
 
 def main():
+    if subprocess.run([sys.executable, "-I", "-B", ROOT/"app/core/defaults.py"]).returncode:
+        sys.exit(1)
     BUILD.mkdir(parents=True, exist_ok=True)
     runtime = fetch(PY, "https://www.python.org/ftp/python/3.14.11/",
                     "52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964")
@@ -108,6 +110,7 @@ def main():
         tracked = subprocess.check_output(["git","ls-files","-z","app"],cwd=ROOT).decode().split("\0")
         files = {ROOT/name for name in tracked if name} | set(SRC.glob("*.py"))
         files.update({REQUIREMENTS, ROOT/"app/mail/render.py", ROOT/"app/console_style.py"})
+        files.update({ROOT/"app/core/defaults.py", ROOT/"app/defaults/settings.json"})
         files.update(ROOT/"app/persistence/seeds"/name for name in ("banks.sql", "shared_card_brands.sql"))
         out.write(ROOT/"LICENSE", "app/LICENSE")
         for path in sorted(files):

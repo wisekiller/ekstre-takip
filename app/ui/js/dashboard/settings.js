@@ -1,8 +1,8 @@
-import { initializePasswordForm } from './password.js';
-import { initializeBanks, bankImage } from './banks.js?v=9';
+import { initializePasswordForm } from './password.js?v=1';
+import { initializeBanks, bankImage } from './banks.js?v=10';
 import { apiRequest } from '../api.js';
 import { setButtonLoading, setListMessage, showAppFeedback, showSettingsToast } from './feedback.js';
-import { APP_FLASH_STORAGE_KEY, redirectWithFlash } from './navigation.js';
+import { APP_FLASH_STORAGE_KEY } from './navigation.js?v=20261211-6';
 
 export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskUsage }){
     const settingsModal=document.getElementById("settingsModal");
@@ -105,20 +105,23 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         if(flash?.message)showSettingsToast(flash.message,flash.type||"success");
     }catch{sessionStorage.removeItem(APP_FLASH_STORAGE_KEY)}
     const SETTINGS_PAGE_SIZE=10;
-    const sortCachedSettingsItems=(items,sortBy,direction)=>[...items].sort((left,right)=>{
-        let result=0;
-        if(sortBy==="id")result=(Number(left.id)||0)-(Number(right.id)||0);
-        else if(sortBy==="status")result=Number(left.status!=="active")-Number(right.status!=="active");
-        else if(sortBy==="closed_at"){
-            if(Boolean(left.closed_at_sort)!==Boolean(right.closed_at_sort))return left.closed_at_sort?-1:1;
-            result=(left.closed_at_sort||"").localeCompare(right.closed_at_sort||"");
-        }
-        else if(sortBy==="created_at")result=(left.created_at_sort||"").localeCompare(right.created_at_sort||"");
-        else if(sortBy==="bank")result=String(left.bank_name||"").localeCompare(String(right.bank_name||""),"tr",{sensitivity:"base",numeric:true});
-        else result=String(left.card_last_4||"").localeCompare(String(right.card_last_4||""),"tr",{numeric:true});
-        if(result===0)result=(Number(left.id)||0)-(Number(right.id)||0);
-        return direction==="asc"?result:-result;
-    });
+    const sortCachedSettingsItems=(items,sortBy,direction)=>{
+        // Her iki liste de sunucudan azalan ID sırasıyla geliyor.
+        if(sortBy==="id")return direction==="desc"?items:[...items].reverse();
+        return [...items].sort((left,right)=>{
+            let result=0;
+            if(sortBy==="status")result=Number(left.status!=="active")-Number(right.status!=="active");
+            else if(sortBy==="closed_at"){
+                if(Boolean(left.closed_at_sort)!==Boolean(right.closed_at_sort))return left.closed_at_sort?-1:1;
+                result=(left.closed_at_sort||"").localeCompare(right.closed_at_sort||"");
+            }
+            else if(sortBy==="created_at")result=(left.created_at_sort||"").localeCompare(right.created_at_sort||"");
+            else if(sortBy==="bank")result=String(left.bank_name||"").localeCompare(String(right.bank_name||""),"tr",{sensitivity:"base",numeric:true});
+            else result=String(left.card_last_4||"").localeCompare(String(right.card_last_4||""),"tr",{numeric:true});
+            if(result===0)result=(Number(left.id)||0)-(Number(right.id)||0);
+            return direction==="asc"?result:-result;
+        });
+    };
     const cachedPageData=(items,page)=>{const total=items.length,pages=Math.max(1,Math.ceil(total/SETTINGS_PAGE_SIZE)),safePage=Math.min(Math.max(1,page),pages);return{page:safePage,pages,total,items:items.slice((safePage-1)*SETTINGS_PAGE_SIZE,safePage*SETTINGS_PAGE_SIZE)}};
     function renderCardBankNames(){
         if(!cardBankNameList)return;

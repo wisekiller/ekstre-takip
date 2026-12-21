@@ -20,7 +20,7 @@
                             <tr class="statement-row" data-search="{{ item.bank_name }} {{ item.card_last_4 }} {{ item.file_name }}" data-bank-sort="{{ item.bank_name }}">
                                 <td data-sort="{{ item.bank_name }} {{ item.card_last_4 }}">
                                     <div class="bank-cell">
-                                        <span class="bank-icon bank-icon-{{ item.bank_slug }}{% if not item.bank_icon_url %} bank-icon-fallback{% endif %}">
+                                        <span class="bank-icon{% if not item.bank_icon_url %} bank-icon-fallback{% endif %}">
                                             {% if item.bank_icon_url %}<img src="{{ item.bank_icon_url }}" alt="" aria-hidden="true">{% else %}<i class="bi bi-bank2" aria-hidden="true"></i>{% endif %}
                                         </span>
                                         <span class="bank-copy">
