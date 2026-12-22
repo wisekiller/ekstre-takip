@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Security.Principal;
 using System.Threading;
@@ -89,15 +90,18 @@ internal static class Desktop {
         }
     }
 
-    // Çalışan yorumlayıcıyı kurulumdan ayır. Geri yükleme ve kaldırma dosyaları kilitlemez.
+    // Bakım için kurulu Python ortamına veya uygulama dosyalarına başvurma.
     static void Maintenance(string mode) {
+        string expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EkstreTakip");
+        if (!String.Equals(Root.TrimEnd('\\'), expected, StringComparison.OrdinalIgnoreCase) ||
+            !String.Equals(Environment.GetEnvironmentVariable("LOCALAPPDATA"), Path.GetDirectoryName(expected), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Kurulum dizini doğrulanamadı.");
         string dir = Path.Combine(Path.GetTempPath(), "EkstreBakim-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
-        foreach (string path in Directory.GetFiles(Path.Combine(Root, "runtime")))
-            File.Copy(path, Path.Combine(dir, Path.GetFileName(path)));
+        using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("maintenance"))
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            archive.ExtractToDirectory(dir);
         File.WriteAllText(Path.Combine(dir,"python314._pth"), "python314.zip\n.\n");
-        File.Copy(Path.Combine(Root, @"app\windows\manage.py"),Path.Combine(dir,"manage.py"));
-        File.Copy(Path.Combine(Root, @"app\core\console_style.py"),Path.Combine(dir,"console_style.py"));
         const string script = @"$p=(Get-Location).ProviderPath; try { & .\python.exe -B manage.py ";
         const string cleanup = @" } finally {
             Set-Location -LiteralPath $env:SystemRoot

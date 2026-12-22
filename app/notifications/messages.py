@@ -1,6 +1,9 @@
+from datetime import timedelta
+import json
+
 from sqlmodel import select
 
-from app.persistence.models import Statement
+from app.persistence.models import AppSetting, Statement
 from app.statements.validation import (
     bank_name_is_unknown,
     format_date_display,
@@ -55,20 +58,44 @@ def scan_notification_entry(statement, needs_review):
     )
 
 
+REMINDER_DAYS = {7: "7 gün önce", 3: "3 gün önce", 1: "1 gün önce", 0: "Son ödeme günü", -1: "1 gün sonra"}
+
+
+def reminder_days(session):
+    setting = session.get(AppSetting, "telegram_reminder_days")
+    if setting:
+        try:
+            days = json.loads(setting.value)
+            if isinstance(days, list) and all(type(n) is int and n in REMINDER_DAYS for n in days):
+                return [n for n in REMINDER_DAYS if n in days]
+        except (TypeError, ValueError):
+            pass
+    return [0]
+
+
 def due_reminder_message(session, day):
+    # Kuyruk oluşturulurken ve teslimden hemen önce aynı tercihlerle yeniden hesapla.
+    labels = {7: "7 gün kaldı", 3: "3 gün kaldı", 1: "yarın", 0: "bugün", -1: "dün"}
+    dates = {(day + timedelta(days=n)).isoformat(): labels[n] for n in reminder_days(session)}
+    if not dates:
+        return None
     statements = session.exec(
-        select(Statement).where(Statement.is_paid == False, Statement.due_date == day.isoformat())
-        .order_by(Statement.id)
+        select(Statement).where(Statement.is_paid == False, Statement.due_date.in_(dates.keys()),
+                                Statement.total_debt_kurus > 0)
+        .order_by(Statement.due_date, Statement.id)
     ).all()
+    eligible = [row for row in statements if not statement_needs_review(row)]
+    if not eligible:
+        return None
     entries = [
-        f"{normalize_bank_name(statement.bank_name)}\nSon ödeme tarihi: {format_date_display(statement.due_date)} (bugün)\n"
+        f"{normalize_bank_name(statement.bank_name)}\nSon ödeme tarihi: {format_date_display(statement.due_date)} ({dates[statement.due_date]})\n"
         f"Toplam borç: {format_money(statement.total_debt)}"
-        for statement in statements
-        if not statement_needs_review(statement)
+        for statement in eligible
     ]
-    if entries:
-        return f"⏰ Kredi kartı ödeme hatırlatması ({len(entries)})\n\n" + "\n\n".join(entries)
-    return None
+    message = f"⏰ Kredi kartı ödeme hatırlatması ({len(entries)})\n\n" + "\n\n".join(entries)
+    if len(entries) > 1:
+        message += "\n\nEkstre toplamı: " + format_money(sum(row.total_debt for row in eligible))
+    return message
 
 
 def build_delayed_mail_message(warnings: list[dict]) -> str:

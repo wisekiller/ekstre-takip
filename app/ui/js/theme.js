@@ -1,6 +1,10 @@
 (() => {
     const storageKey = "ekstre.theme";
     const root = document.documentElement;
+    try {
+        if (document.querySelector('meta[name="dashboard-state"]') && sessionStorage.getItem("ekstre.private")==="1")
+            root.dataset.private="true";
+    } catch { /* Depolama kapalıysa yalnız açık sayfada uygulanır. */ }
 
     // Metin alanlarında :focus-visible fareyle tıklanınca da eşleşir.
     document.addEventListener("keydown", event => {

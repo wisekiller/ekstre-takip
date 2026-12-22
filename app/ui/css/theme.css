@@ -248,7 +248,7 @@
     .statistics-card.review .statistics-icon
 ) {color:var(--warning-text)}
 [data-bs-theme="light"] :is(
-    .debt-trend-up,
+    .debt-trend-down,
     .status-btn.btn-paid:hover,
     .status-btn.btn-paid:active,
     .settings-inline-action.save,
@@ -259,7 +259,7 @@
     .login-toast.is-success>*
 ) {color:var(--success-text)}
 [data-bs-theme="light"] :is(
-    .debt-trend-down,
+    .debt-trend-up,
     .danger-month-button:hover,
     .settings-inline-action.cancel,
     .settings-inline-action.cancel:hover,

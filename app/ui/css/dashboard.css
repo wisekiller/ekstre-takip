@@ -223,7 +223,7 @@ th.sortable.sort-active .sort-icon{color:#60a5fa;opacity:1}
 .statement-actions .dropdown-divider{border-color:var(--border-light)}
 .scan-list-item,.activity-log-item{border-bottom:1px solid var(--border-light);padding:14px 0;overflow-wrap:anywhere}
 #notificationsModal .scan-list-item,#notificationsModal .scan-item-title,#notificationsModal .scan-item-meta{color:#fff!important;opacity:1}
-.debt{white-space:nowrap}.debt-trend{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:5px;border-radius:6px;font-size:13px;vertical-align:middle;cursor:help}.debt-trend-up{color:#6ee7b7;background:rgba(16,185,129,.14)}.debt-trend-down{color:#fca5a5;background:rgba(239,68,68,.14)}.debt-trend-same,.debt-trend-unknown{color:#fbbf24;background:rgba(245,158,11,.14)}
+.debt{white-space:nowrap}.debt-trend{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:5px;border-radius:6px;font-size:13px;vertical-align:middle;cursor:help}.debt-trend-down{color:#6ee7b7;background:rgba(16,185,129,.14)}.debt-trend-up{color:#fca5a5;background:rgba(239,68,68,.14)}.debt-trend-same,.debt-trend-unknown{color:#fbbf24;background:rgba(245,158,11,.14)}
 .scan-list-item:last-child,.activity-log-item:last-child{border-bottom:0}
 .log-filter-tabs{display:flex;gap:4px;overflow-x:auto;margin-bottom:8px;padding:5px;background:#0d1524;border:1px solid var(--border);border-radius:11px;scrollbar-width:thin}
 .log-filter{position:relative;flex:1 0 auto;min-height:36px;border:0;background:transparent;color:var(--muted);border-radius:8px;padding:7px 12px;font-size:12px;font-weight:650;white-space:nowrap;transition:background .15s ease,color .15s ease,box-shadow .15s ease}

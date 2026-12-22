@@ -70,9 +70,13 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const selectedStatements=new Set();
     let savedTelegramChatEnabled=Boolean(telegramChatEnabledSetting?.checked);
     let savedTelegramNotificationsEnabled=Boolean(telegramNotificationsEnabledSetting?.checked);
+    const reminders=document.getElementById("reminderDays");
+    const days=()=>Array.from(reminders.querySelectorAll("input:checked"),input=>Number(input.value));
+    let savedDays=days();
     const updateTelegramSaveButton=()=>{
+        reminders.disabled=!telegramNotificationsEnabledSetting.checked;
         saveAccountSettingsBtn.disabled=telegramChatEnabledSetting.checked===savedTelegramChatEnabled &&
-            telegramNotificationsEnabledSetting.checked===savedTelegramNotificationsEnabled;
+            telegramNotificationsEnabledSetting.checked===savedTelegramNotificationsEnabled && String(days())===String(savedDays);
     };
     let parameterSettingsLoaded=false;
     let savedParameterValues={};
@@ -315,13 +319,22 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const geminiSetup=document.getElementById("geminiSetup");
     document.addEventListener("integrations:updated",event=>{
         if(geminiSetup)geminiSetup.hidden=event.detail.gemini_ready;
+        const first=document.getElementById("firstStatement");
+        if(first && geminiSetup)first.hidden=!event.detail.gemini_ready;
+        const connect=document.getElementById("connectMail");
+        if(connect){
+            const ready=Boolean(event.detail.values?.email_user && event.detail.configured?.email_password);
+            connect.hidden=ready;
+            document.getElementById("firstScan").hidden=!ready;
+        }
     });
     settingsModal?.addEventListener("show.bs.modal",event=>{
         if(telegramChatEnabledSetting)telegramChatEnabledSetting.checked=savedTelegramChatEnabled;
         if(telegramNotificationsEnabledSetting)telegramNotificationsEnabledSetting.checked=savedTelegramNotificationsEnabled;
-        if(saveAccountSettingsBtn)saveAccountSettingsBtn.disabled=true;
+        reminders.querySelectorAll("input").forEach(input=>input.checked=savedDays.includes(Number(input.value)));
+        updateTelegramSaveButton();
         document.querySelectorAll("#parameterSettingsContent .collapse.show").forEach(item=>bootstrap.Collapse.getOrCreateInstance(item,{toggle:false}).hide());
-        if(geminiSetup?.contains(event.relatedTarget)){
+        if(geminiSetup?.contains(event.relatedTarget)||event.relatedTarget?.id==="connectMail"){
             settingsModal.querySelector('[data-settings-tab="integrations"]').click();
             return;
         }
@@ -471,18 +484,20 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             failedNotificationDeleteModal?.hide();showSettingsToast(data.message||"Başarısız bildirimler silindi.","success");failedNotificationsLoaded=false;await loadFailedNotifications();
         }catch(error){showSettingsToast(error.message||"Bildirimler silinemedi.","danger")}finally{setButtonLoading(confirmFailedNotificationDeleteBtn,false);updateFailedNotificationActions()}
     });
-    if(document.body.dataset.passwordError==="true")settingsModalInstance?.show();
+    if(document.body.dataset.passwordError==="true"&&!document.documentElement.hasAttribute("data-private"))settingsModalInstance?.show();
     saveAccountSettingsBtn?.addEventListener("click",async()=>{
         saveAccountSettingsBtn.disabled=true;
         try{
             const preferences={
                 telegram_chat_enabled:telegramChatEnabledSetting.checked,
-                telegram_notifications_enabled:telegramNotificationsEnabledSetting.checked
+                telegram_notifications_enabled:telegramNotificationsEnabledSetting.checked,
+                telegram_reminder_days:days()
             };
             const data=await apiRequest("/settings/account",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(preferences)},"Hesap ayarları kaydedilemedi.");
             const enabled=Boolean(data.telegram_chat_enabled);
             savedTelegramChatEnabled=enabled;
             savedTelegramNotificationsEnabled=data.telegram_notifications_enabled;
+            savedDays=data.telegram_reminder_days;
             document.getElementById("telegramChatForm").hidden=!savedTelegramNotificationsEnabled;
             document.getElementById("telegramSendingDisabled").hidden=savedTelegramNotificationsEnabled;
             const chatToggle=document.getElementById("telegramChatToggle");
@@ -494,6 +509,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         finally{updateTelegramSaveButton()}
     });
     telegramChatEnabledSetting?.addEventListener("change",updateTelegramSaveButton);
+    reminders.addEventListener("change",updateTelegramSaveButton);
     telegramNotificationsEnabledSetting?.addEventListener("change",updateTelegramSaveButton);
     deleteCardBankNamesBtn?.addEventListener("click",()=>{if(selectedCardMappings.size){settingsDeleteSummary.replaceChildren();cardMappingItems.filter(item=>selectedCardMappings.has(item.id)).forEach(item=>{const row=document.createElement("div");row.className="settings-save-summary-item";const card=document.createElement("strong");card.textContent=`•••• ${item.card_last_4}`;const bank=document.createElement("span");bank.textContent=item.bank_name;row.append(card,bank);settingsDeleteSummary.appendChild(row)});settingsDeleteModal?.show()}});
     confirmSettingsDeleteBtn?.addEventListener("click",async()=>{

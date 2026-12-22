@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -92,8 +93,15 @@ def main():
     metadata.write_text('[assembly:System.Reflection.AssemblyVersion("' + version + '.0")]\n'
                         '[assembly:System.Reflection.AssemblyProduct("Ekstre Takip")]\n',encoding="utf8")
     tray = BUILD / "EkstreTakip.exe"
+    # Kurulu runtime veya app silinse bile bakım açılabilsin.
+    maintenance = BUILD / "maintenance.zip"
+    shutil.copyfile(runtime, maintenance)
+    with ZipFile(maintenance, "a", ZIP_DEFLATED) as bundle:
+        bundle.write(SRC/"manage.py", "manage.py")
+        bundle.write(ROOT/"app/core/console_style.py", "console_style.py")
     compile_app("Tray.cs", tray, icon, metadata, "/target:winexe", "/r:System.Windows.Forms.dll",
-                "/r:System.Drawing.dll", "/r:Microsoft.CSharp.dll")
+                "/r:System.Drawing.dll", "/r:Microsoft.CSharp.dll", "/r:System.IO.Compression.dll",
+                "/r:System.IO.Compression.FileSystem.dll", "/resource:"+str(maintenance)+",maintenance")
     payload = BUILD / "payload.zip"
     with ZipFile(payload,"w",ZIP_DEFLATED,compresslevel=6) as out:
         with ZipFile(runtime) as py:
@@ -110,6 +118,7 @@ def main():
         tracked = subprocess.check_output(["git","ls-files","-z","app"],cwd=ROOT).decode().split("\0")
         files = {ROOT/name for name in tracked if name} | set(SRC.glob("*.py"))
         files.update({REQUIREMENTS, ROOT/"app/mail/render.py", ROOT/"app/core/console_style.py"})
+        files.update({ROOT/"app/ui/partials/card_history.html", ROOT/"app/ui/js/dashboard/card_history.js"})
         files.update({ROOT/"app/core/defaults.py", ROOT/"app/defaults/settings.json",
                       ROOT/"app/web/application.py", ROOT/"app/web/unavailable.py", ROOT/"app/ui/missing_defaults.html"})
         files.update(ROOT/"app/persistence/seeds"/name for name in ("banks.sql", "shared_card_brands.sql"))

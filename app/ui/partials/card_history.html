@@ -1,0 +1,71 @@
+<div class="modal fade" id="cardHistoryModal" tabindex="-1" aria-labelledby="cardHistoryTitle">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header flex-wrap gap-2 p-3 p-sm-4">
+                <div class="history-identity d-flex align-items-center gap-3">
+                    <i class="bi bi-credit-card-2-front history-icon" aria-hidden="true"></i>
+                    <div>
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+                            <h2 id="cardHistoryTitle" class="modal-title fs-5 fw-semibold">Kart geçmişi</h2>
+                            <span id="historyStatus" class="badge rounded-pill" hidden></span>
+                        </div>
+                        <small id="historyOwner" class="text-muted"></small>
+                    </div>
+                </div>
+                <div class="dropdown history-range ms-auto">
+                    <button type="button" class="btn" id="historyReset" aria-label="Varsayılan döneme dön"
+                            data-bs-toggle="tooltip" data-bs-title="Varsayılan döneme dön" disabled hidden>
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="btn dropdown-toggle" id="historyRange" aria-expanded="false"
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-display="static"
+                            data-bs-display-months-count="2" aria-controls="historyPicker" aria-label="Kesim aylarını seç" hidden>
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        <span id="historyCardRange"></span>
+                    </button>
+                    <div id="historyPicker" class="dropdown-menu dropdown-menu-end shadow p-2 p-sm-3" aria-labelledby="historyRange">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                            <button type="button" id="historyPrev" class="btn btn-sm" aria-label="Önceki yıl"><i class="bi bi-chevron-left"></i></button>
+                            <small id="historyPrompt" role="status" class="text-center"></small>
+                            <button type="button" id="historyNext" class="btn btn-sm" aria-label="Sonraki yıl"><i class="bi bi-chevron-right"></i></button>
+                        </div>
+                        <div id="historyMonths"></div>
+                    </div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body p-3 p-sm-4">
+                <section class="history-paid flex-wrap align-items-center justify-content-between gap-2 p-3 p-sm-4 mb-3" hidden>
+                    <div class="d-flex gap-3 align-items-center">
+                        <i class="bi bi-check2-circle history-icon" aria-hidden="true"></i>
+                        <div>
+                            <h3 id="historyPaidTitle" class="fs-6 fw-semibold mb-1">Son 1 yılda toplam ödenen</h3>
+                            <small class="text-muted" id="historyCount"></small>
+                        </div>
+                    </div>
+                    <strong class="fs-3" id="historyPaid"></strong>
+                </section>
+                <div id="historyCardState" role="status" class="text-center py-4"></div>
+                <div id="historyCardBody" hidden>
+                    <figure class="debt-graph p-3 p-sm-4 mb-3">
+                        <figcaption>
+                            <h3 class="fs-6 fw-semibold mb-1">Aylık tutar dağılımı</h3>
+                        </figcaption>
+                        <div class="overflow-x-auto">
+                            <div id="historyBars" role="group" aria-label="Aylara göre ekstre borcu"></div>
+                        </div>
+                    </figure>
+                    <div class="history-table overflow-hidden">
+                        <table class="table align-middle mb-0" aria-label="Seçili dönemin doğrulanmış ekstreleri">
+                            <thead><tr>
+                                <th scope="col">Hesap kesim</th><th scope="col">Son ödeme</th>
+                                <th scope="col" class="text-end">Ekstre borcu</th><th scope="col" class="text-end">Ödenen</th>
+                            </tr></thead>
+                            <tbody id="historyCardList"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

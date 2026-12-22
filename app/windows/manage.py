@@ -46,10 +46,16 @@ def plain(path):
     return not (path.is_symlink() or getattr(path.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
-def owned(root):
+def identify(root):
     marker = root/".ekstre"
     require(root.is_dir() and plain(root) and marker.is_file() and plain(marker)
             and marker.read_text() == MAGIC, "Bu klasör Ekstre Takip kurulumuna ait değil.")
+    launcher = root/"EkstreTakip.exe"
+    require(launcher.is_file() and plain(launcher), "Başlatıcı doğrulanamadı.")
+
+
+def owned(root):
+    identify(root)
     for name in FILES:
         path = root/name
         require(path.exists() and plain(path), "Kurulum eksik veya bağlantı içeriyor: " + name)
@@ -57,15 +63,17 @@ def owned(root):
     version(root)
 
 
+def walk(path):
+    require(plain(path), "Simgesel bağlantı veya bağlı klasör algılandı.")
+    if path.is_dir():
+        for file in path.iterdir():
+            yield from walk(file)
+    else:
+        require(path.is_file(), "Desteklenmeyen dosya türü.")
+        yield path
+
+
 def inventory(root):
-    def walk(path):
-        require(plain(path), "Simgesel bağlantı veya bağlı klasör algılandı.")
-        if path.is_dir():
-            for file in path.iterdir():
-                yield from walk(file)
-        else:
-            require(path.is_file(), "Desteklenmeyen dosya türü.")
-            yield path
     for name in FILES:
         yield from walk(root/name)
 
@@ -185,24 +193,30 @@ def exclusive():
 
 
 @contextmanager
-def stopped():
-    owned(ROOT)
+def stopped(*, removing=False):
+    if removing:
+        identify(ROOT)
+    else:
+        owned(ROOT)
     marker=ROOT/".maintenance"
-    require(not marker.is_symlink(), "Bakım yolu geçersiz.")
-    marker.touch()
+    require(not os.path.lexists(marker) or (plain(marker) and marker.is_file()), "Bakım yolu geçersiz.")
+    if not marker.exists():
+        marker.touch(exist_ok=False)
     try:
         tray(ROOT,"--stop")
         for name in (".port",".port.tmp"):
             (ROOT/name).unlink(missing_ok=True)
-        names = set(FILES) | {marker.name}
-        require(all(p.name in names for p in ROOT.iterdir()), "Kurulum dizininde ek dosyalar var. Önce onları taşıyın.")
-        for _ in inventory(ROOT):
-            pass
+        if not removing:
+            names = set(FILES) | {marker.name}
+            require(all(p.name in names for p in ROOT.iterdir()), "Kurulum dizininde ek dosyalar var. Önce onları taşıyın.")
+            for _ in inventory(ROOT):
+                pass
         yield
     finally:
-        if ROOT.is_dir() and (ROOT/"EkstreTakip.exe").is_file():
+        if ROOT.is_dir() and plain(ROOT):
             marker.unlink(missing_ok=True)
-            start()
+            if not removing and (ROOT/"EkstreTakip.exe").is_file():
+                start()
 
 
 def install(source):
@@ -264,17 +278,58 @@ def restore(path):
     print(paint("Geri yükleme tamamlandı.", OK))
 
 
+def removal_targets():
+    identify(ROOT)
+    data = ROOT/"data"
+    db = data/"database"
+    folders = (ROOT/"app", ROOT/"runtime", data/"uploads", data/"locks")
+    for path in (data, db, *folders):
+        if os.path.lexists(path):
+            require(plain(path) and path.is_dir(), "Kaldırma dizini doğrulanamadı: " + str(path))
+    targets = []
+    for path in folders:
+        if path.exists():
+            for file in walk(path):
+                if path == ROOT/"app":
+                    require(file.suffix.lower() not in (".pdf",".db",".sqlite",".sqlite3")
+                            and not {".env",".git","uploads"}.intersection(file.relative_to(path).parts),
+                            "app içinde kullanıcı verisi bulundu. Önce dosyaları koruyun.")
+            targets.append(path)
+    files = [ROOT/".env"]
+    if db.exists():
+        files.extend(p for p in db.iterdir() if re.fullmatch(r"(kredi_ekstre|account_\d+)\.db(-wal|-shm|-journal)?",p.name))
+    for path in files:
+        if os.path.lexists(path):
+            require(plain(path) and path.is_file(), "Kaldırma dosyası doğrulanamadı: " + str(path))
+            targets.append(path)
+    return targets
+
+
 def uninstall():
-    owned(ROOT)
+    removal_targets()
     print(paint("Uygulama, hesaplar, ayarlar ve PDF dosyaları kalıcı olarak silinecek.", ERROR))
+    print("Yalnızca standart kurulum ve veri yolları temizlenecek:", ROOT)
+    print("Özel veri yolları kullanıyorsanız bu konumları ayrıca kontrol edin.")
     print("Mevcut yedekler korunacak:",STORE)
     if input(paint("Kaldırmak için KALDIR yazın > ", WARN)).strip()!="KALDIR":
         print(paint("Kaldırma iptal edildi.", WARN))
         return False
-    with stopped():
+    with stopped(removing=True):
+        targets = removal_targets()
+        for path in targets:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
         tray(ROOT,"--unregister")
-        shutil.rmtree(ROOT)
+        (ROOT/"EkstreTakip.exe").unlink()
+        (ROOT/".ekstre").unlink()
+    for path in (ROOT/"data/database", ROOT/"data", ROOT):
+        if path.is_dir() and plain(path) and not any(path.iterdir()):
+            path.rmdir()
     print(paint("Uygulama kaldırıldı.", OK))
+    if ROOT.exists():
+        print("Uygulamaya ait olduğu doğrulanamayan dosyalar korundu:", ROOT)
     return True
 
 
@@ -315,7 +370,11 @@ def update(download):
 
 def menu():
     while True:
-        print(paint("\nEkstre Takip • Bakım   v"+version(ROOT)))
+        try:
+            label = "v"+version(ROOT) if plain(ROOT/"app") and plain(ROOT/"app/version.py") else "Bilinmiyor"
+        except (OSError, UnicodeError, RuntimeError):
+            label = "Bilinmiyor"
+        print(paint("\nEkstre Takip • Bakım   "+label))
         print("-"*44)
         for number, title in enumerate(("Güncellemeleri kontrol et", "GitHub'dan güncelle",
                                         "Yedekten geri yükle", "Sistem kontrolü"), 1):
@@ -328,6 +387,8 @@ def menu():
         if choice=="0":
             return
         print("-"*44)
+        if choice in ("1","2","3","4"):
+            owned(ROOT)
         if choice in ("1","2"):
             update(choice=="2")
         elif choice=="3":
@@ -361,10 +422,11 @@ def main():
             with exclusive():
                 install(Path.cwd())
         else:
-            owned(ROOT)
             if mode=="menu":
+                identify(ROOT)
                 menu()
             elif mode=="check":
+                owned(ROOT)
                 update(False)
             elif mode=="uninstall":
                 with exclusive():

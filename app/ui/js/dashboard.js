@@ -10,11 +10,11 @@ import {
     renderResultItems, startAndWait, waitForJob,
 } from './dashboard/jobs.js?v=1.1.3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=1.1.3';
-import { filterStatements, sortTable, toggleMonth } from './dashboard/statements.js?v=20261213-2';
+import { initializeSettings } from './dashboard/settings.js?v=20261222-1';
+import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261222-3';
+import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.0';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
 
-function debounce(func,delay=150){let timeoutId;return function(...args){clearTimeout(timeoutId);timeoutId=setTimeout(()=>func.apply(this,args),delay)}}
 let pendingForm=null;
 let confirmModalInstance=null;
 // Aynı panel yeniden açılmışsa eski işin yanıtını yeni forma yazma.
@@ -53,9 +53,8 @@ document.addEventListener("DOMContentLoaded",()=>{
     if(savedPos!==null){sessionStorage.removeItem("krediEkstreScrollPosition");requestAnimationFrame(()=>window.scrollTo(0,parseInt(savedPos,10)||0))}
     let dashboardState=document.querySelector('meta[name="dashboard-state"]')?.content||"";
     const searchInput=document.getElementById("statementSearch");
-    const savedSearch=sessionStorage.getItem("krediEkstreSearch")||"";
-    if(searchInput&&savedSearch){searchInput.value=savedSearch;filterStatements()}
-    searchInput?.addEventListener("input",()=>sessionStorage.setItem("krediEkstreSearch",searchInput.value));
+    initializeSearch(searchInput);
+    initializeCardHistory();
     const refreshDashboardWhenIdle=async()=>{
         if(document.hidden)return;
         try{
@@ -75,22 +74,23 @@ document.addEventListener("DOMContentLoaded",()=>{
         const backdrops=document.querySelectorAll(".modal-backdrop");
         if(backdrops.length)backdrops[backdrops.length-1].style.zIndex="1080";
     });
-    const setupTooltips=(root=document)=>root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(element=>{
+    const setupTooltips=(root=document)=>root.querySelectorAll('[data-bs-toggle="tooltip"],[data-panel-tooltip]').forEach(element=>{
         bootstrap.Tooltip.getInstance(element)?.dispose();
         const content=element.querySelector(".month-payment-tooltip-template")?.content.firstElementChild;
         const options={trigger:"hover focus",container:"body",customClass:"app-tooltip"};
+        if(element.id==="privacyToggle"){
+            options.title=()=>element.getAttribute("aria-pressed")==="true"?"Hassas bilgileri göster":"Hassas bilgileri gizle";
+            options.customClass+=" privacy-tooltip";
+        }
         if(element.classList.contains("source-mark"))options.customClass+=" source-tooltip";
         if(content)Object.assign(options,{
-            html:true, title:()=>content.cloneNode(true), customClass:"app-tooltip month-payment-tooltip"
+            html:true, title:()=>paymentTooltip(element,content), customClass:"app-tooltip month-payment-tooltip"
         });
         const tooltip=bootstrap.Tooltip.getOrCreateInstance(element,options);
         element.addEventListener("click",()=>tooltip.hide());
     });
     setupTooltips();
     document.querySelectorAll(".year-filter-wrap .dropdown-item").forEach(item=>item.addEventListener("click",saveScrollPosition));
-    document.querySelectorAll(".month-toggle").forEach(button=>{
-        button.addEventListener("click",()=>toggleMonth(button));
-    });
     document.querySelectorAll("th.sortable[data-sort-index]").forEach(header=>{
         const activate=()=>sortTable(header,Number(header.dataset.sortIndex),header.dataset.sortType);
         header.addEventListener("click",activate);
@@ -259,7 +259,8 @@ document.addEventListener("DOMContentLoaded",()=>{
         });
     });
     const firstUnreadDelayedModal=delayedMailModals.find(modal=>modal.querySelector("[data-delayed-mail-warning-key]"));
-    if(firstUnreadDelayedModal)bootstrap.Modal.getOrCreateInstance(firstUnreadDelayedModal).show();
+    if(firstUnreadDelayedModal&&!document.documentElement.hasAttribute("data-private"))
+        bootstrap.Modal.getOrCreateInstance(firstUnreadDelayedModal).show();
     document.getElementById("confirmModalSubmitBtn")?.addEventListener("click",async()=>{
         if(!pendingForm)return;
         const dismissed=watchDismissal(confirmModalEl);
@@ -364,15 +365,6 @@ document.addEventListener("DOMContentLoaded",()=>{
             confirmModalInstance.show();
         }else if(form.method.toLowerCase()==="post"&&!form.dataset.confirm)saveScrollPosition();
     });
-    document.querySelectorAll(".month-card").forEach(card=>{
-        const month=card.getAttribute("data-month");
-        if(localStorage.getItem(`month-${month}`)==="closed"){
-            card.querySelector(".month-content").classList.add("collapsed");
-            card.querySelector(".month-toggle-icon").classList.add("closed");
-            card.querySelector(".month-toggle").setAttribute("aria-expanded","false");
-        }
-    });
-    if(searchInput)searchInput.addEventListener("input",debounce(filterStatements,150));
     initializeHistory();
     const uploadForm=document.getElementById("uploadForm");
     const uploadFileInput=document.getElementById("fileInput");
@@ -490,6 +482,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     };
     document.getElementById("uploadModal")?.addEventListener("hidden.bs.modal",resetUploadModal);
     const telegramChat=initializeTelegramChat();
+    initializePrivacy(telegramChat.closeTelegramChat);
     initializeSettings({ closeTelegramChat:telegramChat.closeTelegramChat, setupTooltips, loadDiskUsage });
     initializeAccountSettings();
 });

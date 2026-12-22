@@ -1,3 +1,5 @@
+import json
+
 from app.core.account_scope import current_account
 from app.core.account_settings import integration_settings, save_integration_settings, pdf_page_limit
 from datetime import datetime, timezone
@@ -18,6 +20,7 @@ from app.core.config import (
 )
 from app.persistence.database import engine
 from app.integrations.telegram import telegram_notifications_enabled
+from app.notifications.messages import reminder_days
 from app.core.locking import file_lock
 from app.persistence.models import ActivityLog, AppSetting, CardBankName, CardClosure, NotificationOutbox, Statement
 from app.web.schemas import (
@@ -223,15 +226,16 @@ def _save_telegram_preferences(body, request):
         file_lock("notification-outbox"),
         Session(engine) as session,
     ):
-        for key, enabled in preferences.items():
+        for key, value in preferences.items():
             setting = session.get(AppSetting, key) or AppSetting(key=key, value="")
-            setting.value = "true" if enabled else "false"
+            setting.value = json.dumps(value)
             setting.updated_at = datetime.now(timezone.utc)
             session.add(setting)
         if body.telegram_notifications_enabled is False:
             session.exec(delete(NotificationOutbox).where(NotificationOutbox.status.in_(("pending", "collecting"))))
         session.commit()
         preferences["telegram_notifications_enabled"] = telegram_notifications_enabled(session)
+        preferences["telegram_reminder_days"] = reminder_days(session)
     write_activity_log(
         "Hesap ayarları güncellendi",
         f"Telegram bildirimleri {'açık' if preferences['telegram_notifications_enabled'] else 'kapalı'}. "

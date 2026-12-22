@@ -1,31 +1,117 @@
-function toggleMonth(button){
-    const card=button.closest(".month-card");
-    const content=card.querySelector(".month-content");
-    const icon=button.querySelector(".month-toggle-icon");
-    const isOpen=button.getAttribute("aria-expanded")==="true";
-    const month=card.getAttribute("data-month");
-    content.classList.toggle("collapsed",isOpen);
-    icon.classList.toggle("closed",isOpen);
-    button.setAttribute("aria-expanded",!isOpen);
-    localStorage.setItem(`month-${month}`,isOpen?"closed":"open");
+const currency=new Intl.NumberFormat("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
+export const money=kurus=>currency.format(kurus/100)+" TL";
+
+function fold(text){
+    return text.toLocaleLowerCase("tr-TR").replaceAll("ı","i").normalize("NFD")
+        .replace(/\p{M}/gu,"").replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
-function filterStatements(){
-    const query=(document.getElementById("statementSearch")?.value||"").trim().toLocaleLowerCase("tr-TR");
-    let totalVisible=0;
-    document.querySelectorAll(".month-card").forEach(card=>{
-        const rows=Array.from(card.querySelectorAll(".statement-row"));
-        let visibleInMonth=0;
-        rows.forEach(row=>{
-            const searchable=(row.dataset.search||"").toLocaleLowerCase("tr-TR");
-            const matches=!query||searchable.includes(query);
-            row.style.display=matches?"":"none";
-            if(matches){visibleInMonth++;totalVisible++}
+
+function expand(card, open){
+    card.querySelector(".month-content").classList.toggle("collapsed",!open);
+    card.querySelector(".month-toggle-icon").classList.toggle("closed",!open);
+    card.querySelector(".month-toggle").setAttribute("aria-expanded",String(open));
+}
+
+export function paymentTooltip(element,content){
+    const card=element.closest(".month-card");
+    const visible=new Set([...card.querySelectorAll(".statement-row:not([hidden])")].map(row=>row.dataset.statementId));
+    const copy=content.cloneNode(true);
+    for(const section of copy.querySelectorAll(".month-payment-tooltip-section")){
+        for(const line of section.querySelectorAll("[data-payment-for]")){
+            if(!visible.has(line.dataset.paymentFor))line.remove();
+        }
+        const count=section.querySelectorAll("[data-payment-for]").length;
+        if(count)section.querySelector("strong span").textContent=count;
+        else section.remove();
+    }
+    return copy.childElementCount?copy:"";
+}
+
+export function initializeSearch(input){
+    const cards=[...document.querySelectorAll(".month-card")];
+    const openState=new Map();
+    input.value="";
+    sessionStorage.removeItem("krediEkstreSearch");
+    for(const card of cards){
+        const key="month-"+card.dataset.month;
+        const button=card.querySelector(".month-toggle");
+        const open=localStorage.getItem(key)!=="closed";
+        openState.set(card,open);
+        expand(card,open);
+        button.addEventListener("click",()=>{
+            const next=button.getAttribute("aria-expanded")!=="true";
+            expand(card,next);
+            if(!input.value.trim()){
+                openState.set(card,next);
+                localStorage.setItem(key,next?"open":"closed");
+            }
         });
-        card.style.display=rows.length===0?!query?"":"none":visibleInMonth>0?"":"none";
+    }
+    function filter(){
+        const query=input.value.trim();
+        const terms=fold(query).split(" ").filter(Boolean);
+        let count=0;
+        for(const card of cards){
+            const matches=[];
+            for(const row of card.querySelectorAll(".statement-row")){
+                const search=fold(row.dataset.search+" "+(row.querySelector(".card-owner")?.textContent||""));
+                row.hidden=!!query && (!terms.length || !terms.every(term=>search.includes(term)));
+                if(!row.hidden)matches.push(row);
+            }
+            count+=matches.length;
+            card.hidden=!!query && !matches.length;
+            expand(card,query?true:openState.get(card));
+            card.querySelector(".month-count").textContent=matches.length+" ekstre";
+            const figures=card.querySelectorAll(".month-figures strong");
+            if(figures.length){
+                const sum=key=>matches.reduce((total,row)=>total+Number(row.dataset[key]),0);
+                figures[0].textContent=money(sum("debt"));
+                figures[1].textContent=money(sum("paid"));
+                bootstrap.Tooltip.getInstance(card.querySelector(".month-payment-badge"))?.hide();
+            }
+        }
+        document.getElementById("noFilterResults").style.display=query&&!count?"block":"none";
+    }
+    input.addEventListener("input",filter);
+    document.getElementById("clearSearch").addEventListener("click",()=>{
+        input.value="";
+        filter();
+        input.focus();
     });
-    const noResults=document.getElementById("noFilterResults");
-    if(noResults)noResults.style.display=query&&totalVisible===0?"block":"none";
+    document.addEventListener("integrations:updated",()=>{if(input.value)filter()});
 }
+
+export function initializePrivacy(closeChat){
+    const root=document.documentElement;
+    const toggle=document.getElementById("privacyToggle");
+    const search=document.getElementById("statementSearch");
+    function apply(on){
+        if(on){
+            if(search.value){search.value="";search.dispatchEvent(new Event("input"))}
+            closeChat();
+            document.querySelectorAll(".dropdown-toggle.show").forEach(el=>bootstrap.Dropdown.getInstance(el)?.hide());
+        }
+        root.toggleAttribute("data-private",on);
+        toggle.setAttribute("aria-pressed",String(on));
+        toggle.firstElementChild.className=on?"bi bi-eye-slash":"bi bi-eye";
+        search.disabled=on;
+        const controls=".statement-row button, .month-card [data-bs-toggle], #notificationButton, .history-link, #firstStatement, #geminiSetup, .user-menu li:not(:last-child)";
+        document.querySelectorAll(controls).forEach(el=>{
+            el.inert=on;
+            const tip=bootstrap.Tooltip.getInstance(el);
+            if(tip){
+                if(on){tip.hide();tip.disable()}else tip.enable();
+            }
+        });
+    }
+    toggle.addEventListener("click",()=>{
+        const on=!root.hasAttribute("data-private");
+        apply(on);
+        try{sessionStorage.setItem("ekstre.private",on?"1":"0")}catch{}
+    });
+    apply(root.hasAttribute("data-private"));
+}
+
 function sortTable(header,colIndex,type){
     const tbody=header.closest("table").querySelector("tbody");
     const table=header.closest("table");
@@ -64,4 +150,4 @@ function sortTable(header,colIndex,type){
     rows.forEach(row=>tbody.appendChild(row));
 }
 
-export { filterStatements, sortTable, toggleMonth };
+export { sortTable };

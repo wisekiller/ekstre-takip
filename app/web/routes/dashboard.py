@@ -1,9 +1,10 @@
-from app.core.account_settings import gemini_service_key, pdf_page_limit
+from app.core.account_settings import gemini_service_key, integration_settings, pdf_page_limit
+from app.notifications.messages import REMINDER_DAYS, reminder_days
 from app.core.account_scope import current_account, feature_allowed
 from app.core.permissions import Feature
 import json
 import secrets
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlmodel import select
@@ -12,7 +13,7 @@ from app.persistence.activity import activity_log_page, log_application_activity
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
 from app.notifications.history import notification_page, scan_history_items, unread_notification_total
-from app.web.dashboard_data import dashboard_statements, group_statements_by_month
+from app.web.dashboard_data import card_year_history, dashboard_statements, group_statements_by_month
 from app.persistence.database import Session, dashboard_revision, engine, get_session
 from app.persistence.models import (
     AppSetting,
@@ -25,11 +26,29 @@ from app.statements.card_status import closed_card_statuses
 from app.statements.validation import format_datetime_display
 from app.persistence.disk_usage import disk_usage_summary
 from app.integrations.telegram import telegram_notifications_enabled
-from app.web.dependencies import require_admin, require_csrf, require_page_login as require_login
+from app.web.dependencies import require_admin, require_api_login, require_csrf, require_page_login as require_login
 from app.web.templates import templates
 
 
 router = APIRouter()
+
+
+@router.get("/statements/{statement_id}/year-history", dependencies=[Depends(require_api_login)])
+def year_history(statement_id: int, session: Session = Depends(get_session),
+                 start: str | None = None, end: str | None = None):
+    last, count = None, 12
+    if start is not None or end is not None:
+        try:
+            first, last = (date.fromisoformat(f"{key}-01") for key in (start, end))
+            count = (last.year - first.year) * 12 + last.month - first.month + 1
+            if not 1 <= count <= 24 or first.isoformat()[:7] != start or last.isoformat()[:7] != end:
+                raise ValueError
+        except ValueError:
+            raise HTTPException(status_code=400, detail="1 ile 24 ay arasında geçerli bir dönem seçin.") from None
+    result = card_year_history(session, statement_id, datetime.now(SETTINGS.timezone).date(), last, count)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Doğrulanmış kart ekstresi bulunamadı.")
+    return result
 
 
 @router.get("/")
@@ -63,6 +82,8 @@ def dashboard(
         select(ScanHistory).order_by(ScanHistory.scanned_at.desc())
     ).first()
     current_user = current_account.get()
+    is_admin = bool(current_user and current_user.role == "admin")
+    mail = integration_settings() if not statements and feature_allowed(Feature.MAIL_PDF) else {}
     unread_count = unread_notification_total(session)
     telegram_chat_setting = session.get(AppSetting, "telegram_chat_enabled")
     telegram_chat_enabled = (
@@ -92,14 +113,18 @@ def dashboard(
             "password_error": password_error,
             "notification_csrf_token": notification_csrf_token,
             "current_username": current_user.username if current_user else APP_USER,
-            "is_admin": current_user is not None and current_user.role == "admin",
-            "needs_gemini_key": bool(current_user and current_user.role == "admin" and not gemini_service_key()),
+            "is_admin": is_admin,
+            "needs_gemini_key": (is_admin or not statements) and not gemini_service_key(),
             "can_upload_pdf": feature_allowed(Feature.MANUAL_PDF),
             "can_scan_mail": feature_allowed(Feature.MAIL_PDF),
             "unread_notification_count": unread_count,
             "visible_delayed_mail_warnings": visible_delayed_mail_warnings,
             "unread_delayed_mail_warnings": unread_delayed_mail_warnings,
             "telegram_chat_enabled": telegram_chat_enabled,
+            "reminder_options": REMINDER_DAYS,
+            "telegram_reminder_days": reminder_days(session),
+            "first_use": not statements,
+            "mail_ready": bool(mail.get("email_user", "").strip() and mail.get("email_password", "").strip()),
             "telegram_notifications_enabled": telegram_notifications_enabled(session),
             "dashboard_state": revision,
             "login_arrival": request.session.pop("login_arrival", False),

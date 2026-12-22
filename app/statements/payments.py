@@ -111,16 +111,16 @@ def month_payment_summary(items, payments_by_object, card_owners, card_statuses,
             label += f" → {bank_identity(source.bank_name)[0]} (*{source.card_last_4})"
         if amount is not None and (amount or source):
             total += amount
-            paid.append(f"{label} · {format_money(amount)}")
+            paid.append((item.id, f"{label} · {format_money(amount)}"))
         elif amount is None:
             if item_key in payments_by_object:
-                unknown.append(label)
+                unknown.append((item.id, label))
             elif card_status and card_status.status == "awaiting_replacement":
                 transfer = card_status.transfer
                 if bank_slug == transfer.bank_key and (item.statement_date or "") >= transfer.previous_date:
-                    waiting.append(f"{label} → {bank} (*{transfer.target_last_4})")
+                    waiting.append((item.id, f"{label} → {bank} (*{transfer.target_last_4})"))
             elif card_status is None or card_status.status == "awaiting_final_statement":
-                waiting.append(label)
+                waiting.append((item.id, label))
 
     sections = [("Ödenen", paid), ("Ekstre bekleniyor", waiting), ("Ödeme bilgisi eksik", unknown)]
     return total, [(heading, rows) for heading, rows in sections if rows]

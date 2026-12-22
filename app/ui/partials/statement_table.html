@@ -17,7 +17,8 @@
                         </thead>
                         <tbody>
                             {% for item in group.statements %}
-                            <tr class="statement-row" data-search="{{ item.bank_name }} {{ item.card_last_4 }} {{ item.file_name }}" data-bank-sort="{{ item.bank_name }}">
+                            <tr class="statement-row" data-search="{{ item.bank_name }} {{ item.card_last_4 }} {{ item.file_name }} {{ item.search_names }}" data-bank-sort="{{ item.bank_name }}"
+                                data-statement-id="{{ item.id }}" data-debt="{{ item.debt_kurus }}" data-paid="{{ item.paid_kurus }}">
                                 <td data-sort="{{ item.bank_name }} {{ item.card_last_4 }}">
                                     <div class="bank-cell">
                                         <span class="bank-icon{% if not item.bank_icon_url %} bank-icon-fallback{% endif %}">
@@ -25,7 +26,10 @@
                                         </span>
                                         <span class="bank-copy">
                                             <span class="bank-name">
-                                                {{ item.bank_name if item.bank_name != '-' else 'Banka bilinmiyor' }}
+                                                {% if not item.needs_review and item.card_last_4|length == 4 %}
+                                                <button class="card-history-link" type="button" data-bs-toggle="modal" data-bs-target="#cardHistoryModal"
+                                                        aria-label="{{ item.bank_name }} kart geçmişi">{{ item.bank_name }}</button>
+                                                {% else %}{{ item.bank_name if item.bank_name != '-' else 'Banka bilinmiyor' }}{% endif %}
                                                 {% if item.file_missing %}
                                                 <span class="extract-warning" role="img" tabindex="0" data-bs-toggle="tooltip"
                                                       aria-label="Ekstre dosyası bulunamadı" data-bs-title="Ekstreye ait dosya bulunamadı. Dosya silinmiş veya taşınmış olabilir.">
@@ -62,7 +66,7 @@
                                     {% if item.total_debt is none %}
                                     <span class="missing-value" aria-label="Bilgi yok">—</span>
                                     {% else %}
-                                    <span>{{ item.total_debt | money }}</span>
+                                    <span class="private-amount">{{ item.total_debt | money }}</span>
                                     {% if item.debt_trend != "unknown" %}
                                     <span class="debt-trend debt-trend-{{ item.debt_trend }}" tabindex="0" data-bs-toggle="tooltip"
                                           data-bs-title="{{ item.debt_trend_text }}" aria-label="{{ item.debt_trend_text }}">

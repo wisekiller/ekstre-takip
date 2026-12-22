@@ -18,7 +18,7 @@
                             <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="integrations" aria-selected="false"><i class="bi bi-plug"></i><span>Entegrasyonlar</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Parametre Ayarları</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-database-gear"></i><span>Veritabanı Ayarları</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-collection"></i><span>Kayıt Yönetimi</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="statistics" aria-selected="false"><i class="bi bi-bar-chart-line"></i><span>İstatistikler</span></button>
                             {% if is_admin %}
                             <button type="button" class="btn settings-nav-item" data-settings-tab="users" aria-selected="false"><i class="bi bi-people"></i><span>Kullanıcı Yönetimi</span></button>
@@ -42,6 +42,19 @@
                                     <div class="form-check form-switch settings-option-switch">
                                         <input class="form-check-input" type="checkbox" role="switch" id="telegramChatEnabledSetting" {% if telegram_chat_enabled %}checked{% endif %}>
                                         <label class="visually-hidden" for="telegramChatEnabledSetting">Telegram sohbet balonunu göster</label>
+                                    </div>
+                                </div>
+                                <div class="settings-option-row settings-preference-row mt-3 align-items-start">
+                                    <i class="bi bi-calendar2-check settings-entry-icon" aria-hidden="true"></i>
+                                    <div class="settings-entry-copy">
+                                        <strong id="remindersLabel">Ödeme hatırlatmaları</strong>
+                                        <small>Ödenmemiş borçlar seçtiğiniz günlerde tek mesajla hatırlatılır. Kapatmak için tüm seçimleri kaldırın.</small>
+                                        <fieldset id="reminderDays" aria-labelledby="remindersLabel" class="d-flex flex-wrap gap-2 mt-2">
+                                            {% for day, name in reminder_options.items() %}
+                                            <input class="btn-check" autocomplete="off" id="reminderDay{{ loop.index }}" type="checkbox" value="{{ day }}" {% if day in telegram_reminder_days %}checked{% endif %}>
+                                            <label class="btn btn-outline-primary btn-sm" for="reminderDay{{ loop.index }}"><i class="bi bi-check2" aria-hidden="true"></i>{{ name }}</label>
+                                            {% endfor %}
+                                        </fieldset>
                                     </div>
                                 </div>
                                 <button type="button" id="failedNotificationsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-exclamation-octagon"></i><span class="settings-entry-copy"><strong>Başarısız Bildirimler</strong><small>Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
@@ -68,7 +81,7 @@
                             </div>
                         </section>
                         <section class="settings-section" data-settings-panel="database" hidden>
-                            <div class="settings-section-heading"><span><i class="bi bi-database-gear"></i></span><div><strong>Veritabanı ayarları</strong><small>Veritabanındaki uygulama kayıtlarını yönetin.</small></div></div>
+                            <div class="settings-section-heading"><span><i class="bi bi-collection"></i></span><div><strong>Kayıt Yönetimi</strong><small>Kartlarınızı, bankalarınızı ve ekstrelerinizi yönetin.</small></div></div>
                             <div class="settings-section-content">
                                 <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kartların durumunu ve kapanış zamanını görüntüleyin, banka eşlemelerini silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
                                 <button type="button" id="openBanks" class="settings-entry-button mt-3"><span><i class="bi bi-bank2"></i><span class="settings-entry-copy"><strong>Banka Yönetimi</strong><small>Yeni banka ekleyin, logoları ve ekstre tanıma ayarlarını düzenleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>

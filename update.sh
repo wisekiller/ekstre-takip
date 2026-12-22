@@ -119,12 +119,19 @@ def detect_installation():
     exe = re.match(r"\{\s*path=([^ ;]+)", props.get("ExecStart", ""))
     require(exe and Path(exe[1]) in (PY, PY.with_name("uvicorn")),
             f"{name} için beklenen Python ortamı: {PY.parents[1]}")
+
+
+def require_runtime():
     require(PY.is_file(), f"Python bulunamadı: {PY}")
+    for path in (ROOT/"app",ROOT/".env",requirements(ROOT),PY.parents[1]):
+        trusted(path)
 
 
 def service(action):
-    if action == "active":
+    if action in ("active","state"):
         state = command("systemctl", "show", "-p", "ActiveState", "--value", UNIT.name, capture=True)
+        if action=="state":
+            return state
         require(state in ("active", "inactive", "failed"), "Servis durum değiştiriyor. Tekrar deneyin.")
         return state == "active"
     command("systemctl", action, UNIT.name)
@@ -427,9 +434,9 @@ def wait_ready():
     raise RuntimeError("Normal erişim doğrulanamadı. Servis günlüğünü kontrol edin.")
 
 
-def wait_idle(paths):
+def wait_idle(is_busy):
     deadline = time.monotonic()+300
-    while any(database_check(p, busy_only=True) for p in databases(paths)):
+    while is_busy():
         require(time.monotonic()<deadline, "Aktif işlem bitmedi. Servis durdurulmadı.")
         print("PDF veya mail işleminin tamamlanması bekleniyor…")
         time.sleep(5)
@@ -439,7 +446,7 @@ def pause(paths):
     guard()
     active = service("active")
     if active:
-        wait_idle(paths)
+        wait_idle(lambda: any(database_check(p, busy_only=True) for p in databases(paths)))
     state = dict(active=active, phase="paused", id=uuid4().hex, changes=[], service=UNIT.name)
     journal(state)
     try:
@@ -816,8 +823,17 @@ def menu():
         items=backups()
         last=datetime.fromtimestamp(items[0].stat().st_mtime).strftime("%d.%m.%Y %H:%M") if items else "Yok"
         print(paint("\nEkstre Takip • Bakım"))
-        print("Mevcut sürüm  :",version_label(version(ROOT),36))
-        print("Servis durumu :", paint("Çalışıyor",32) if service("active") else paint("Durdu",31))
+        try:
+            path = ROOT/"app/version.py"
+            current = "unknown"
+            if not path.parent.is_symlink() and not path.is_symlink() and path.is_file():
+                current = version(ROOT)
+        except (OSError, UnicodeError, RuntimeError):
+            current = "unknown"
+        print("Mevcut sürüm  :",version_label(current,36))
+        state = service("state")
+        status = paint("Çalışıyor",32) if state=="active" else paint("Durdu",31)
+        print("Servis durumu :", status if state in ("active","inactive","failed") else paint("Geçişte",33))
         print("Son yedek     :",last)
         print(divider)
         for number, title in enumerate(("Güncellemeleri kontrol et", "GitHub'dan güncelle",
@@ -831,6 +847,10 @@ def menu():
         if choice=="0":
             return
         print(divider, flush=True)
+        if choice in ("1","2","3","4"):
+            require_runtime()
+            version(ROOT)
+            require(state in ("active","inactive","failed"), "Servis durum değiştiriyor. Tekrar deneyin.")
         if choice=="1":
             latest()
             needs_environment(ROOT)
@@ -913,18 +933,67 @@ def remove_nginx_site():
             raise
 
 
+def removal_targets():
+    # Servis kimliği doğrulandı. Kurulu uygulamayı çalıştırma, özel yolları tahmin etme.
+    data=ROOT/"data"
+    db=data/"database"
+    env=PY.parents[1]
+    app=ROOT/"app"
+    folders=[app,env,data/"uploads",data/"locks"]
+    reject_mounts([app,env,data,ROOT/".env",ROOT/"requirements.txt"])
+    for path in (data,db,*folders):
+        require(not path.is_symlink() and (not path.exists() or path.is_dir()),
+                f"Kaldırma dizini doğrulanamadı: {path}")
+    marker=env/"pyvenv.cfg"
+    if not marker.is_file() or marker.is_symlink():
+        folders.remove(env)
+    targets=[]
+    for path in folders:
+        if path.exists():
+            if path in (app,env):
+                trusted(path)
+            check_tree(path,code=path==app)
+            targets.append(path)
+    files=[ROOT/".env"]
+    if env.name=="venv" and not (app/"requirements.txt").exists():
+        files.append(ROOT/"requirements.txt")
+    for path in files:
+        if path.exists() or path.is_symlink():
+            trusted(path)
+            require(path.is_file() and not path.is_symlink(), f"Geçersiz dosya: {path}")
+            targets.append(path)
+    return targets, removal_databases(db)
+
+
+def removal_databases(db):
+    if not db.exists():
+        return []
+    files=[p for p in db.iterdir() if re.fullmatch(r"(kredi_ekstre|account_\d+)\.db(-wal|-shm|-journal)?",p.name)]
+    for path in files:
+        require(not path.is_symlink() and path.is_file() and not path.is_mount(),
+                "Veritabanı yolu doğrulanamadı.")
+    return files
+
+
+def removal_busy(db):
+    for path in removal_databases(db):
+        if path.suffix!=".db" or not path.stat().st_size:
+            continue
+        try:
+            if database_check(path,busy_only=True):
+                return True
+        except sqlite3.DatabaseError as error:
+            if getattr(error,"sqlite_errorcode",None) not in (sqlite3.SQLITE_CORRUPT,sqlite3.SQLITE_NOTADB,sqlite3.SQLITE_ERROR):
+                raise
+            print("[UYARI] Bozuk veritabanında işlem durumu okunamadı:",path.name)
+    return False
+
+
 def uninstall():
     print(f"\nEkstre Takip • Kaldırma\n{ROOT}  ({UNIT.name})")
-    paths=layout()
-    mapping(paths)
-    check_code(ROOT)
-    env=PY.parents[1]
-    require((env/"pyvenv.cfg").is_file(), "Sanal ortam doğrulanamadı.")
-    targets=[ROOT/"app",env]
-    files=[]
-    if requirements(ROOT)==ROOT/"requirements.txt":
-        files.append(ROOT/"requirements.txt")
     data=ROOT/"data"
+    db=data/"database"
+    targets,_=removal_targets()
     drop=UNIT.with_name(UNIT.name+".d")/"90-ekstre-maintenance.conf"
     has_drop=drop.exists() or drop.is_symlink()
     if has_drop:
@@ -934,44 +1003,47 @@ def uninstall():
     scheduler=[timer,timer.with_suffix(".service")]
     scheduler=[p for p in scheduler if p.is_file() and not p.is_symlink()
                and p.read_text().startswith("# ekstre-takip: "+str(ROOT)+"\n")]
-    db=data/"database"
-    require(paths==(db/"kredi_ekstre.db",db,data/"uploads",data/"locks"),
-            "Özel veri yolları bulundu. Güvenli kaldırma için standart veri yolları gerekiyor.")
-    targets.extend([data/"uploads",data/"locks"])
-    require(data.resolve()==data and db.resolve()==db and not data.is_mount() and not db.is_mount(),
-            "Veri dizini doğrulanamadı.")
-    database_name=re.compile(r"(kredi_ekstre|account_\d+)\.db(-wal|-shm|-journal)?")
-    for path in db.iterdir():
-        if database_name.fullmatch(path.name):
-            require(path.is_file() and not path.is_symlink() and not path.is_mount(),
-                    "Veritabanı yolu doğrulanamadı.")
-    files.append(ROOT/".env")
+    files=[]
     if TOKEN.exists() and not any(UNIT.with_name(name).exists() for name in ENVIRONMENTS if name!=UNIT.name):
         require(TOKEN.resolve()==TOKEN and TOKEN.is_file(), "GitHub anahtarı yolu doğrulanamadı.")
         files.append(TOKEN)
     print(paint("DİKKAT! Uygulama, hesaplar, ekstreler, PDF'ler ve ayarlar kalıcı olarak silinecek.",31))
-    print("Silinecek veri dizini:",data)
+    print("Yalnızca standart hesap veritabanları, uploads ve locks temizlenecek:",data)
+    print("Özel veri yolları kullanıyorsanız bu konumları ayrıca kontrol edin.")
+    if PY.parents[1].exists() and PY.parents[1] not in targets:
+        print("[UYARI] Doğrulanamayan sanal ortam korunacak:",PY.parents[1])
     if TOKEN in files:
         print("Silinecek yerel GitHub anahtarı:",TOKEN)
     print("Mevcut yedekler korunacak. Yeni yedek oluşturulmayacak.")
-    for path in targets:
-        check_tree(path,code=path==ROOT/"app")
+    external=files+[UNIT,STATE,ROOT/"update.sh",drop]+scheduler
+    reject_mounts(external)
     if input(paint("Devam etmek için KALDIR yazın > ",33)).strip()!="KALDIR":
         print("Kaldırma iptal edildi.")
         return False
-    wait_idle(paths)
-    require(layout()==paths,"Veri yolları değişti. Kaldırma durduruldu.")
-    reject_mounts(targets + files + [UNIT,STATE,db,ROOT/"update.sh"] + scheduler)
-    if timer in scheduler:
-        command("systemctl","disable","--now",timer.name)
+    # Restart=on-failure nedeniyle başlatma döngüsündeki servisi de durdur.
+    state=service("state")
+    require(state in ("active","inactive","failed","activating","deactivating","reloading"),
+            "Servis durumu doğrulanamadı.")
+    active=state in ("active","reloading")
+    if active:
+        wait_idle(lambda: removal_busy(db))
     service("stop")
     require(not service("active"),"Servis durdurulamadı.")
     try:
+        reject_mounts(external)
+        targets,databases_to_remove=removal_targets()
         remove_nginx_site()
     except Exception:
-        service("start")
+        if active:
+            service("start")
         raise
+    if timer in scheduler:
+        command("systemctl","disable","--now",timer.name)
     command("systemctl","disable",UNIT.name)
+    for path in targets:
+        remove(path)
+    for path in files+databases_to_remove:
+        path.unlink(missing_ok=True)
     for path in scheduler:
         path.unlink()
     if has_drop:
@@ -979,18 +1051,10 @@ def uninstall():
         empty_directory(drop.parent)
     UNIT.unlink()
     command("systemctl","daemon-reload")
-    for path in targets:
-        remove(path)
-    for path in files:
-        path.unlink(missing_ok=True)
-    for path in db.iterdir():
-        if database_name.fullmatch(path.name):
-            path.unlink()
     empty_directory(db)
     empty_directory(data)
     if TOKEN in files:
         empty_directory(TOKEN.parent)
-    empty_directory(STORE)
     (STATE/"lock").unlink(missing_ok=True)
     empty_directory(STATE)
     (ROOT/"update.sh").unlink()
@@ -1029,11 +1093,11 @@ def main():
             print("Yarım kalan işlem yok.")
             return
         detect_installation()
-        for path in (UNIT,ROOT/"app",ROOT/".env",requirements(ROOT),PY.parents[1]):
-            trusted(path)
+        trusted(UNIT)
         if sys.argv[1:]==["--uninstall"]:
             uninstall()
         elif sys.argv[1:]==["--check"]:
+            require_runtime()
             health()
         else:
             menu()
