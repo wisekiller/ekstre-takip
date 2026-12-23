@@ -12,7 +12,7 @@ import {
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
 import { initializeSettings } from './dashboard/settings.js?v=20261222-1';
 import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261222-3';
-import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.0';
+import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.1';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
 
 let pendingForm=null;

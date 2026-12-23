@@ -35,7 +35,6 @@ UNIT = Path("/etc/systemd/system/ekstre.service")
 PY = ROOT / ".venv/bin/python"
 ENVIRONMENTS = {"ekstre.service": ".venv", "kredi-ekstre.service": "venv"}
 API = "https://api.github.com/repos/wisekiller/esktre-takip"
-TOKEN = Path("/etc/ekstre/github-token")
 NGINX_SITE = Path("/etc/nginx/conf.d/ekstre-takip.conf")
 MOUNTINFO = Path("/proc/self/mountinfo") if sys.platform=="linux" else None
 CODE = ("app", "requirements.txt", "update.sh")
@@ -742,13 +741,6 @@ class GitHubRedirect(HTTPRedirectHandler):
 
 def github(endpoint, destination=None):
     request=Request(API+endpoint,headers={"Accept":"application/vnd.github+json","User-Agent":"ekstre-takip"})
-    token_file=TOKEN
-    if token_file.exists():
-        trusted(token_file.parent)
-        trusted(token_file,private=True)
-        token=token_file.read_text().strip()
-        require(token and not any(c.isspace() for c in token),"GitHub anahtarı geçersiz.")
-        request.add_unredirected_header("Authorization","Bearer "+token)
     try:
         with build_opener(GitHubRedirect()).open(request,timeout=30) as response:
             if destination is None:
@@ -1003,19 +995,13 @@ def uninstall():
     scheduler=[timer,timer.with_suffix(".service")]
     scheduler=[p for p in scheduler if p.is_file() and not p.is_symlink()
                and p.read_text().startswith("# ekstre-takip: "+str(ROOT)+"\n")]
-    files=[]
-    if TOKEN.exists() and not any(UNIT.with_name(name).exists() for name in ENVIRONMENTS if name!=UNIT.name):
-        require(TOKEN.resolve()==TOKEN and TOKEN.is_file(), "GitHub anahtarı yolu doğrulanamadı.")
-        files.append(TOKEN)
     print(paint("DİKKAT! Uygulama, hesaplar, ekstreler, PDF'ler ve ayarlar kalıcı olarak silinecek.",31))
     print("Yalnızca standart hesap veritabanları, uploads ve locks temizlenecek:",data)
     print("Özel veri yolları kullanıyorsanız bu konumları ayrıca kontrol edin.")
     if PY.parents[1].exists() and PY.parents[1] not in targets:
         print("[UYARI] Doğrulanamayan sanal ortam korunacak:",PY.parents[1])
-    if TOKEN in files:
-        print("Silinecek yerel GitHub anahtarı:",TOKEN)
     print("Mevcut yedekler korunacak. Yeni yedek oluşturulmayacak.")
-    external=files+[UNIT,STATE,ROOT/"update.sh",drop]+scheduler
+    external=[UNIT,STATE,ROOT/"update.sh",drop]+scheduler
     reject_mounts(external)
     if input(paint("Devam etmek için KALDIR yazın > ",33)).strip()!="KALDIR":
         print("Kaldırma iptal edildi.")
@@ -1042,7 +1028,7 @@ def uninstall():
     command("systemctl","disable",UNIT.name)
     for path in targets:
         remove(path)
-    for path in files+databases_to_remove:
+    for path in databases_to_remove:
         path.unlink(missing_ok=True)
     for path in scheduler:
         path.unlink()
@@ -1053,8 +1039,6 @@ def uninstall():
     command("systemctl","daemon-reload")
     empty_directory(db)
     empty_directory(data)
-    if TOKEN in files:
-        empty_directory(TOKEN.parent)
     (STATE/"lock").unlink(missing_ok=True)
     empty_directory(STATE)
     (ROOT/"update.sh").unlink()

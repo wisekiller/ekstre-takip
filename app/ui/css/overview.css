@@ -249,7 +249,9 @@
     color:var(--primary); background:rgba(var(--bs-primary-rgb),.12);
 }
 .history-range {display:flex; align-items:center; gap:6px; min-width:0}
-#historyReset {flex:none; width:36px; height:36px; padding:0; border:0; color:var(--text-secondary); font-size:18px}
+#historyReset {flex:none; width:36px; height:40px; padding:0; border:0; color:var(--text-secondary); font-size:18px}
+#historyReset:not([hidden]),#historyReset .bi,#historyRange .bi {display:grid; place-items:center; line-height:1}
+#historyReset .bi::before,#historyRange .bi::before {display:block; vertical-align:middle}
 #historyReset:disabled {opacity:.45}
 #historyReset:is(:hover,:focus-visible) {background:var(--hover); color:var(--primary)}
 #historyRange:not([hidden]) {
@@ -257,8 +259,8 @@
     background:var(--input); border:1px solid var(--border); border-radius:10px; color:var(--text-secondary);
 }
 #historyRange .bi {color:inherit}
-#historyRange:is(:hover,:focus-visible) .bi {color:var(--primary)}
-#historyRange:is(:hover,[aria-expanded="true"]) {border-color:var(--primary)}
+#historyRange:is(:hover,:focus-visible,[aria-expanded="true"]) {border-color:var(--primary)}
+#historyRange:is(:hover,:focus-visible,[aria-expanded="true"]) .bi {color:var(--primary)}
 #historyPicker {
     width:560px; max-height:max(120px,calc(100dvh - 210px)); overflow-y:auto;
     --bs-dropdown-spacer:6px; color:var(--text); background:var(--card);
@@ -286,22 +288,48 @@
     color:var(--success-text); background:var(--success-bg); border:1px solid var(--success-border);
 }
 #historyPaid {overflow-wrap:anywhere}
+#historyMissing {
+    padding:0; border:0; border-bottom:1px dotted currentColor; background:none;
+    color:inherit; font:inherit; cursor:help;
+}
+#historyMissing:is(:hover,:focus-visible) {color:var(--primary)}
+.history-missing-tooltip .tooltip-inner {
+    width:max-content; max-width:calc(100vw - 24px); white-space:pre-line;
+    pointer-events:none; font-variant-numeric:tabular-nums;
+}
+.history-missing-tooltip .tooltip-inner::first-line {font-weight:700; line-height:2}
 #cardHistoryModal .badge {font-size:12px; padding:6px 10px; font-weight:600}
 #historyStatus:not(.history-settled) {color:var(--danger-text); background:var(--danger-bg); border:1px solid var(--danger-border)}
 #historyStatus::before {content:""; display:inline-block; width:7px; height:7px; background:currentColor; border-radius:50%; margin-right:6px}
-#historyBars {
-    position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(32px,1fr);
-    height:clamp(128px,21vh,208px); margin:20px 0 36px; width:max-content; min-width:100%;
-    border-bottom:1px solid var(--border);
+.debt-graph figcaption {margin-top:-6px}
+.history-views {
+    border:1px solid var(--border); border-radius:10px; background:var(--card); padding:3px; gap:2px;
+}
+.history-views .btn {
+    display:grid; place-items:center; width:36px; height:32px; color:var(--muted); font-size:16px; border-radius:7px;
+}
+.history-views .btn:hover {background:var(--hover); color:var(--text)}
+.history-views .btn[aria-pressed="true"] {background:rgba(var(--bs-primary-rgb),.16); color:var(--primary)}
+.history-views .btn:focus-visible {outline:2px solid var(--primary)}
+.history-plot {
+    --chart-ease:cubic-bezier(.22,1,.36,1);
+    position:relative; margin:30px 0 42px; min-width:0;
     background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),var(--border-light) 0 25%);
+    border-bottom:1px solid var(--border);
+}
+#historyBars {
+    position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
+    height:clamp(128px,21vh,208px);
 }
 #historyBars button {
     position:relative; display:flex; flex-direction:column; align-items:center; justify-content:end;
     border:0; background:none; border-radius:6px; padding:0; min-width:0; color:var(--muted);
 }
 #historyBars small {position:absolute; top:calc(100% + 8px); font-size:12px; line-height:1.25; white-space:pre}
+#historyBars.compact-labels button:first-child small {left:0}
+#historyBars.compact-labels button:last-child small {right:0}
 #historyBars span {
-    width:min(62%,36px); min-height:3px; border-radius:6px 6px 0 0;
+    width:min(62%,36px); height:var(--bar-height,0%); min-height:3px; border-radius:6px 6px 0 0;
     background:rgba(var(--bs-primary-rgb),.45); border:1px solid rgba(var(--bs-primary-rgb),.8);
 }
 #historyBars button:is(:hover,:focus-visible,[aria-pressed="true"]) {color:var(--primary); font-weight:700}
@@ -311,6 +339,29 @@
 #historyBars button.history-missing span {
     min-height:0; border:0; border-top:2px dashed currentColor; background:none; box-shadow:none;
 }
+#historyCurve {display:none; position:absolute; inset:0; width:100%; height:100%; pointer-events:none; color:var(--primary)}
+.is-trend #historyCurve {display:block}
+.is-trend #historyBars button:not(.history-missing) span {
+    position:absolute; bottom:calc(var(--dot-height) - 5px); width:10px; height:10px;
+    border-radius:50%; background:var(--input); border:2px solid var(--primary);
+}
+.is-trend #historyBars button:not(.history-missing):is(:hover,:focus-visible,[aria-pressed="true"]) span {
+    background:var(--primary); box-shadow:0 0 0 5px rgba(var(--bs-primary-rgb),.2);
+}
+@media (prefers-reduced-motion:no-preference){
+    .history-plot:not(.is-trend) #historyBars button:not(.history-missing) span {
+        transform-origin:bottom; animation:history-grow .65s var(--chart-ease) var(--delay) backwards;
+    }
+    .is-trend #historyCurve {animation:history-draw .9s var(--chart-ease)}
+    .is-trend #historyTrendArea {animation:history-fade .7s ease .25s backwards}
+    .is-trend #historyBars button:not(.history-missing) span {
+        animation:history-dot .42s var(--chart-ease) calc(.22s + var(--delay)) backwards;
+    }
+}
+@keyframes history-grow {from {transform:scaleY(0)}}
+@keyframes history-draw {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+@keyframes history-fade {from {opacity:0}}
+@keyframes history-dot {from {transform:scale(0); opacity:0}}
 #cardHistoryModal table {
     font-size:14px; --bs-table-bg:transparent; --bs-table-color:var(--text-secondary); --bs-table-border-color:var(--border-light);
 }
@@ -343,7 +394,7 @@
     #cardHistoryModal td:nth-child(-n+2) {white-space:nowrap}
     #historyPaid {margin-left:auto}
     #cardHistoryModal :is(.modal-title,.history-paid h3) {font-size:16px!important}
-    #historyBars {grid-auto-columns:minmax(24px,1fr); height:132px}
+    #historyBars {height:132px}
 }
 @media(max-width:479px){
     #cardHistoryModal .modal-body {padding:10px!important}
@@ -369,10 +420,11 @@
     .top-search-box input::placeholder {font-size:13px}
 }
 @media(max-width:359px){
+    .debt-graph h3 {font-size:14px!important}
+    .history-views .btn {width:32px}
     #historyRange:not([hidden]) {padding-inline:6px; font-size:12px}
     #historyReset {width:30px}
     #cardHistoryModal .debt-graph {padding-inline:8px!important}
-    #historyBars {grid-auto-columns:minmax(21px,1fr)}
     #historyBars small {font-size:9px}
     #cardHistoryModal .history-paid h3 {font-size:14px!important}
 }

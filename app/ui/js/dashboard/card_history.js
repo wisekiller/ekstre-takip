@@ -8,9 +8,51 @@ function selectedPayments(months){
     const records=months.flatMap(month=>month.records);
     const known=records.filter(record=>record.payment!=null);
     return {
-        count:records.length, known:known.length,
+        count:records.length,
+        missing:months.slice().reverse().flatMap(month=>month.records
+            .filter(record=>record.payment==null).map(record=>({period:period(month),cut:record.cut}))),
         paid:known.length?known.reduce((sum,record)=>sum+record.payment,0):null
     };
+}
+
+function showPaymentSummary(totals){
+    const missing=totals.missing;
+    const hint=el("historyMissing");
+    bootstrap.Tooltip.getInstance(hint)?.dispose();
+    el("historyPaid").textContent=totals.paid===null?"—":money(totals.paid);
+    el("historyCount").textContent=totals.count+" ekstre";
+    el("historyMissingGroup").hidden=!missing.length;
+    if(!missing.length)return;
+    hint.textContent=missing.length+" ödeme tutarı eksik";
+    // Uzun listelerde kesim tarihlerini ikişerli göster.
+    const lines=missing.length<=10
+        ?missing.map(item=>item.period+" · "+item.cut)
+        :Array.from({length:Math.ceil(missing.length/2)},(_,i)=>
+            missing.slice(i*2,i*2+2).map(item=>item.cut).join("  ·  "));
+    new bootstrap.Tooltip(hint,{
+        trigger:"hover focus",container:"body",placement:"bottom",animation:false,
+        customClass:"app-tooltip history-missing-tooltip",
+        title:"Ödeme tutarı eksik ekstreler\n"+lines.join("\n")
+    });
+}
+
+function fitMonthLabels(bars){
+    const count=bars.childElementCount;
+    if(!count||!bars.clientWidth)return;
+    // Tüm aylar seçilebilir kalır. Dar alanda ilk ve son etiket daima görünür.
+    const spacing=bars.clientWidth<360?26:32;
+    const step=Math.ceil(spacing*count/bars.clientWidth);
+    const slots=Math.min(count,Math.max(2,1+Math.floor((count-1)/step)));
+    const visible=new Set([0]);
+    for(let i=1;i<slots;i++)visible.add(Math.round(i*(count-1)/(slots-1)));
+    bars.classList.toggle("compact-labels",slots<count);
+    Array.from(bars.children).forEach((button,i)=>button.lastElementChild.hidden=!visible.has(i));
+}
+
+function setChartView(trend){
+    el("historyBars").parentElement.classList.toggle("is-trend",trend);
+    el("historyColumns").setAttribute("aria-pressed",String(!trend));
+    el("historyTrend").setAttribute("aria-pressed",String(trend));
 }
 
 function renderHistory(months){
@@ -20,6 +62,7 @@ function renderHistory(months){
     bars.replaceChildren();
     list.replaceChildren();
     const max=Math.max(1,...months.map(month=>month.debt));
+    const points=[];
     function select(column){
         bars.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
         column.setAttribute("aria-pressed","true");
@@ -28,13 +71,8 @@ function renderHistory(months){
             row.classList.toggle("is-selected",selected);
             row.querySelector("button").setAttribute("aria-pressed",String(selected));
         }
-        const frame=bars.parentElement;
-        const x=column.offsetLeft;
-        if(x<frame.scrollLeft||x+column.offsetWidth>frame.scrollLeft+frame.clientWidth){
-            frame.scrollLeft=x-(frame.clientWidth-column.offsetWidth)/2;
-        }
     }
-    for(const month of months){
+    for(const [index,month] of months.entries()){
         const column=document.createElement("button");
         column.type="button";
         column.dataset.month=month.key;
@@ -49,10 +87,17 @@ function renderHistory(months){
             select(column);
         });
         column.classList.toggle("history-missing",month.debt===null);
-        bar.style.height=100*month.debt/max+"%";
+        if(month.debt!==null){
+            const ratio=month.debt/max;
+            const height=6+88*ratio;
+            points.push({x:100*(index+.5)/months.length,y:100-height});
+            bar.style.setProperty("--bar-height",100*ratio+"%");
+            bar.style.setProperty("--dot-height",height+"%");
+            bar.style.setProperty("--delay",index*Math.min(35,390/months.length)+"ms");
+        }
         column.append(bar,label);
         bars.append(column);
-        new bootstrap.Tooltip(column,{title:text,customClass:"app-tooltip",trigger:"hover",container:"body",animation:false});
+        new bootstrap.Tooltip(column,{title:text,customClass:"app-tooltip",trigger:"hover focus",container:"body",animation:false});
         const group=[];
         for(const item of month.records){
             const row=document.createElement("tr");
@@ -79,6 +124,11 @@ function renderHistory(months){
         }
         list.prepend(...group);
     }
+    fitMonthLabels(bars);
+    // Eksik aylar için sıfır değer üretmeden, yalnız bilinen tutarları birleştir.
+    const line=points.map(({x,y},i)=>(i?"L":"M")+x+" "+y).join(" ");
+    el("historyTrendLine").setAttribute("d",line);
+    el("historyTrendArea").setAttribute("d",points.length<2?"":line+" L"+points.at(-1).x+" 100 L"+points[0].x+" 100 Z");
     select(bars.children[months.findLastIndex(month=>month.records.length)]);
 }
 
@@ -174,6 +224,10 @@ export function initializeCardHistory(){
     const setRange=setupMonthPicker(modal,load);
     const status=el("historyStatus");
     const reset=el("historyReset");
+    const bars=el("historyBars");
+    new ResizeObserver(()=>fitMonthLabels(bars)).observe(bars);
+    el("historyColumns").addEventListener("click",()=>setChartView(false));
+    el("historyTrend").addEventListener("click",()=>setChartView(true));
     let pending,url;
     async function load(query=""){
         pending?.abort();
@@ -194,9 +248,7 @@ export function initializeCardHistory(){
             const totals=query?selectedPayments(months):annual;
             el("historyPaidTitle").textContent=query?
                 "Seçili dönemde ("+range+") toplam ödenen":"Son 1 yılda toplam ödenen";
-            el("historyPaid").textContent=totals.paid===null?"—":money(totals.paid);
-            const missing=totals.count-totals.known;
-            el("historyCount").textContent=totals.count+" ekstre"+(missing?" · "+missing+" ödeme tutarı eksik":"");
+            showPaymentSummary(totals);
             reset.hidden=false;
             reset.disabled=!query;
             summary.hidden=false;
@@ -218,8 +270,12 @@ export function initializeCardHistory(){
         el("historyRange").focus();
         load();
     });
-    modal.addEventListener("hide.bs.modal",()=>pending?.abort());
+    modal.addEventListener("hide.bs.modal",()=>{
+        pending?.abort();
+        bootstrap.Tooltip.getInstance(el("historyMissing"))?.dispose();
+    });
     modal.addEventListener("show.bs.modal",event=>{
+        setChartView(false);
         const row=event.relatedTarget.closest(".statement-row");
         url="/statements/"+row.dataset.statementId+"/year-history";
         el("cardHistoryTitle").textContent="Kart geçmişi";

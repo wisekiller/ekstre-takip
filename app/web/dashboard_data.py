@@ -67,7 +67,7 @@ def card_year_history(session, statement_id, today, last=None, count=12):
     # Son 12 kesim ayının özeti, grafik için seçilen tarihlerden bağımsızdır.
     first_year, first_index = divmod(today.year * 12 + today.month - 12, 12)
     first_day = f"{first_year:04d}-{first_index + 1:02d}-01"
-    annual = {"count": 0, "known": 0, "paid": None}
+    annual = {"count": 0, "known": 0, "paid": None, "missing": []}
     current_day = today.isoformat()
     year, month = (last.year, last.month) if last else map(int, rows[0].statement_date[:7].split("-"))
     months = {}
@@ -83,6 +83,9 @@ def card_year_history(session, statement_id, today, last=None, count=12):
             if cents is not None:
                 annual["known"] += 1
                 annual["paid"] = (annual["paid"] or 0) + cents
+            else:
+                annual["missing"].append({"period": format_period(row.statement_date),
+                                          "cut": format_date_display(row.statement_date)})
         bucket = months.get(row.statement_date[:7])
         if not bucket:
             continue
