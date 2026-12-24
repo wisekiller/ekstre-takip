@@ -192,7 +192,7 @@ th.sortable.sort-active .sort-icon{color:#60a5fa;opacity:1}
 #diskUsageContent {container-type:inline-size; color:var(--muted); font-size:12px}
 #diskUsageContent strong,.disk-account-table caption {color:var(--text); font-size:14px; font-weight:700}
 .disk-overview {
-    display:flex; align-items:center; gap:28px; padding:14px 30px 14px 26px;
+    display:flex; align-items:center; gap:28px; padding:10px 30px 10px 26px;
     border:1px solid var(--border); border-radius:12px; background:var(--input);
 }
 .disk-ring {display:grid; place-items:center; flex:none; width:132px; text-align:center}
@@ -209,9 +209,9 @@ th.sortable.sort-active .sort-icon{color:#60a5fa;opacity:1}
 @keyframes disk-fill {from {stroke-dashoffset:100}}
 .disk-capacity {flex:1; min-width:0; padding-left:30px; border-left:1px solid var(--border)}
 #diskUsageContent .disk-capacity>strong {font-size:15px}
-.disk-totals,.disk-files {display:grid; grid-template-columns:repeat(3,minmax(0,1fr))}
+.disk-totals {display:grid; grid-template-columns:repeat(3,minmax(0,1fr))}
 .disk-totals {margin:12px 0}
-.disk-totals>div+div,.disk-files>div+div {border-left:1px solid var(--border); padding-left:28px}
+.disk-totals>div+div {border-left:1px solid var(--border); padding-left:28px}
 .disk-totals>div:nth-child(-n+2)::before {
     content:""; display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:#4896fa;
 }
@@ -219,8 +219,10 @@ th.sortable.sort-active .sort-icon{color:#60a5fa;opacity:1}
 #diskUsageContent .disk-totals strong {display:block; font-size:20px}
 .disk-path {font-size:11px; overflow-wrap:anywhere}
 .disk-path span {color:var(--text-secondary); font-family:var(--bs-font-monospace); margin-left:6px}
-.disk-files {padding:16px 8px; border-bottom:1px solid var(--border-light); margin-bottom:8px}
-.disk-files>div {display:flex; align-items:center; gap:16px; font-size:11px}
+.disk-files {display:grid; grid-template-columns:1.15fr .95fr 1fr 1.1fr; padding:12px 0; border-bottom:1px solid var(--border-light); margin-bottom:8px}
+.disk-files>div {display:flex; align-items:center; gap:9px; font-size:11px}
+.disk-files>div+div {border-left:1px solid var(--border); padding-left:12px}
+.disk-files strong {font-variant-numeric:tabular-nums}
 .disk-files i {font-size:21px; color:var(--primary)}
 .disk-account-table {--bs-table-bg:transparent; --bs-table-color:var(--text-secondary); --bs-table-border-color:var(--border-light); font-size:12px}
 .disk-account-table th {font-weight:600; overflow-wrap:anywhere}
@@ -231,9 +233,11 @@ th.sortable.sort-active .sort-icon{color:#60a5fa;opacity:1}
 @container (max-width:680px) {
     .disk-overview {gap:14px; padding:14px}
     .disk-ring {width:110px}
-    .disk-capacity,.disk-totals>div+div,.disk-files>div+div {padding-left:12px}
+    .disk-capacity,.disk-totals>div+div {padding-left:12px}
     #diskUsageContent .disk-totals strong {font-size:16px}
-    .disk-files>div {gap:8px}
+    .disk-files {grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:14px}
+    .disk-files>div {gap:8px; align-items:flex-start}
+    .disk-files>div:nth-child(odd) {border:0; padding:0}
 }
 @container (max-width:540px) {
     .disk-overview {flex-direction:column; padding:12px 6px; gap:8px}
@@ -242,11 +246,9 @@ th.sortable.sort-active .sort-icon{color:#60a5fa;opacity:1}
     .disk-totals>div+div {padding:0}
     .disk-totals>div:nth-child(-n+2)::before {display:none}
     #diskUsageContent .disk-totals strong {font-size:14px}
-    .disk-files {grid-template-columns:1fr; gap:8px; padding:12px 0}
-    .disk-files>div+div {border:0; padding:0}
-    .disk-files>div>div {flex:1; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px}
-    .disk-files br {display:none}
-    .disk-files strong {margin-left:auto}
+    .disk-files>div {gap:4px; flex-direction:column; align-items:center; text-align:center}
+    #diskUsageContent .disk-files strong {font-size:12px}
+    .disk-files>div:nth-child(even) {padding-left:8px}
     .disk-files i {font-size:16px}
     .disk-account-table thead {position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden}
     .disk-account-table tbody tr {display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--border-light); padding-bottom:8px}
@@ -648,9 +650,6 @@ body{line-height:1.5;-webkit-font-smoothing:antialiased}
 .notification-statement{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-left:0}
 .notification-statement-name{min-width:0;flex:1}
 .notification-statement.needs-review>span:first-child{color:#fca5a5;font-weight:400}
-.parameter-number-control-wrap{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;gap:4px}
-.parameter-number-control-wrap>em{color:#8da5bd;font-size:11px;font-style:normal}
-.parameter-number-control{width:124px}
 .result-review-reason{color:#fca5a5}
 
 
@@ -674,7 +673,7 @@ body{line-height:1.5;-webkit-font-smoothing:antialiased}
     .modal-dialog{margin:6px}.modal-header,.modal-footer,.modal-body{padding:13px}
 }
 .settings-section-compact{align-self:start}
-.card-owner-editor{margin-top:10px;padding:12px;border:1px solid var(--border-light);border-radius:10px;background:#101827}
+.settings-option-editor{margin-top:10px;padding:12px;border:1px solid var(--border-light);border-radius:10px;background:#101827}
 .card-owner-row{display:grid;grid-template-columns:minmax(120px,2fr) minmax(72px,1fr) minmax(105px,2fr) auto;align-items:end;gap:8px}
 .card-owner-row label,.owner-bank-field{display:block;min-width:0}
 .card-owner-row .settings-inline-action{height:var(--control-height);width:var(--control-height);border-radius:var(--field-radius)}

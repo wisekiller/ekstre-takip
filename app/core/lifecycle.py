@@ -32,7 +32,7 @@ from app.core.locking import file_lock, release_file_lock, try_file_lock
 from app.core.permissions import Feature
 from app.core.system_log import event, logging_session
 from app.integrations.gemini import GeminiPermanentError
-from app.integrations.telegram import ensure_telegram_webhook
+from app.integrations.telegram import ensure_telegram_webhook, telegram_is_configured
 from app.jobs.queue import (
     FeatureDeniedError,
     QueueFullError,
@@ -281,7 +281,7 @@ def maintenance_tick(app: FastAPI):
             pass
         except Exception:
             logging.getLogger(__name__).exception("Planlı mail taraması kontrolü başarısız oldu.")
-        if app.state.scheduler_lock is not None and integration_settings()["telegram_bot_token"]:
+        if app.state.scheduler_lock is not None and telegram_is_configured():
             try:
                 ensure_telegram_webhook()
             except Exception:

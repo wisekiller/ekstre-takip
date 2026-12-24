@@ -242,7 +242,7 @@ def load_settings() -> AppSettings:
         max_mail_mb=_integer("MAX_MAIL_MB"),
         max_attachment_mb=_integer("MAX_ATTACHMENT_MB"),
         max_telegram_file_mb=_integer("MAX_TELEGRAM_FILE_MB"),
-        pdf_max_pages=_integer("PDF_MAX_PAGES"),
+        pdf_max_pages=DEFAULTS["PDF_MAX_PAGES"],
         pdf_timeout_seconds=_integer("PDF_TIMEOUT_SECONDS"),
         ocr_stage_timeout_seconds=_integer("OCR_STAGE_TIMEOUT_SECONDS"),
         ocr_language=_text("OCR_LANGUAGE"),

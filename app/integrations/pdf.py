@@ -284,7 +284,6 @@ def _read_result(stdout, mode):
 
 
 def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
-    from app.core.account_settings import pdf_page_limit
     from app.jobs.queue import JobCancelledError
 
     if mode == "ocr":
@@ -296,7 +295,7 @@ def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
             "-m",
             "app.integrations.pdf",
             str(Path(file_path).absolute()),
-            str(pdf_page_limit()),
+            str(MAX_PDF_PAGES),
             mode,
         ],
         cwd=str(PROJECT_ROOT),

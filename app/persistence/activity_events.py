@@ -22,7 +22,12 @@ LEGACY = {
     "statement": ("Ekstre", "PDF", "Ödeme", "Yükleme"),
     "card": ("Kart takibi", "Kart-banka", "Ekstre takibi"),
     "system": ("Bildirim",),
-    "settings": ("Hesap ayarları", "Parametre ayarları", "Entegrasyon ayarları"),
+    "settings": (
+        "Hesap ayarları",
+        "Parametre ayarları",
+        "Çalışma tercihleri",
+        "Entegrasyon ayarları",
+    ),
     "users": ("Kullanıcı",),
 }
 EVENTS = {
@@ -64,7 +69,7 @@ EVENTS = {
     "card.mapping": ("card", "Kart-banka eşlemesi silindi"),
     "notice.read": ("system", "Bildirimler okundu"),
     "settings.account": ("settings", "Hesap ayarları güncellendi"),
-    "settings.parameters": ("settings", "Parametre ayarları güncellendi"),
+    "settings.parameters": ("settings", "Çalışma tercihleri güncellendi"),
     "settings.integrations": ("settings", "Entegrasyon ayarları güncellendi"),
     "user.created": ("users", "Kullanıcı oluşturuldu"),
     "user.status": ("users", "Kullanıcı durumu güncellendi"),
@@ -136,6 +141,7 @@ SETTINGS_LABELS = {
     "email_password": "Mail parolası",
     "mail_folder": "Mail klasörü",
     "gemini_api_key": "Gemini anahtarı",
+    "telegram_enabled": "Telegram entegrasyonu",
     "telegram_bot_token": "Telegram botu",
     "telegram_chat_id": "Telegram sohbeti",
     "app_name": "Panel adı",

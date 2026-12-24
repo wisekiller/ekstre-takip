@@ -9,7 +9,7 @@
     {% endif %}
     <div class="field-group">
         <span class="field-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
-        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% endif %} autocomplete="off">
+        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% elif name == "mail_folder" %} required pattern=".*\S.*"{% endif %} autocomplete="off">
         {% if kind == "password" %}
         <button class="password-toggle" type="button" data-integration-secret="{{ name }}" aria-label="{{ label }} göster" aria-pressed="false" title="Göster"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
         {% endif %}
@@ -30,20 +30,33 @@
                 {% endif %}
                 {{ integration_field("IMAP e-posta adresi", "email_user", "bi-person") }}
                 {{ integration_field("IMAP uygulama parolası", "email_password", "bi-key", "password", "Gmail’e girişte kullandığınız parolayı girmeyin. Google hesabınızdan oluşturduğunuz uygulama parolasını kullanın.") }}
-                {{ integration_field("Mail klasörü", "mail_folder", "bi-folder") }}
-                {{ integration_field("Telegram sohbet kimliği", "telegram_chat_id", "bi-chat-dots") }}
-                {{ integration_field("Telegram bot anahtarı", "telegram_bot_token", "bi-telegram", "password") }}
+                {{ integration_field("Mail klasörü", "mail_folder", "bi-folder", help="Gmail’de ekstrelerinizi topladığınız klasörün veya etiketin adını girin. Boş bırakmayın. Seçtiğiniz klasördeki tüm iletiler taranır.") }}
             </div>
             <p id="gmailAddressError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>
             <div class="settings-option-row mt-3">
+                <div class="settings-option-icon"><i class="bi bi-telegram" aria-hidden="true"></i></div>
+                <div class="settings-option-copy"><strong>Telegram entegrasyonu</strong><small id="telegramHint">Bildirimleri almak ve botunuzla mesajlaşmak için Telegram hesabınızı bağlayın. Varsayılan olarak kapalıdır.</small></div>
+                <div class="form-check form-switch settings-option-switch">
+                    <input type="checkbox" class="form-check-input" id="telegramEnabled" role="switch" aria-controls="telegramEditor" aria-describedby="telegramHint">
+                    <label class="visually-hidden" for="telegramEnabled">Telegram entegrasyonu</label>
+                </div>
+            </div>
+            <div id="telegramEditor" class="settings-option-editor" hidden>
+                <div class="row g-3">
+                    {{ integration_field("Telegram sohbet kimliği", "telegram_chat_id", "bi-chat-dots") }}
+                    {{ integration_field("Telegram bot anahtarı", "telegram_bot_token", "bi-telegram", "password") }}
+                </div>
+                <p class="small text-secondary mt-2 mb-0">Bağlantıyı kapattığınızda kayıtlı bilgileriniz korunur.</p>
+            </div>
+            <div class="settings-option-row mt-3">
                 <div class="settings-option-icon"><i class="bi bi-credit-card"></i></div>
-                <div class="settings-option-copy"><strong>Kart sahipleri</strong><small>Kartlara verdiğiniz adları ekstre listesinde gösterir.</small></div>
+                <div class="settings-option-copy"><strong>Kart sahipleri</strong><small>Kartlara verdiğiniz adları ekstre listesinde gösterir. Varsayılan olarak kapalıdır.</small></div>
                 <div class="form-check form-switch settings-option-switch">
                     <input type="checkbox" class="form-check-input" id="cardOwnersEnabled" role="switch" aria-controls="cardOwnerEditor">
                     <label class="visually-hidden" for="cardOwnersEnabled">Kart sahiplerini göster</label>
                 </div>
             </div>
-            <div id="cardOwnerEditor" class="card-owner-editor" hidden>
+            <div id="cardOwnerEditor" class="settings-option-editor" hidden>
                 <p class="small text-secondary mb-2">Bankayı seçin, kartın son dört hanesini ve adını girip artıya basın.</p>
                 <div id="cardOwnerRows" class="d-grid gap-2"></div>
                 <p id="cardOwnerError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>

@@ -89,14 +89,19 @@ cd /opt/ekstre-takip
 bash update.sh
 ```
 
-| Seçim | İşlem |
+Linux bakım menüsü açıldığında GitHub’daki son kararlı sürümü kontrol eder. Güncelleme kendiliğinden kurulmaz. GitHub’a erişilemese de diğer menü seçenekleri çalışır.
+
+| Linux | İşlem |
 | --- | --- |
-| 1 | Güncellemeleri kontrol et |
-| 2 | GitHub’dan güncelle |
-| 3 | Yedekten geri yükle |
-| 4 | Sistem kontrolü |
-| 5 | Uygulamayı kaldır |
+| 1 | GitHub’dan güncelle, aynı sürümde uygulamayı onar veya bağlantıyı yeniden dene |
+| 2 | Yedekten geri yükle |
+| 3 | Sistem kontrolü |
+| 4 | Uygulamayı kaldır (`KALDIR` onayı gerekir) |
 | 0 | Çıkış |
+
+**Onarım ve yerel değişiklikler.** İlk seçenek kurulu sürümün GitHub paketini indirir. `app/` ve `update.sh` dosyalarını SHA-256 ile karşılaştırır ve Python paketlerini kontrol eder. Onarımda eksikleri tamamlayıp değişikliklerini koruyabilirsin. Paket farkı varsa Python ortamı da yenilenir. Değiştirilmiş dosyaların üzerine yazılabilmesi için güncellemede ve onarımda `ONAYLA` yazman gerekir. Eklediğin dosyalar korunur. Yeni sürümle yol çakışırsa işlem durur. Kurulu sürüm doğrulanamazsa veya orijinal paketi indirilemezse dosyalar değiştirilmez.
+
+**Kurtarma.** Yarım kalan işlem uyarısı alırsan kurulum dizininde `bash update.sh --recover` çalıştır. Temel dosyaları eksik bir kurulumun `partial_` arşivi ayrı saklanır. Menüden geri yüklenemez ve son iki otomatik yedeğin yerini almaz.
 
 Güncelleme öncesinde otomatik yedek alınır. Son iki yedek Windows’ta `%LOCALAPPDATA%\EkstreTakip-Backups`, Linux’ta `/opt/ekstre-takip-backups/` dizininde saklanır.
 
@@ -205,14 +210,19 @@ cd /opt/ekstre-takip
 bash update.sh
 ```
 
-| Option | Action |
+The Linux maintenance menu checks GitHub for the latest stable release when it opens. Updates require confirmation. Other menu options remain available offline.
+
+| Linux | Action |
 | --- | --- |
-| 1 | Check for updates |
-| 2 | Update from GitHub |
-| 3 | Restore from a backup |
-| 4 | Run a system check |
-| 5 | Uninstall the app |
+| 1 | Update from GitHub, repair the current version or retry the connection |
+| 2 | Restore from a backup |
+| 3 | Run a system check |
+| 4 | Uninstall the app (requires `KALDIR`) |
 | 0 | Exit |
+
+**Repair and local changes.** Option 1 downloads the installed release, compares `app/` and `update.sh` against it using SHA-256 and checks Python dependencies. You can restore missing files while keeping edits. The Python environment is rebuilt if dependencies differ. Both updates and repairs require typing `ONAYLA` to overwrite edits. Added files are preserved. Conflicting paths, an unknown installed version or an unavailable original package stop the operation.
+
+**Recovery.** If maintenance was interrupted, run `bash update.sh --recover` from the installation directory. Archives of incomplete installations marked `partial_` are stored separately, cannot be restored from the menu and do not replace the two latest automatic backups.
 
 The app creates a backup before each update. It keeps the two most recent backups in `%LOCALAPPDATA%\EkstreTakip-Backups` on Windows and `/opt/ekstre-takip-backups/` on Linux.
 

@@ -120,10 +120,12 @@ def detect_installation():
             f"{name} için beklenen Python ortamı: {PY.parents[1]}")
 
 
-def require_runtime():
+def require_runtime(*, repair=False):
     require(PY.is_file(), f"Python bulunamadı: {PY}")
-    for path in (ROOT/"app",ROOT/".env",requirements(ROOT),PY.parents[1]):
+    for path in (ROOT/"app",ROOT/".env",PY.parents[1]):
         trusted(path)
+    if not repair or requirements(ROOT).exists():
+        trusted(requirements(ROOT))
 
 
 def service(action):
@@ -159,9 +161,29 @@ def version(directory):
     return match[1]
 
 
-def layout():
+def layout(reference=None):
     # .env bir kabuk betiği değildir. Uygulamanın gerçek yol çözümlemesini kullan.
-    raw = command(PY, "-B", "-c", """
+    if reference is not None:
+        # Yerel modüller eksikse aynı sürümün doğrulanmış kodunu ve gerçek kurulum kökünü kullan.
+        raw = command(PY, "-I", "-B", "-c", """
+import json, sys
+from pathlib import Path
+from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
+root = Path(sys.argv[1])
+load_dotenv(root/".env", override=False)
+sys.path.insert(0,sys.argv[2])
+from app.core.config import SETTINGS
+from app.persistence.database_layout import account_database_path
+url=make_url(SETTINGS.database_url)
+if url.get_backend_name()!="sqlite" or url.database in (None, "", ":memory:"):
+    raise ValueError()
+main=root/url.database
+print(json.dumps([str(p) for p in (main,account_database_path(main,0).parent,
+     root/SETTINGS.uploads_dir,root/SETTINGS.locks_dir)]))
+""", ROOT, reference, capture=True)
+    else:
+        raw = command(PY, "-B", "-c", """
 import json
 from app.core.config import SETTINGS, PROJECT_ROOT
 from app.persistence.database import account_database_path, engine, main_database_path
@@ -328,12 +350,13 @@ def metadata(paths, targets):
                 layout=list(map(str,paths)), databases=db_names)
 
 
-def verify(folder, paths):
+def verify(folder, paths, *, partial=False):
     info = json.loads((folder/"manifest.json").read_text(encoding="utf8"))
     require(info.get("service", "ekstre.service") == UNIT.name, "Yedek başka bir servise ait.")
     require(info["format"]==1 and info["root"]==str(ROOT) and info["layout"]==list(map(str,paths)),
             "Yedeğin kurulum veya veri yolları bu sistemle uyuşmuyor.")
-    check_code(folder)
+    if not partial:
+        check_code(folder)
     require((folder/".env").is_file() and (folder/"unit").is_file()
             and info["version"]==version(folder) and info["databases"], "Yedek eksik.")
     for name in info["databases"]:
@@ -365,7 +388,14 @@ def rotate():
 
 
 def snapshot(kind, paths, targets, folder):
-    print("Yedek oluşturuluyor. Arşiv ve SQLite dosyaları denetlenecek…")
+    print(paint("Yedek oluşturuluyor. Arşiv ve SQLite dosyaları denetlenecek…"))
+    if kind=="auto":
+        try:
+            check_code(ROOT)
+        except RuntimeError:
+            # Eksik kurulumu arşivle, fakat geri yüklenebilir iki yedeği koru.
+            kind="partial"
+            print(paint("Eksik kurulum arşivi ayrı saklanacak. Geri yükleme listesine eklenmeyecek.",33))
     items = list(inventory(targets, paths[3]))
     size = sum(p.stat().st_size+1024 for _,p in items)
     space(STORE, 2*size)
@@ -384,11 +414,12 @@ def snapshot(kind, paths, targets, folder):
                 tar.add(path, key, recursive=False)
         fingerprint = digest(archive)
         unpack(archive, folder)
-        require(verify(folder, paths) == info, "Yedek doğrulanamadı.")
+        require(verify(folder, paths, partial=kind=="partial") == info, "Yedek doğrulanamadı.")
         write_file(checksum(final), fingerprint+"  "+name+"\n")
         archive.replace(final)
         sync()
-    print("Doğrulanmış yedek:", final)
+    print(paint("Eksik kurulum arşivi:" if kind=="partial" else "Doğrulanmış yedek:",
+                33 if kind=="partial" else 32), final)
     return final
 
 
@@ -441,7 +472,7 @@ def wait_idle(is_busy):
         time.sleep(5)
 
 
-def pause(paths):
+def pause(paths, reference=None):
     guard()
     active = service("active")
     if active:
@@ -454,7 +485,7 @@ def pause(paths):
             print("Servis durduruluyor…")
             service("stop")
         require(not service("active"), "Servis durdurulamadı.")
-        require(layout() == paths, "Veri yolları değişti. İşlemi yeniden başlatın.")
+        require(layout(reference) == paths, "Veri yolları değişti. İşlemi yeniden başlatın.")
         require(not any(database_check(p, busy_only=True) for p in databases(paths)),
                 "Durdurma sırasında yeni bir iş başladı. İşlemi tekrar deneyin.")
         return state
@@ -589,7 +620,8 @@ def needs_environment(folder):
     missing = sum(name not in installed for name in pins)
     current = sum(installed.get(name)==pin for name,pin in pins.items())
     different = len(pins)-current-missing
-    print(f"Python paketleri   Güncel: {current}   Farklı: {different}   Eksik: {missing}")
+    print("Python paketleri     :",paint(f"Güncel {current}",32),
+          paint(f"Farklı {different}",33 if different else 32),paint(f"Eksik {missing}",31 if missing else 32))
     return bool(different or missing)
 
 
@@ -610,9 +642,7 @@ def apply_changes(state, targets, package, data, wheels, restoring):
     state["phase"]="applying"
     print("Önceki dosyalar korunarak kurulum hazırlanıyor…")
     # Dosya sistemi başına yeterli alan olmadan değişime başlama.
-    if package == ROOT:
-        # Onarımda uygulama kodunu yerine kopyalama. Veriyi önceki halinde koru.
-        targets = {k:v for k,v in targets.items() if k not in CODE}
+    legacy = not (ROOT/"app/requirements.txt").exists()
     amounts={}
     for key,path in targets.items():
         if key=="unit" and not restoring:
@@ -631,12 +661,12 @@ def apply_changes(state, targets, package, data, wheels, restoring):
             continue
         source=(package if key in CODE else data)/key
         if key=="requirements.txt" and not source.exists():
-            if path.exists() and not (ROOT/".git").exists():
+            if path.exists() and legacy and not (ROOT/".git").exists():
                 replace(state,path,None)
             continue
         replace(state,path,source if source.exists() else None)
     if wheels.exists():
-        print("Yeni Python ortamı kuruluyor…")
+        print(paint("Yeni Python ortamı kuruluyor…"))
         replace(state,PY.parents[1],None)
         command("python3","-m","venv",PY.parents[1])
         command(PY,"-m","pip","install","--no-index","--find-links",wheels,
@@ -647,74 +677,167 @@ def apply_changes(state, targets, package, data, wheels, restoring):
         command("systemctl","daemon-reload")
     write_file(STATE/"validating","1")
     (STATE/"blocked").unlink()
-    print("Servis başlatılıyor ve yerel kontroller çalıştırılıyor…")
+    print(paint("Servis başlatılıyor ve yerel kontroller çalıştırılıyor…"))
     start()
     health(strict=True)
     if not state["active"]:
         service("stop")
-    if not restoring and package != ROOT:
+    if not restoring and digest(ROOT/"update.sh") != digest(package/"update.sh"):
         replace(state, ROOT/"update.sh", package/"update.sh")
     sync()
     state["phase"]="committed"
     journal(state)
 
 
-def deploy(path, restore=False, expected=None, approve=None):
-    paths=layout()
-    check_code(ROOT)
-    mapping(paths)
+def release_package(folder, tag):
+    print(paint(f"GitHub • v{tag} indiriliyor ve doğrulanıyor…"))
+    archive = folder.with_suffix(".tar.gz")
+    github("/tarball/v"+tag, archive)
+    folder.mkdir()
+    unpack(archive, folder, release=True)
+    check_code(folder, release=True)
+    require(version(folder)==tag, "Sürüm etiketi paketle uyuşmuyor.")
+    if (folder/"requirements.txt").exists():
+        require(not (folder/"app/requirements.txt").exists(), "İki bağımlılık listesi bulundu.")
+        (folder/"requirements.txt").rename(folder/"app/requirements.txt")
+
+
+def fingerprints(folder):
+    sources = {"app": folder/"app", "update.sh": folder/"update.sh"}
+    files = {key: digest(path) for key, path in inventory(sources, folder/"app/__pycache__")
+             if path.is_file()}
+    # Eski kurulumlarda bağımlılık listesi kökte bulunabilir.
+    legacy = folder/"requirements.txt"
+    if "app/requirements.txt" not in files and legacy.is_file():
+        require(not legacy.is_symlink(), "Bağımlılık listesi bağlantı olamaz.")
+        files["app/requirements.txt"] = digest(legacy)
+    return files
+
+
+def show_files(label, names, color):
+    print(paint(f"{label:<20} : {len(names)}", color))
+    for name in sorted(names):
+        print("  •", "".join(c if c.isprintable() else "?" for c in name))
+
+
+def plan_files(reference, target, repair):
+    original, local = fingerprints(reference), fingerprints(ROOT)
+    missing = original.keys() - local.keys()
+    changed = {k for k in original.keys() & local.keys() if original[k] != local[k]}
+    extra = local.keys() - original.keys()
+    print(paint("Dosya bütünlüğü • SHA-256"))
+    print("Kontrol edilen       :", len(original))
+    print(paint(f"Sağlam               : {len(original)-len(missing)-len(changed)}", 32))
+    show_files("Eksik", missing, 31 if missing else 32)
+    show_files("Değiştirilmiş", changed, 33 if changed else 32)
+    if extra:
+        show_files("Yerel ek dosyalar", extra, 36)
+    for name in sorted(extra):
+        dest = target/name
+        require(not dest.exists() and not any(p.is_file() for p in dest.parents),
+                f"Yerel dosya yeni sürümle çakışıyor: {name!r}. Dosyayı taşıyıp tekrar deneyin.")
+    if not repair:
+        print(paint(f"Güncelleme hedefi    : v{version(reference)} → v{version(target)}"))
+    rebuild = needs_environment(target)
+    if repair and not (missing or changed or rebuild):
+        print(paint("Onarım gerekmiyor.", 32))
+        return None
+    print(paint("İşlem öncesinde otomatik yedek alınacak. Yerel ek dosyalar korunacak."))
+    keep = set(extra)
+    overwrite = bool(changed)
+    if repair:
+        if rebuild:
+            print(paint("Python ortamı da yenilenecek.", 33))
+        allow_keep = (missing or rebuild) and not (rebuild and "app/requirements.txt" in changed)
+        if rebuild and "app/requirements.txt" in changed:
+            print(paint("Paket onarımı için orijinal bağımlılık listesi gerekiyor.",33))
+        if allow_keep:
+            label = "Eksik dosyaları geri getir" if missing else "Python paketlerini onar"
+            print(paint("1  "+label+(" • Değişiklikleri koru" if changed else ""), 32))
+        if changed:
+            print(paint("2  Tüm uygulama dosyalarını orijinal haline getir", 33))
+        print("0  İptal")
+        choice = input(paint("Seçiminiz > ", 33)).strip()
+        if choice=="1" and allow_keep:
+            keep.update(changed)
+            overwrite = False
+        elif choice!="2" or not changed:
+            return None
+    if overwrite:
+        print(paint("DİKKAT • Değiştirilmiş dosyalardaki kişisel düzenlemeler kaybolacak.", 31))
+        if input(paint("Devam etmek için ONAYLA yazın > ", 33)).strip()!="ONAYLA":
+            return None
+    elif not repair and input(paint("Güncelleme başlatılsın mı? [e/H] ", 33)).strip().lower()!="e":
+        return None
+    for name in sorted(keep):
+        source = requirements(ROOT) if name=="app/requirements.txt" else ROOT/name
+        dest = target/name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, dest)
+        require(digest(dest)==local[name], "Yerel dosya değişti. Yeniden deneyin.")
+    return local, rebuild
+
+
+def deploy(path=None, restore=False, expected=None, approve=None):
     with tempfile.TemporaryDirectory(dir=STORE) as tmp:
         tmp=Path(tmp)
         folder=tmp/"package"
-        folder.mkdir()
-        repair = path is None
-        if repair:
-            require(not restore and version(ROOT)==expected, "Onarım sürümü uyuşmuyor.")
-            folder=ROOT
-        elif restore:
+        repair = False
+        fallback = None
+        if restore:
+            folder.mkdir()
             print("Yedek ve SHA-256 özeti doğrulanıyor…")
             require(path in backups() and checksum(path).is_file() and
                     digest(path)==checksum(path).read_text().split()[0], "Yedek SHA-256 doğrulaması başarısız.")
             unpack(path,folder)
+            paths=layout()
             verify(folder,paths)
-        else:
-            print("Sürüm paketi doğrulanıyor…")
-            unpack(path,folder,release=True)
-            check_code(folder,release=True)
-            # GitHub paketinin kökündeki liste eski güncelleyicilerle de uyumludur.
-            if (folder/"requirements.txt").exists():
-                require(not (folder/"app/requirements.txt").exists(), "İki bağımlılık listesi bulundu.")
-                (folder/"requirements.txt").rename(folder/"app/requirements.txt")
-            old,new=version(ROOT),version(folder)
-            require(not expected or expected==new, "Sürüm etiketi paketle uyuşmuyor.")
-            require(old=="unknown" or tuple(map(int,new.split(".")))>tuple(map(int,old.split("."))),
-                    "Paket mevcut sürümden yeni değil.")
-        if not repair:
             print("Sürüm:",version(ROOT),"→",version(folder))
-        rebuild=needs_environment(folder)
-        if repair and not rebuild:
-            print("Uygulama ve paketler güncel.")
-            return
-        if rebuild:
-            print("Python ortamı yenilenecek.")
-        if approve and not approve():
-            return
-        # Yalnız onaylanmış yeni paketi denetle. Eski yedeklerde JSON olmayabilir.
-        if not restore and not repair:
+            rebuild=needs_environment(folder)
+            if not approve():
+                return
+        else:
+            current=version(ROOT)
+            require(current!="unknown", "Kurulu sürüm bilinmiyor. Önce app/version.py dosyasını kontrol edin.")
+            repair=current==expected
+            require(repair or version_key(expected)>version_key(current), "Eski sürüme geçiş engellendi.")
+            print(paint("Ekstre Takip • "+("Uygulama Onarımı" if repair else "Güncelleme")))
+            reference=tmp/"reference"
+            release_package(reference, current)
+            if repair:
+                # Veri yolu kontrolü gerekirse yerel değişikliklerden bağımsız bir kopya kullan.
+                space(tmp,sum(p.stat().st_size for p in reference.rglob("*") if p.is_file()))
+                shutil.copytree(reference,folder)
+            else:
+                release_package(folder, expected)
+            plan=plan_files(reference,folder,repair)
+            if not plan:
+                print("İşlem yapılmadı.")
+                return
+            local,rebuild=plan
             command(PY, "-I", "-B", folder/"app/core/defaults.py")
+            try:
+                paths=layout()
+            except subprocess.CalledProcessError:
+                print(paint("Yerel modüller yüklenemedi. Veri yolları aynı sürümün paketiyle kontrol ediliyor.",33))
+                fallback=reference
+                paths=layout(fallback)
+        targets=mapping(paths)
         wheels=tmp/"wheels"
-        print("Bağımlılıklar ve boş alan kontrol ediliyor…")
+        print(paint("Bağımlılıklar ve boş alan kontrol ediliyor…"))
         if rebuild:
             prepare_dependencies(folder,wheels)
-        targets=mapping(paths)
         space(STORE,2*sum(p.stat().st_size+1024 for _,p in inventory(targets,paths[3])))
-        state=pause(paths)
+        state=pause(paths,fallback)
         try:
             targets=mapping(paths)
             saved=tmp/"saved"
             saved.mkdir()
             archive=snapshot("safety" if restore else "auto",paths,targets,saved)
             state["safety" if restore else "auto_backup"]=archive.name
+            if not restore:
+                require(fingerprints(saved)==local==fingerprints(ROOT),
+                        "Onaydan sonra dosyalar değişti. Tekrar kontrol edin.")
             journal(state)
             data=folder if restore else saved
             if restore:
@@ -732,13 +855,14 @@ def deploy(path, restore=False, expected=None, approve=None):
                         targets.setdefault(entry.name,paths[1]/entry.name)
             apply_changes(state,targets,folder,data,wheels,restore)
         except BaseException:
-            print("İşlem tamamlanamadı. Önceki durum geri getiriliyor.",file=sys.stderr)
+            print(paint("İşlem tamamlanamadı. Önceki durum geri getiriliyor.",31,sys.stderr),file=sys.stderr)
             recover()
-            print("Önceki durum geri getirildi.",file=sys.stderr)
+            print(paint("Önceki durum geri getirildi.",32,sys.stderr),file=sys.stderr)
             raise
         recover()
-        result = "Geri yükleme" if restore else "Paket onarımı" if repair else "Güncelleme"
+        result = "Geri yükleme" if restore else "Uygulama onarımı" if repair else "Güncelleme"
         print(paint(f"{result} tamamlandı. Sürüm: v{version(ROOT)}",32))
+        return True
 
 
 class GitHubRedirect(HTTPRedirectHandler):
@@ -750,7 +874,7 @@ class GitHubRedirect(HTTPRedirectHandler):
 def github(endpoint, destination=None):
     request=Request(API+endpoint,headers={"Accept":"application/vnd.github+json","User-Agent":"ekstre-takip"})
     try:
-        with build_opener(GitHubRedirect()).open(request,timeout=30) as response:
+        with build_opener(GitHubRedirect()).open(request,timeout=5 if destination is None else 30) as response:
             if destination is None:
                 return json.loads(response.read(1024**2))
             with destination.open("xb") as output:
@@ -772,45 +896,63 @@ def version_label(value, color):
     return paint("Bilinmiyor" if value == "unknown" else "v" + value, color)
 
 
+def version_key(value):
+    return tuple(map(int, value.split(".")))
+
+
 def latest():
-    release=github("/releases/latest")
-    tag=release["tag_name"]
-    require(not release["draft"] and not release["prerelease"] and re.fullmatch("v"+VERSION_RE,tag),
-            "Kararlı bir sürüm bulunamadı.")
-    print("Mevcut sürüm  :",version_label(version(ROOT),36))
-    print("Güncel sürüm  :",version_label(tag[1:],32))
-    notes=release.get("body") or ""
-    print("".join(c for c in notes[:4000] if c.isprintable() or c=="\n"))
-    return tag[1:]
+    def timeout(*_):
+        raise TimeoutError()
+
+    print(paint("Güncellemeler kontrol ediliyor…"), flush=True)
+    try:
+        # DNS çözümlemesi dahil toplam beklemeyi Linux'ta sınırla.
+        if hasattr(signal, "SIGALRM"):
+            previous=signal.signal(signal.SIGALRM,timeout)
+            try:
+                signal.alarm(5)
+                release=github("/releases/latest")
+            finally:
+                signal.alarm(0)
+                signal.signal(signal.SIGALRM,previous)
+        else:
+            release=github("/releases/latest")
+        tag=release["tag_name"]
+        require(not release["draft"] and not release["prerelease"] and re.fullmatch("v"+VERSION_RE,tag),
+                "Kararlı bir sürüm bulunamadı.")
+        return tag[1:], ""
+    except RuntimeError as error:
+        return None, str(error)
+    except TimeoutError:
+        return None, "GitHub sorgusu zaman aşımına uğradı"
+    except (OSError, HTTPException):
+        return None, "GitHub'a ulaşılamadı"
+    except (KeyError, ValueError, TypeError):
+        return None, "GitHub sürüm bilgisi geçersiz"
 
 
-def online():
-    new=latest()
-    if version(ROOT)==new:
-        print(paint("Uygulama güncel.",32))
-        deploy(None,expected=new,approve=lambda: input(
-            "Yedek alınıp Python ortamı yenilensin mi? [e/H] ").strip().lower()=="e")
-        return
-    with tempfile.TemporaryDirectory(dir=STORE) as tmp:
-        path=Path(tmp)/"release.tar.gz"
-        print("GitHub sürümü indiriliyor…")
-        github("/tarball/v"+new,path)
-        deploy(path,expected=new,approve=confirm_update)
-
-
-def confirm_update():
-    return input(paint("Otomatik yedek alınıp güncellensin mi? [e/H] ",33)).strip().lower()=="e"
+def menu_action(current, new, error):
+    if error:
+        return error, 31, "Yeniden dene"
+    if current=="unknown":
+        return "Kurulu sürüm doğrulanamadı", 33, "Sürümü yeniden kontrol et"
+    if current==new:
+        return "Uygulama güncel", 32, "Uygulamayı onar"
+    if version_key(current)>version_key(new):
+        return "Kurulu sürüm daha yeni", 33, "Sürümü yeniden kontrol et"
+    return "Yeni güncelleme mevcut", 33, "GitHub'dan güncelle"
 
 
 def choose_backup():
+    print(paint("Ekstre Takip • Yedekten Geri Yükleme"))
     items=backups()
     if not items:
-        print("Yedek yok.")
+        print(paint("Yedek yok.",33))
         return
     for idx,path in enumerate(items,1):
         kind,version_label,date,clock,_=path.name.split("_")
         stamp=datetime.strptime(date+clock,"%Y%m%d%H%M%S")
-        print(f"{idx:3}  {version_label}  {stamp:%d.%m.%Y %H:%M}  {path.stat().st_size/1024**2:.1f} MiB")
+        print(paint(f"{idx:3}  {version_label}"), f" {stamp:%d.%m.%Y %H:%M}  {path.stat().st_size/1024**2:.1f} MiB")
     number=input("Yedek numarası (0 ile geri dön) > ").strip()
     if number and number!="0":
         require(number.isdecimal() and 1<=int(number)<=len(items),"Geçersiz seçim.")
@@ -818,61 +960,62 @@ def choose_backup():
 
 
 def menu():
-    divider = "-" * 40
+    divider = "─" * 44
+    new, error = latest()
     while True:
         items=backups()
         last=datetime.fromtimestamp(items[0].stat().st_mtime).strftime("%d.%m.%Y %H:%M") if items else "Yok"
-        print(paint("\nEkstre Takip • Bakım"))
+        current = "unknown"
         try:
             path = ROOT/"app/version.py"
-            current = "unknown"
             if not path.parent.is_symlink() and not path.is_symlink() and path.is_file():
                 current = version(ROOT)
         except (OSError, UnicodeError, RuntimeError):
-            current = "unknown"
+            pass
+        status, color, action = menu_action(current, new, error)
+        print(paint("\nEkstre Takip • Bakım"))
+        print(divider)
         print("Mevcut sürüm  :",version_label(current,36))
+        print("Güncel sürüm  :",version_label(new or "unknown",32 if new else 33))
+        print("Durum         :",paint(status,color))
         state = service("state")
-        status = paint("Çalışıyor",32) if state=="active" else paint("Durdu",31)
-        print("Servis durumu :", status if state in ("active","inactive","failed") else paint("Geçişte",33))
+        running = paint("Çalışıyor",32) if state=="active" else paint("Durdu",31)
+        print("Servis durumu :", running if state in ("active","inactive","failed") else paint("Geçişte",33))
         print("Son yedek     :",last)
         print(divider)
-        for number, title in enumerate(("Güncellemeleri kontrol et", "GitHub'dan güncelle",
-                                        "Yedekten geri yükle", "Sistem kontrolü"), 1):
-            print(paint(number), title, sep="  ")
+        print(paint("1  "+action,33 if error else 36))
+        print(paint(2), " Yedekten geri yükle")
+        print(paint(3), " Sistem kontrolü")
         print(divider)
-        print(paint("5  Uygulamayı kaldır",31))
-        print(paint(0), "Çıkış", sep="  ")
+        print(paint("4  Uygulamayı kaldır",31))
+        print("0  Çıkış")
         print(divider)
         choice=input(paint("Seçiminiz > ",33)).strip()
         if choice=="0":
             return
-        print(divider, flush=True)
-        if choice in ("1","2","3","4"):
-            require_runtime()
-            version(ROOT)
+        if choice=="1" and (error or current=="unknown" or version_key(current)>version_key(new)):
+            new,error=latest()
+            continue
+        if choice in ("1","2","3"):
+            require_runtime(repair=choice=="1")
             require(state in ("active","inactive","failed"), "Servis durum değiştiriyor. Tekrar deneyin.")
         if choice=="1":
-            latest()
-            needs_environment(ROOT)
+            if deploy(expected=new):
+                return
         elif choice=="2":
-            online()
-            print(divider)
-            return
-        elif choice=="3":
             path=choose_backup()
             if path:
-                deploy(path,restore=True,approve=lambda:input(
-                    "Bu yedekten sonraki değişiklikler geri alınacak. Geçici güvenlik yedeği oluşturulacak.\nDevam etmek için ONAYLA yazın: ")=="ONAYLA")
-                print(divider)
+                deploy(path,restore=True,approve=lambda:input(paint(
+                    "Bu yedekten sonraki değişiklikler geri alınacak. Geçici güvenlik yedeği oluşturulacak.\nDevam etmek için ONAYLA yazın: ",33))=="ONAYLA")
                 return
-        elif choice=="4":
+        elif choice=="3":
+            print(paint("Ekstre Takip • Sistem Kontrolü"))
             health()
-        elif choice=="5":
+        elif choice=="4":
             if uninstall():
                 return
         else:
-            print(paint("Geçersiz seçim. 0 ile 5 arasında bir numara girin.",33))
-        print(divider)
+            print(paint("Geçersiz seçim. 0 ile 4 arasında bir numara girin.",33))
 
 
 def reject_mounts(targets):
@@ -990,7 +1133,7 @@ def removal_busy(db):
 
 
 def uninstall():
-    print(f"\nEkstre Takip • Kaldırma\n{ROOT}  ({UNIT.name})")
+    print(paint("\nEkstre Takip • Kaldırma",31),f"\n{ROOT}  ({UNIT.name})")
     data=ROOT/"data"
     db=data/"database"
     targets,_=removal_targets()
@@ -1063,8 +1206,7 @@ def main():
     import fcntl
     require(sys.version_info >= (3,11) and re.fullmatch(r"/[a-zA-Z0-9_./-]+",str(ROOT)),
             "Python 3.11+ ve boşluksuz kurulum yolu gerekiyor.")
-    require(sys.argv[1:] in ([],["--check"],["--recover"],["--uninstall"]),
-            "Kullanım: bash update.sh [--check|--recover|--uninstall]")
+    require(sys.argv[1:] in ([],["--recover"]), "Kullanım: bash update.sh [--recover]")
     for path in (ROOT.parent,ROOT,ROOT/"update.sh"):
         trusted(path)
     for path in (STATE,STORE):
@@ -1079,20 +1221,14 @@ def main():
             if sys.argv[1:]!=["--recover"]:
                 raise RuntimeError("Yarım kalan işlem var. bash update.sh --recover çalıştırın.")
             recover()
-            print("Kurtarma tamamlandı.")
+            print(paint("Kurtarma tamamlandı.",32))
             return
         if sys.argv[1:]==["--recover"]:
             print("Yarım kalan işlem yok.")
             return
         detect_installation()
         trusted(UNIT)
-        if sys.argv[1:]==["--uninstall"]:
-            uninstall()
-        elif sys.argv[1:]==["--check"]:
-            require_runtime()
-            health()
-        else:
-            menu()
+        menu()
 
 
 if __name__=="__main__":

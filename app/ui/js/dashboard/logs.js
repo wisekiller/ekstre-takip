@@ -267,16 +267,3 @@ export function initializeLogs() {
         else load("poll");
     });
 }
-
-export function renderLogUsage(logs,formatBytes) {
-    const size=document.getElementById("diskLogsSize");
-    const info=document.getElementById("diskLogsInfo");
-    info.replaceChildren();
-    size.textContent=logs?formatBytes(logs.active+logs.compressed)+" / "+formatBytes(logs.limit):"Bilgi alınamadı";
-    if(!logs)return;
-    for(const [name,value] of [["Aktif ve arşivlenmemiş dosyalar",formatBytes(logs.active)],
-        ["Sıkıştırılmış arşivler",formatBytes(logs.compressed)],["Arşiv sayısı",logs.archives],
-        ["Saklama süresi",logs.years+" yıl"],["Son otomatik bakım",logs.last_run]]){
-        info.append(element("dt","",name),element("dd","",value));
-    }
-}

@@ -8,7 +8,7 @@ from sqlmodel import select
 
 from app.core import log_store
 from app.core.account_scope import current_account, feature_allowed
-from app.core.account_settings import gemini_service_key, integration_settings, pdf_page_limit
+from app.core.account_settings import gemini_service_key, integration_settings
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
 from app.core.permissions import Feature
 from app.core.system_log import LEVELS, MODULES
@@ -131,7 +131,7 @@ def dashboard(
         request,
         "dashboard.html",
         {
-            "pdf_max_pages": pdf_page_limit(),
+            "pdf_max_pages": SETTINGS.pdf_max_pages,
             "grouped_statements": grouped,
             "available_years": available_years,
             "current_year": datetime.now(SETTINGS.timezone).year,
@@ -250,7 +250,7 @@ def disk_usage(_: Annotated[None, Depends(require_admin)]):
 def upload_settings(_: PageLogin):
     return {
         "max_upload_mb": SETTINGS.max_upload_mb,
-        "pdf_max_pages": pdf_page_limit(),
+        "pdf_max_pages": SETTINGS.pdf_max_pages,
         "pdf_timeout_seconds": SETTINGS.pdf_timeout_seconds,
     }
 

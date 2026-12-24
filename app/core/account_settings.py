@@ -31,7 +31,7 @@ def integration_settings():
             if record:
                 settings = json.loads(_cipher(actor.id).decrypt(record.encrypted_settings.encode()))
                 settings.setdefault("card_owners_enabled", bool(settings.get("card_owners")))
-                return _resolve_legacy_owners(settings)
+                return _account_preferences(settings)
     result = {
         "gemini_api_key": "",
         "email_user": "",
@@ -62,10 +62,15 @@ def integration_settings():
                 for key in EDITABLE_PARAMETER_DEFAULTS
             }
         )
-    return _resolve_legacy_owners(result)
+    return _account_preferences(result)
 
 
-def _resolve_legacy_owners(settings):
+def _account_preferences(settings):
+    # Eski hesaplarda açık bir tercih yoksa mevcut bağlantıyı koru.
+    settings.setdefault(
+        "telegram_enabled",
+        bool(settings.get("telegram_bot_token") and settings.get("telegram_chat_id")),
+    )
     owners = settings.get("card_owners", {})
     legacy = [card for card in owners if card.isdigit()]
     if legacy:
@@ -88,15 +93,6 @@ def _resolve_legacy_owners(settings):
     return settings
 
 
-PDF_LIMIT_KEY = "global_pdf_max_pages"
-
-
-def pdf_page_limit() -> int:
-    with Session(engine) as db:
-        record = db.get(AppSetting, PDF_LIMIT_KEY)
-        return int(record.value) if record else SETTINGS.pdf_max_pages
-
-
 def shared_panel_name() -> str:
     with Session(engine) as db:
         setting = db.get(AppSetting, PANEL_NAME_KEY)
@@ -111,9 +107,7 @@ def migrate_panel_name(db, legacy_settings):
             db.commit()
 
 
-def save_integration_settings(
-    values, *, panel_name: str | None = None, pdf_limit: int | None = None
-):
+def save_integration_settings(values, *, panel_name: str | None = None):
     account = current_account.get()
     if not account:
         raise RuntimeError("Hesap oturumu gerekli.")
@@ -126,10 +120,6 @@ def save_integration_settings(
             record.encrypted_settings = encrypted
         else:
             db.add(AccountIntegration(user_id=account.id, encrypted_settings=encrypted))
-        if pdf_limit is not None:
-            if account.role != "admin" or pdf_limit < 1:
-                raise ValueError("Geçersiz PDF sınırı.")
-            db.merge(AppSetting(key=PDF_LIMIT_KEY, value=str(pdf_limit)))
         if panel_name is not None:
             setting = db.get(AppSetting, PANEL_NAME_KEY)
             if setting:

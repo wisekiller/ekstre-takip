@@ -21,10 +21,11 @@ class AccountSettingsRequest(BaseModel):
 
 
 class ParameterSettingsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     mail_scan_time: str
     due_reminder_time: str
     delayed_mail_notification_time: str
-    pdf_max_pages: int | None = Field(default=None, ge=1)
 
     @field_validator("mail_scan_time", "due_reminder_time", "delayed_mail_notification_time")
     @classmethod

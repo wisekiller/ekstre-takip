@@ -1,9 +1,9 @@
 import { initializeReviewForms } from './dashboard/review.js?v=6';
 import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
 import { initializeHistory } from './dashboard/history.js?v=1.2.2';
-import { initializeLogs, renderLogUsage } from './dashboard/logs.js?v=3';
+import { initializeLogs } from './dashboard/logs.js?v=4';
 import { apiRequest } from './api.js';
-import { initializeAccountSettings } from './dashboard/account_settings.js?v=1.1.3';
+import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261224-1';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
 import {
     ACTIVE_JOB_STORAGE_KEY, appendElapsedTime, createCompletionButton, forgetActiveJob,
@@ -11,7 +11,7 @@ import {
     renderResultItems, startAndWait, waitForJob,
 } from './dashboard/jobs.js?v=1.1.3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261222-1';
+import { initializeSettings } from './dashboard/settings.js?v=20261224-1';
 import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261224-1';
 import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.1';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
@@ -207,7 +207,9 @@ document.addEventListener("DOMContentLoaded",()=>{
             document.getElementById("databaseSize").textContent=formatBytes(data.database_size);
             document.getElementById("uploadsSize").textContent=formatBytes(data.uploads_size);
             document.getElementById("uploadsPdfCount").textContent=Number(data.uploads_pdf_count||0).toLocaleString("tr-TR");
-            renderLogUsage(data.logs,formatBytes);
+            const logs=data.logs;
+            document.getElementById("diskLogsSize").textContent=logs
+                ? formatBytes(logs.active+logs.compressed)+" / "+formatBytes(logs.limit) : "Bilgi alınamadı";
             const logoSize=data.accounts.reduce((total,account)=>total+account.logo_size,0);
             document.getElementById("diskLogoSize").textContent=formatBytes(logoSize);
             const accountRows=document.getElementById("diskAccountRows");

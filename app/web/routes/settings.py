@@ -10,7 +10,6 @@ from starlette.concurrency import run_in_threadpool
 from app.core.account_scope import current_account
 from app.core.account_settings import (
     integration_settings,
-    pdf_page_limit,
     save_integration_settings,
 )
 from app.core.config import (
@@ -329,17 +328,6 @@ def _parameter_settings_payload():
         defaults = EDITABLE_PARAMETER_DEFAULTS
         item["value"] = env_values.get(item["key"], defaults[item["key"]])
         item["default"] = defaults[item["key"]]
-    if current_account.get().role == "admin":
-        editable.append(
-            {
-                "key": "PDF_MAX_PAGES",
-                "label": "PDF sayfa sınırı",
-                "type": "number",
-                "description": "Tüm hesaplarda yeni yüklemeler ve mail ekleri için geçerlidir.",
-                "value": str(pdf_page_limit()),
-                "default": str(SETTINGS.pdf_max_pages),
-            }
-        )
     readonly = [
         {"label": "Model", "value": SETTINGS.gemini_model},
         {
@@ -377,7 +365,7 @@ async def save_parameter_settings(
         body = ParameterSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError) as exc:
         raise HTTPException(
-            status_code=400, detail="Parametre değerlerinden biri geçersiz."
+            status_code=400, detail="Çalışma tercihlerinden biri geçersiz."
         ) from exc
     return await run_in_threadpool(_save_times, body, request)
 
@@ -388,23 +376,22 @@ def _save_times(body, request):
         "DUE_REMINDER_TIME": body.due_reminder_time,
         "DELAYED_MAIL_NOTIFICATION_TIME": body.delayed_mail_notification_time,
     }
-    if body.pdf_max_pages is not None and current_account.get().role != "admin":
-        raise HTTPException(403, detail="PDF sınırını yalnız yöneticiler değiştirebilir.")
     try:
         with file_lock("auth-users"):
             personal = integration_settings()
             before = personal.copy()
             updated = {key.lower(): value for key, value in values.items()}
             personal.update(updated)
-            if body.pdf_max_pages is not None:
-                before["pdf_max_pages"] = pdf_page_limit()
-                updated["pdf_max_pages"] = body.pdf_max_pages
-            save_integration_settings(personal, pdf_limit=body.pdf_max_pages)
+            save_integration_settings(personal)
     except (ConfigurationError, OSError, TimeoutError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     if detail := setting_detail(before, updated):
         write_activity_log("settings.parameters", detail, request)
-    return {"ok": True, "message": "Parametreler kaydedildi.", **_parameter_settings_payload()}
+    return {
+        "ok": True,
+        "message": "Çalışma tercihleri kaydedildi.",
+        **_parameter_settings_payload(),
+    }
 
 
 @router.post("/settings/card-bank-names/delete")

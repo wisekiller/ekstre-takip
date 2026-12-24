@@ -34,6 +34,8 @@ def _parse_telegram_payload(data, status_code: int = 200):
 
 def _telegram_credentials() -> tuple[str, str]:
     settings = integration_settings()
+    if not settings["telegram_enabled"]:
+        return "", ""
     return settings["telegram_bot_token"], settings["telegram_chat_id"]
 
 

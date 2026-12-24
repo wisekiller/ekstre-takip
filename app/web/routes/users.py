@@ -237,25 +237,31 @@ def _gmail_address(value):
     return value
 
 
+def _validate_card_owners(value, values):
+    allowed = bank_names().keys() | _other_banks(values.get("card_owners", {})).keys()
+    if not isinstance(value, dict) or any(
+        card.partition(":")[0] not in allowed
+        or not re.fullmatch(r"[0-9]{4}", card.partition(":")[2])
+        or not isinstance(owner, str)
+        or not owner.strip()
+        or len(owner) > 100
+        for card, owner in value.items()
+    ):
+        raise HTTPException(400, "Kart eşlemesi dört rakam ve dolu bir ad içermeli.")
+
+
 def _integration_value(key, value, values):
-    if key == "card_owners_enabled":
+    if key in {"card_owners_enabled", "telegram_enabled"}:
         if type(value) is not bool:
-            raise HTTPException(400, "Kart sahipleri ayarı açık veya kapalı olmalı.")
+            raise HTTPException(400, "Bu ayar açık veya kapalı olmalı.")
     elif key == "card_owners":
-        allowed = bank_names().keys() | _other_banks(values.get("card_owners", {})).keys()
-        if not isinstance(value, dict) or any(
-            card.partition(":")[0] not in allowed
-            or not re.fullmatch(r"[0-9]{4}", card.partition(":")[2])
-            or not isinstance(owner, str)
-            or not owner.strip()
-            or len(owner) > 100
-            for card, owner in value.items()
-        ):
-            raise HTTPException(400, "Kart eşlemesi dört rakam ve dolu bir ad içermeli.")
+        _validate_card_owners(value, values)
     elif not isinstance(value, str) or len(value) > 2048 or any(c in value for c in "\r\n"):
         raise HTTPException(400, "Geçersiz entegrasyon değeri.")
-    elif key == "gemini_api_key":
+    elif key in {"mail_folder", "gemini_api_key", "telegram_bot_token", "telegram_chat_id"}:
         value = value.strip()
+        if key == "mail_folder" and not value:
+            raise HTTPException(400, "Mail klasörünü boş bırakmayın.")
     elif key == "email_user":
         return _gmail_address(value)
     elif key.endswith("_time"):
@@ -289,6 +295,15 @@ def update_integrations(changes: dict):
             before["app_name"] = shared_panel_name()
         for key, value in changes.items():
             values[key] = _integration_value(key, value, values)
+        telegram_changed = bool(
+            {"telegram_enabled", "telegram_bot_token", "telegram_chat_id"} & changes.keys()
+        )
+        if (
+            telegram_changed
+            and values["telegram_enabled"]
+            and not (values["telegram_bot_token"].strip() and values["telegram_chat_id"].strip())
+        ):
+            raise HTTPException(400, "Telegram sohbet kimliğini ve bot anahtarını girin.")
         bot_id = values["telegram_bot_token"].partition(":")[0]
         _check_bot_owner(bot_id)
         panel_name = values.pop("app_name").strip() if "app_name" in changes else None
@@ -303,7 +318,7 @@ def update_integrations(changes: dict):
         with file_lock("pdf-processing"), account_session() as db:
             queue_archive_refresh(db)
             db.commit()
-    if {"telegram_bot_token", "telegram_chat_id"} & changes.keys() and bot_id:
+    if telegram_changed and values["telegram_enabled"]:
         ensure_telegram_webhook(force=True)
     if detail:
         log_application_activity("settings.integrations", detail)

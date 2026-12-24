@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlmodel import select
 
 from app.core.account_scope import account_uploads_dir
-from app.core.account_settings import integration_settings, pdf_page_limit
+from app.core.account_settings import integration_settings
 from app.core.config import SETTINGS
 from app.core.system_log import event
 from app.integrations.pdf import _terminate, is_pdf_content
@@ -396,7 +396,7 @@ class _MailScan:
                 (
                     MAX_MAIL_SIZE,
                     MAX_ATTACHMENT_SIZE,
-                    pdf_page_limit(),
+                    SETTINGS.pdf_max_pages,
                     SETTINGS.gemini_model,
                     SETTINGS.ocr_language,
                     "weasyprint",

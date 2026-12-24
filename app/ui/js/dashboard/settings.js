@@ -229,7 +229,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             statisticsContent.append(summary,years);statisticsLoading.hidden=true;statisticsContent.hidden=false;
         }catch(error){statisticsLoading.hidden=true;statisticsError.textContent=error.message||"İstatistikler alınamadı.";statisticsError.hidden=false}
     }
-    const parameterFieldNames={PDF_MAX_PAGES:"pdf_max_pages",MAIL_SCAN_TIME:"mail_scan_time",DUE_REMINDER_TIME:"due_reminder_time",DELAYED_MAIL_NOTIFICATION_TIME:"delayed_mail_notification_time"};
+    const parameterFieldNames={MAIL_SCAN_TIME:"mail_scan_time",DUE_REMINDER_TIME:"due_reminder_time",DELAYED_MAIL_NOTIFICATION_TIME:"delayed_mail_notification_time"};
     const closeParameterTimePickers=except=>document.querySelectorAll(".parameter-time-panel").forEach(panel=>{if(panel!==except){panel.hidden=true;panel.parentElement?.querySelector(".parameter-time-control")?.setAttribute("aria-expanded","false")}});
     document.addEventListener("pointerdown",event=>{if(!event.target.closest(".parameter-time-control-wrap"))closeParameterTimePickers()});
     const updateParameterSaveButton=()=>{
@@ -252,14 +252,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             const title=document.createElement("strong");title.textContent=item.label;
             const description=document.createElement("small");description.textContent=item.description;
             copy.append(title,description);
-            const controlWrap=document.createElement("div");controlWrap.className=item.type==="number"?"parameter-number-control-wrap":"parameter-time-control-wrap";
-            if(item.type==="number"){
-                const input=document.createElement("input");input.type="number";input.required=true;input.className="form-control parameter-number-control";input.min="1";input.step="1";input.value=item.value;input.dataset.parameterKey=item.key;input.setAttribute("aria-label",item.label);
-                input.addEventListener("input",updateParameterSaveButton);
-                controlWrap.append(input);
-                appendDefaultNote(controlWrap,item.default);
-                row.append(copy,controlWrap);editableParameterList.appendChild(row);return;
-            }
+            const controlWrap=document.createElement("div");controlWrap.className="parameter-time-control-wrap";
             const input=document.createElement("button");input.type="button";input.className="parameter-time-control";input.value=item.value;input.dataset.parameterKey=item.key;input.setAttribute("aria-label",`${item.label}: ${item.value}`);input.setAttribute("aria-expanded","false");
             const timeText=document.createElement("span");timeText.textContent=item.value;
             const clockIcon=document.createElement("i");clockIcon.className="bi bi-clock";clockIcon.setAttribute("aria-hidden","true");input.append(timeText,clockIcon);
@@ -286,8 +279,8 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const loadParameterSettings=async()=>{
         if(parameterSettingsLoaded)return;
         parameterSettingsLoading.hidden=false;parameterSettingsContent.hidden=true;parameterSettingsError.hidden=true;
-        try{const data=await apiRequest("/settings/parameters",{method:"GET"},"Parametreler yüklenemedi.");renderParameterSettings(data);parameterSettingsLoaded=true;parameterSettingsLoading.hidden=true;parameterSettingsContent.hidden=false}
-        catch(error){parameterSettingsLoading.hidden=true;parameterSettingsError.querySelector("span").textContent=error.message||"Parametreler yüklenemedi.";parameterSettingsError.hidden=false}
+        try{const data=await apiRequest("/settings/parameters",{method:"GET"},"Çalışma tercihleri yüklenemedi.");renderParameterSettings(data);parameterSettingsLoaded=true;parameterSettingsLoading.hidden=true;parameterSettingsContent.hidden=false}
+        catch(error){parameterSettingsLoading.hidden=true;parameterSettingsError.querySelector("span").textContent=error.message||"Çalışma tercihleri yüklenemedi.";parameterSettingsError.hidden=false}
     };
     document.addEventListener("integrations:updated",()=>{parameterSettingsLoaded=false});
     const activateSettingsTab=async tabName=>{
@@ -361,7 +354,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     });
     saveParameterSettingsBtn?.addEventListener("click",async()=>{
         const inputs=Array.from(editableParameterList.querySelectorAll("[data-parameter-key]"));
-        if(inputs.some(input=>input.type==="number"?!input.reportValidity():!/^\d{2}:\d{2}$/.test(input.value)))return;
+        if(inputs.some(input=>!/^\d{2}:\d{2}$/.test(input.value)))return;
         const changes=inputs.filter(input=>input.value!==savedParameterValues[input.dataset.parameterKey]);
         if(!changes.length)return;
         pendingParameterBody={};parameterSettingsConfirmSummary.replaceChildren();
@@ -372,14 +365,14 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             const values=document.createElement("span");values.textContent=`${savedParameterValues[key]} → ${input.value}`;
             row.append(label,values);parameterSettingsConfirmSummary.appendChild(row);
         });
-        inputs.forEach(input=>{if(input.type!=="number"&&!(parameterFieldNames[input.dataset.parameterKey] in pendingParameterBody))pendingParameterBody[parameterFieldNames[input.dataset.parameterKey]]=input.value});
+        inputs.forEach(input=>{if(!(parameterFieldNames[input.dataset.parameterKey] in pendingParameterBody))pendingParameterBody[parameterFieldNames[input.dataset.parameterKey]]=input.value});
         parameterSettingsConfirmModal?.show();
     });
     confirmParameterSettingsBtn?.addEventListener("click",async()=>{
         if(!pendingParameterBody)return;
         setButtonLoading(confirmParameterSettingsBtn,true,"Kaydediliyor...");
-        try{const data=await apiRequest("/settings/parameters",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingParameterBody)},"Parametreler kaydedilemedi.");renderParameterSettings(data);parameterSettingsConfirmModal?.hide();showSettingsToast(data.message||"Parametreler kaydedildi.","success");pendingParameterBody=null}
-        catch(error){parameterSettingsConfirmModal?.hide();showSettingsToast(error.message||"Parametreler kaydedilemedi.","danger")}
+        try{const data=await apiRequest("/settings/parameters",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(pendingParameterBody)},"Çalışma tercihleri kaydedilemedi.");renderParameterSettings(data);parameterSettingsConfirmModal?.hide();showSettingsToast(data.message||"Çalışma tercihleri kaydedildi.","success");pendingParameterBody=null}
+        catch(error){parameterSettingsConfirmModal?.hide();showSettingsToast(error.message||"Çalışma tercihleri kaydedilemedi.","danger")}
         finally{setButtonLoading(confirmParameterSettingsBtn,false);updateParameterSaveButton()}
     });
     openCardBankSettingsBtn?.addEventListener("click",async()=>{

@@ -80,18 +80,3 @@
 [data-bs-theme="light"] #activityLogModal .INFO{color:#1858a1}
 [data-bs-theme="light"] #activityLogModal .ERROR{color:#b02020}
 [data-bs-theme="light"] #activityLogModal .WARNING{color:#854700}
-.log-usage {border-bottom:1px solid var(--border-light);padding:2px 8px 9px}
-#diskUsageContent .disk-files {padding-block:12px;margin-bottom:6px}
-@container (min-width:681px) { .disk-overview {padding-block:10px} }
-.log-usage summary {display:flex;align-items:center;gap:6px;color:var(--text-secondary);font-weight:600;cursor:pointer;list-style:none}
-.log-usage summary i {color:var(--primary)}
-.log-usage summary strong {margin-left:auto}
-.log-usage[open] .bi-chevron-down {transform:rotate(180deg)}
-.log-usage dl {display:grid;grid-template-columns:1fr auto;gap:6px;margin:12px 0 0}
-.log-usage dt {font-weight:500}
-.log-usage dd {margin:0;text-align:right;color:var(--text)}
-@media(max-width:575px) {
-    .log-usage summary {flex-wrap:wrap}
-    .log-usage dl {grid-template-columns:1fr}
-    .log-usage dd {text-align:left}
-}

@@ -23,6 +23,11 @@ export function initializeAccountSettings(){
     const ownerError = document.getElementById('cardOwnerError');
     const gmailAddress = document.getElementById('integration-email_user');
     const gmailError = document.getElementById('gmailAddressError');
+    const telegramSwitch = document.getElementById('telegramEnabled');
+    const telegramEditor = document.getElementById('telegramEditor');
+    const chatId = document.getElementById('integration-telegram_chat_id');
+    const botKey = document.getElementById('integration-telegram_bot_token');
+    const mailFolder = document.getElementById('integration-mail_folder');
     const configuredSecrets = new Set();
     const revealedSecrets = new Map();
     const clearedSecrets = new Set();
@@ -107,6 +112,11 @@ export function initializeAccountSettings(){
             .filter(name => clearedSecrets.has(name) || (values[name] && values[name] !== revealedSecrets.get(name)))
             .map(name => [name, values[name]]));
         for(const button of secretButtons) delete values[button.dataset.integrationSecret];
+        values.telegram_enabled = telegramSwitch.checked;
+        if(!values.telegram_enabled){
+            values.telegram_chat_id = saved?.telegram_chat_id ?? chatId.value;
+            delete secrets.telegram_bot_token;
+        }
         const owners = {};
         let error = '';
         for(const row of ownerRows.querySelectorAll('[data-owner-added]')){
@@ -128,6 +138,13 @@ export function initializeAccountSettings(){
 
     function updateIntegrationActions(){
         if(!saved){save.disabled = true;return;}
+        const enabled = telegramSwitch.checked;
+        telegramEditor.hidden = !enabled;
+        chatId.required = enabled;
+        botKey.required = enabled && (!configuredSecrets.has(botKey.name) || clearedSecrets.has(botKey.name));
+        const incomplete = enabled && (!chatId.value.trim() ||
+            ((botKey.required || botKey.value) && !botKey.value.trim()));
+        mailFolder.setCustomValidity(mailFolder.value.trim() ? '' : 'Mail klasörünü boş bırakmayın.');
         const {values, secrets, error} = readSettings();
         ownerEditor.hidden = !ownerSwitch.checked;
         ownerError.textContent = error;
@@ -140,7 +157,7 @@ export function initializeAccountSettings(){
             row.querySelector('[data-remove-card]').disabled = !added && !card && !name;
         }
         const dirty = JSON.stringify(values) !== JSON.stringify(saved) || Object.keys(secrets).length > 0;
-        save.disabled = saving || Boolean(error) || !dirty;
+        save.disabled = saving || Boolean(error) || incomplete || !dirty;
     }
 
     function renderIntegrations(data){
@@ -179,6 +196,8 @@ export function initializeAccountSettings(){
             item.append(option);
             bankList.append(item);
         }
+        telegramSwitch.checked = data.values.telegram_enabled ?? data.telegram_configured;
+        saved = null;
         ownerSwitch.checked = data.values.card_owners_enabled;
         disposeBankPickers(ownerRows);
         ownerRows.replaceChildren();
@@ -336,6 +355,9 @@ export function initializeAccountSettings(){
         loadUsers().catch(showError);
     });
     gmailAddress?.addEventListener('input', () => validateGmailAddress(true));
+    telegramSwitch?.addEventListener('change', () => {
+        if(!telegramSwitch.checked) hideSecrets();
+    });
     integrationForm?.addEventListener('input', updateIntegrationActions);
     integrationForm?.addEventListener('change', updateIntegrationActions);
     ownerRows?.addEventListener('click', event => {
