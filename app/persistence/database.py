@@ -3,23 +3,30 @@ from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.engine import make_url
-from sqlmodel import Session as GlobalSession, create_engine
+from sqlmodel import Session as GlobalSession
+from sqlmodel import create_engine
 
+from app.core.account_scope import account_uploads_dir, current_account, legacy_account_uploads_dir
+from app.core.config import PROJECT_ROOT, SETTINGS
 from app.core.locking import file_lock
 from app.persistence import models as _models  # Bütün tabloları SQLModel üstverisine kaydeder.
-from app.core.config import PROJECT_ROOT, SETTINGS
-from app.core.account_scope import account_uploads_dir, current_account, legacy_account_uploads_dir
+from app.persistence.database_layout import (
+    account_database_path,
+    prepare_account_database,
+    prepare_layout,
+)
 from app.persistence.migrations import initialize_schema
-from app.persistence.database_layout import account_database_path, prepare_layout, prepare_account_database
 
 DATABASE_URL = SETTINGS.database_url
 db_url = make_url(DATABASE_URL)
-if db_url.drivername.startswith('sqlite') and db_url.database not in (None, '', ':memory:'):
+if db_url.drivername.startswith("sqlite") and db_url.database not in (None, "", ":memory:"):
     db_path = Path(db_url.database)
     if not db_path.is_absolute():
         db_path = PROJECT_ROOT / db_path
     db_url = db_url.set(database=str(db_path.absolute()))
-connect_args = {"timeout": 30, "check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+connect_args = (
+    {"timeout": 30, "check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+)
 
 
 def _enable_sqlite_foreign_keys(dbapi_connection, _):
@@ -43,7 +50,9 @@ def _account_engine(database_path):
     event.listen(account_engine, "connect", _enable_sqlite_foreign_keys)
     with file_lock("schema"):
         prepare_account_database(
-            database_path, Path(account_uploads_dir()).parent, legacy_account_uploads_dir().parent,
+            database_path,
+            Path(account_uploads_dir()).parent,
+            legacy_account_uploads_dir().parent,
         )
         initialize_schema(account_engine)
     return account_engine
@@ -74,10 +83,15 @@ def account_session() -> GlobalSession:
 
 
 def init_db():
-    with file_lock('schema'):
-        if engine.url.get_backend_name() == "sqlite" and engine.url.database not in (None, "", ":memory:"):
+    with file_lock("schema"):
+        if engine.url.get_backend_name() == "sqlite" and engine.url.database not in (
+            None,
+            "",
+            ":memory:",
+        ):
             prepare_layout(
-                PROJECT_ROOT, main_database_path(engine),
+                PROJECT_ROOT,
+                main_database_path(engine),
                 PROJECT_ROOT / SETTINGS.uploads_dir,
                 PROJECT_ROOT / SETTINGS.locks_dir,
             )
@@ -92,7 +106,9 @@ def get_session():
 def dashboard_revision(session):
     from sqlalchemy import text
 
-    revision = session.exec(text("SELECT revision FROM dashboard_revision WHERE id = 1")).scalar_one()
+    revision = session.exec(
+        text("SELECT revision FROM dashboard_revision WHERE id = 1")
+    ).scalar_one()
     account = current_account.get()
     permissions = ",".join(sorted(account.disabled_features)) if account else ""
     return f"{revision}:{permissions}"

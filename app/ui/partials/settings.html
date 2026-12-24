@@ -3,7 +3,7 @@
             <div class="modal-content settings-modal">
                 <div class="modal-header">
                     <div><h5 class="modal-title fs-6"><i class="bi bi-gear me-2"></i>Ayarlar</h5><div class="modal-subtitle-sm mt-1">Uygulama tercihlerini ve kayıtlı eşlemeleri yönetin.</div></div>
-                    <div class="settings-header-actions">
+                    <div class="settings-header-actions ms-auto">
                         <button id="themePreference" type="button" class="theme-preference" role="switch" aria-label="Açık tema" aria-checked="false">
                             <span class="theme-option theme-option-light" aria-hidden="true"><i class="bi bi-sun"></i>Açık</span>
                             <span class="theme-option theme-option-dark" aria-hidden="true"><i class="bi bi-moon-stars"></i>Koyu</span>
@@ -113,25 +113,46 @@
                         {% include "partials/account_settings.html" %}
                         {% if is_admin %}
                         <section class="settings-section" data-settings-panel="storage" hidden>
-                            <div class="settings-section-heading"><span><i class="bi bi-device-ssd"></i></span><div><strong>Disk kullanımı</strong><small>Sunucunun depolama durumunu ve uygulama dosyalarının boyutunu görüntüleyin.</small></div></div>
+                            <div class="settings-section-heading"><span><i class="bi bi-device-ssd"></i></span><div><strong>Disk kullanımı</strong><small>Sunucu kapasitesini ve hesapların kullandığı alanı inceleyin.</small></div></div>
                             <div class="settings-section-content">
                                 <div id="diskUsageLoading" class="d-flex align-items-center justify-content-center gap-2 py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><span>Disk bilgileri alınıyor...</span></div>
-                                <div id="diskUsageContent" class="disk-overview d-none">
-                                    <div class="d-flex align-items-center gap-3 mb-4"><div class="disk-icon"><i class="bi bi-hdd-stack"></i></div><div class="flex-grow-1"><div class="disk-value" id="diskUsageSummary">-</div><div class="text-muted small">Sunucu depolama alanı</div></div><div class="disk-value" id="diskUsagePercent">-</div></div>
-                                    <div class="progress disk-progress mb-3" role="progressbar" aria-label="Disk doluluk oranı" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" id="diskUsageBar" style="width:0%"></div></div>
-                                    <div class="row g-3 mb-3"><div class="col-4"><div class="disk-label">Kullanılan</div><div class="disk-value" id="diskUsed">-</div></div><div class="col-4"><div class="disk-label">Boş Alan</div><div class="disk-value" id="diskFree">-</div></div><div class="col-4"><div class="disk-label">Toplam</div><div class="disk-value" id="diskTotal">-</div></div></div>
-                                    <div class="d-flex align-items-center justify-content-between gap-3 border-top py-3 settings-border"><div><div class="disk-label">Veritabanı boyutu</div><div class="text-muted small">SQLite veritabanının kullandığı toplam alan</div></div><div class="disk-value text-nowrap" id="databaseSize">-</div></div>
-                                    <div class="d-flex align-items-center justify-content-between gap-3 border-top py-3 settings-border"><div><div class="disk-label">Ekstre dosyaları</div><div class="text-muted small">Tüm hesapların PDF dosyalarının kapladığı alan</div></div><div class="disk-files-summary"><div class="disk-value text-nowrap" id="uploadsSize">-</div><div class="disk-pdf-count"><span id="uploadsPdfCount">-</span><small>PDF</small></div></div></div>
-                                    <div class="border-top py-3 settings-border">
-                                        <div class="disk-label mb-2">Hesaplara göre depolama</div>
-                                        <div class="table-responsive">
-                                            <table class="table align-middle mb-0 disk-account-table">
-                                                <thead><tr><th scope="col">Hesap</th><th scope="col" class="text-end">PDF</th><th scope="col" class="text-end">Ekstre boyutu</th><th scope="col" class="text-end">Logolar</th><th scope="col" class="text-end">Veritabanı</th></tr></thead>
-                                                <tbody id="diskAccountRows"></tbody>
-                                            </table>
+                                <div id="diskUsageContent" class="d-none">
+                                    <div class="disk-overview">
+                                        <div class="disk-ring" id="diskUsageRing" role="meter" aria-label="Disk doluluk oranı" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                            <svg viewBox="0 0 132 132" fill="none" stroke-width="12" aria-hidden="true">
+                                                <defs>
+                                                    <linearGradient id="diskGradient" x1="0" y1="0" x2="1" y2="1">
+                                                        <stop stop-color="#4088f8"/>
+                                                        <stop offset="1" stop-color="#66b6ff"/>
+                                                    </linearGradient>
+                                                </defs>
+                                                <circle cx="66" cy="66" r="59" stroke="var(--border)"/>
+                                                <circle class="disk-arc" cx="66" cy="66" r="59" pathLength="100" stroke="url(#diskGradient)" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 66 66)"/>
+                                            </svg>
+                                            <div><strong id="diskUsagePercent"></strong>Dolu</div>
+                                        </div>
+                                        <div class="disk-capacity">
+                                            <strong>Sunucu depolama alanı</strong>
+                                            <div class="disk-totals">
+                                                <div>Kullanılan<strong id="diskUsed"></strong></div>
+                                                <div>Boş alan<strong id="diskFree"></strong></div>
+                                                <div>Toplam<strong id="diskTotal"></strong></div>
+                                            </div>
+                                            <div class="disk-path"><i class="bi bi-folder2-open me-1" aria-hidden="true"></i> İzlenen disk yolu <span id="diskPath"></span></div>
                                         </div>
                                     </div>
-                                    <div class="border-top pt-3 settings-border"><div class="disk-label mb-1">İzlenen disk yolu</div><div class="disk-path" id="diskPath">-</div></div>
+                                    <div class="disk-files">
+                                        <div><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><div>Ekstre dosyaları<br><strong id="uploadsSize"></strong> · <span id="uploadsPdfCount"></span> PDF</div></div>
+                                        <div><i class="bi bi-database" aria-hidden="true"></i><div>Veritabanı<br><strong id="databaseSize"></strong></div></div>
+                                        <div><i class="bi bi-images" aria-hidden="true"></i><div>Banka logoları<br><strong id="diskLogoSize"></strong></div></div>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table align-middle mb-0 disk-account-table">
+                                            <caption class="caption-top">Hesaplara göre depolama</caption>
+                                            <thead><tr><th scope="col">Hesap</th><th scope="col">PDF sayısı</th><th scope="col">Ekstre boyutu</th><th scope="col">Logolar</th><th scope="col">Veritabanı</th></tr></thead>
+                                            <tbody id="diskAccountRows"></tbody>
+                                        </table>
+                                    </div>
                                 </div>
                                 <div id="diskUsageError" class="alert alert-danger d-none mb-0" role="alert"><i class="bi bi-exclamation-circle me-2"></i><span id="diskUsageErrorText">Disk bilgileri alınamadı.</span></div>
                             </div>

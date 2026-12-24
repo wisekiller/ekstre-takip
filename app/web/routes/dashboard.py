@@ -1,20 +1,27 @@
-from app.core.account_settings import gemini_service_key, integration_settings, pdf_page_limit
-from app.notifications.messages import REMINDER_DAYS, reminder_days
-from app.core.account_scope import current_account, feature_allowed
-from app.core.permissions import Feature
 import json
 import secrets
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlmodel import select
 
-from app.persistence.activity import activity_log_page, log_application_activity as write_activity_log
+from app.core.account_scope import current_account, feature_allowed
+from app.core.account_settings import gemini_service_key, integration_settings, pdf_page_limit
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
+from app.core.permissions import Feature
+from app.integrations.telegram import telegram_notifications_enabled
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
-from app.notifications.history import notification_page, scan_history_items, unread_notification_total
-from app.web.dashboard_data import card_year_history, dashboard_statements, group_statements_by_month
-from app.persistence.database import Session, dashboard_revision, engine, get_session
+from app.notifications.history import (
+    notification_page,
+    scan_history_items,
+    unread_notification_total,
+)
+from app.notifications.messages import REMINDER_DAYS, reminder_days
+from app.persistence.activity import activity_log_page
+from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.database import Session, dashboard_revision, engine
+from app.persistence.disk_usage import disk_usage_summary
 from app.persistence.models import (
     AppSetting,
     DashboardNotification,
@@ -24,28 +31,39 @@ from app.persistence.models import (
 )
 from app.statements.card_status import closed_card_statuses
 from app.statements.validation import format_datetime_display
-from app.persistence.disk_usage import disk_usage_summary
-from app.integrations.telegram import telegram_notifications_enabled
-from app.web.dependencies import require_admin, require_api_login, require_csrf, require_page_login as require_login
+from app.web.dashboard_data import (
+    card_year_history,
+    dashboard_statements,
+    group_statements_by_month,
+)
+from app.web.dependencies import CsrfCheck, DbSession, PageLogin, require_admin, require_api_login
 from app.web.templates import templates
-
 
 router = APIRouter()
 
 
 @router.get("/statements/{statement_id}/year-history", dependencies=[Depends(require_api_login)])
-def year_history(statement_id: int, session: Session = Depends(get_session),
-                 start: str | None = None, end: str | None = None):
+def year_history(
+    statement_id: int, session: DbSession, start: str | None = None, end: str | None = None
+):
     last, count = None, 12
     if start is not None or end is not None:
         try:
             first, last = (date.fromisoformat(f"{key}-01") for key in (start, end))
             count = (last.year - first.year) * 12 + last.month - first.month + 1
-            if not 1 <= count <= 24 or first.isoformat()[:7] != start or last.isoformat()[:7] != end:
+            if (
+                not 1 <= count <= 24
+                or first.isoformat()[:7] != start
+                or last.isoformat()[:7] != end
+            ):
                 raise ValueError
         except ValueError:
-            raise HTTPException(status_code=400, detail="1 ile 24 ay arasında geçerli bir dönem seçin.") from None
-    result = card_year_history(session, statement_id, datetime.now(SETTINGS.timezone).date(), last, count)
+            raise HTTPException(
+                status_code=400, detail="1 ile 24 ay arasında geçerli bir dönem seçin."
+            ) from None
+    result = card_year_history(
+        session, statement_id, datetime.now(SETTINGS.timezone).date(), last, count
+    )
     if result is None:
         raise HTTPException(status_code=404, detail="Doğrulanmış kart ekstresi bulunamadı.")
     return result
@@ -54,18 +72,24 @@ def year_history(statement_id: int, session: Session = Depends(get_session),
 @router.get("/")
 def dashboard(
     request: Request,
-    year: str = None,
+    year: str | None = None,
     password_error: int = 0,
-    session: Session = Depends(get_session),
-    _: None = Depends(require_login),
+    *,
+    session: DbSession,
+    _: PageLogin,
 ):
     statements = dashboard_statements(session)
     month_panels = session.exec(select(MonthPanel)).all()
     card_statuses = closed_card_statuses(session, statements)
-    visible_delayed_mail_warnings = get_delayed_mail_warnings(statements, card_statuses=card_statuses)
+    visible_delayed_mail_warnings = get_delayed_mail_warnings(
+        statements, card_statuses=card_statuses
+    )
     revision = dashboard_revision(session)
     grouped, available_years, active_year = group_statements_by_month(
-        statements, month_panels=month_panels, selected_year=year, session=session,
+        statements,
+        month_panels=month_panels,
+        selected_year=year,
+        session=session,
         extra_month_keys={warning["target_month_key"] for warning in visible_delayed_mail_warnings},
         card_statuses=card_statuses,
     )
@@ -75,7 +99,8 @@ def dashboard(
         if record.notification_key.startswith("delayed-mail:")
     }
     unread_delayed_mail_warnings = [
-        warning for warning in visible_delayed_mail_warnings
+        warning
+        for warning in visible_delayed_mail_warnings
         if warning["notification_key"] not in read_warning_keys
     ]
     last_mail_scan = session.exec(
@@ -99,7 +124,9 @@ def dashboard(
         password_csrf_token = secrets.token_urlsafe(32)
         request.session["password_csrf_token"] = password_csrf_token
     return templates.TemplateResponse(
-        request, "dashboard.html", {
+        request,
+        "dashboard.html",
+        {
             "pdf_max_pages": pdf_page_limit(),
             "grouped_statements": grouped,
             "available_years": available_years,
@@ -124,18 +151,20 @@ def dashboard(
             "reminder_options": REMINDER_DAYS,
             "telegram_reminder_days": reminder_days(session),
             "first_use": not statements,
-            "mail_ready": bool(mail.get("email_user", "").strip() and mail.get("email_password", "").strip()),
+            "mail_ready": bool(
+                mail.get("email_user", "").strip() and mail.get("email_password", "").strip()
+            ),
             "telegram_notifications_enabled": telegram_notifications_enabled(session),
             "dashboard_state": revision,
             "login_arrival": request.session.pop("login_arrival", False),
-        }
+        },
     )
 
 
 @router.get("/dashboard-state")
 def dashboard_state(
-    session: Session = Depends(get_session),
-    _: None = Depends(require_login),
+    session: DbSession,
+    _: PageLogin,
 ):
     return {"signature": dashboard_revision(session)}
 
@@ -143,19 +172,22 @@ def dashboard_state(
 @router.post("/delayed-mail-warnings/read")
 def mark_delayed_mail_warnings_read(
     request: Request,
-    warning_keys: str = Form(...),
-    csrf_token: str = Form(...),
-    _: None = Depends(require_login),
+    warning_keys: Annotated[str, Form()],
+    csrf_token: Annotated[str, Form()],
+    _: PageLogin,
 ):
     expected_token = request.session.get("notification_csrf_token")
-    if not expected_token or not secrets.compare_digest(csrf_token.encode(), expected_token.encode()):
+    if not expected_token or not secrets.compare_digest(
+        csrf_token.encode(), expected_token.encode()
+    ):
         raise HTTPException(status_code=400, detail="Geçersiz istek.")
     try:
         keys = json.loads(warning_keys)
     except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Geçersiz uyarı listesi.")
+        raise HTTPException(status_code=400, detail="Geçersiz uyarı listesi.") from None
     if not isinstance(keys, list) or any(
-        not isinstance(key, str) or len(key) > 300 or not key.startswith("delayed-mail:") for key in keys
+        not isinstance(key, str) or len(key) > 300 or not key.startswith("delayed-mail:")
+        for key in keys
     ):
         raise HTTPException(status_code=400, detail="Geçersiz uyarı listesi.")
     if len(keys) > 100:
@@ -163,14 +195,14 @@ def mark_delayed_mail_warnings_read(
 
     with Session(engine) as session:
         valid_keys = {
-            warning["notification_key"]
-            for warning in query_delayed_mail_warnings(session)
+            warning["notification_key"] for warning in query_delayed_mail_warnings(session)
         }
         if not set(keys).issubset(valid_keys):
-            raise HTTPException(status_code=400, detail="Geçersiz veya güncel olmayan uyarı anahtarı.")
+            raise HTTPException(
+                status_code=400, detail="Geçersiz veya güncel olmayan uyarı anahtarı."
+            )
         existing = {
-            record.notification_key
-            for record in session.exec(select(NotificationRead)).all()
+            record.notification_key for record in session.exec(select(NotificationRead)).all()
         }
         for key in set(keys) - existing:
             session.add(NotificationRead(notification_key=key))
@@ -182,7 +214,8 @@ def mark_delayed_mail_warnings_read(
 def activity_logs(
     offset: int = 0,
     category: str = "all",
-    _: None = Depends(require_login),
+    *,
+    _: PageLogin,
 ):
     if offset < 0 or offset > 10000:
         raise HTTPException(status_code=400, detail="Geçersiz log başlangıcı.")
@@ -193,7 +226,7 @@ def activity_logs(
 
 
 @router.get("/disk-usage")
-def disk_usage(_: None = Depends(require_admin)):
+def disk_usage(_: Annotated[None, Depends(require_admin)]):
     summary = disk_usage_summary(engine, PROJECT_ROOT, UPLOADS_DIR)
     if summary is None:
         raise HTTPException(status_code=503, detail="Sunucu disk yolu okunamadı.")
@@ -201,7 +234,7 @@ def disk_usage(_: None = Depends(require_admin)):
 
 
 @router.get("/upload-settings")
-def upload_settings(_: None = Depends(require_login)):
+def upload_settings(_: PageLogin):
     return {
         "max_upload_mb": SETTINGS.max_upload_mb,
         "pdf_max_pages": pdf_page_limit(),
@@ -210,19 +243,25 @@ def upload_settings(_: None = Depends(require_login)):
 
 
 @router.get("/scan-history")
-def scan_history_page(offset: int = 0, _: None = Depends(require_login)):
+def scan_history_page(offset: int = 0, *, _: PageLogin):
     if offset < 0 or offset > 10000:
         raise HTTPException(status_code=400, detail="Geçersiz başlangıç değeri.")
     with Session(engine) as session:
         limit = 10
         records = session.exec(
-            select(ScanHistory).order_by(ScanHistory.scanned_at.desc(), ScanHistory.id.desc()).offset(offset).limit(limit + 1)
+            select(ScanHistory)
+            .order_by(ScanHistory.scanned_at.desc(), ScanHistory.id.desc())
+            .offset(offset)
+            .limit(limit + 1)
         ).all()
-        return {"items": scan_history_items(session, records[:limit]), "has_more": len(records) > limit}
+        return {
+            "items": scan_history_items(session, records[:limit]),
+            "has_more": len(records) > limit,
+        }
 
 
 @router.get("/notifications")
-def notifications_page(offset: int = 0, _: None = Depends(require_login)):
+def notifications_page(offset: int = 0, *, _: PageLogin):
     if offset < 0 or offset > 10000:
         raise HTTPException(status_code=400, detail="Geçersiz başlangıç değeri.")
     with Session(engine) as session:
@@ -231,7 +270,7 @@ def notifications_page(offset: int = 0, _: None = Depends(require_login)):
 
 
 @router.get("/notifications/unread-count")
-def notifications_unread_count(_: None = Depends(require_login)):
+def notifications_unread_count(_: PageLogin):
     with Session(engine) as session:
         count = unread_notification_total(session)
     return {"count": count, "label": "9+" if count > 9 else str(count)}
@@ -240,14 +279,14 @@ def notifications_unread_count(_: None = Depends(require_login)):
 @router.post("/notifications/read")
 def mark_notifications_read(
     request: Request,
-    notification_keys: str = Form(...),
-    _: None = Depends(require_login),
-    csrf: None = Depends(require_csrf),
+    notification_keys: Annotated[str, Form()],
+    _: PageLogin,
+    csrf: CsrfCheck,
 ):
     try:
         keys = json.loads(notification_keys)
     except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="Geçersiz bildirim listesi.")
+        raise HTTPException(status_code=400, detail="Geçersiz bildirim listesi.") from None
     if not isinstance(keys, list) or any(not isinstance(key, str) for key in keys):
         raise HTTPException(status_code=400, detail="Geçersiz bildirim listesi.")
     if len(keys) > 100 or any(len(key) > 100 for key in keys):
@@ -261,7 +300,7 @@ def mark_notifications_read(
         ).all()
         if len(records) != len(set(keys)):
             raise HTTPException(status_code=400, detail="Bildirime ait olmayan anahtar gönderildi.")
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         for record in records:
             record.read_at = now
             session.add(record)

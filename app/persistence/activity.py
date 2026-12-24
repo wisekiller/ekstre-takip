@@ -1,11 +1,11 @@
-from app.core.account_scope import current_account
 import logging
 
 from sqlalchemy import or_
 from sqlmodel import select
-from app.persistence.database import Session
 
+from app.core.account_scope import current_account
 from app.core.config import SETTINGS
+from app.persistence.database import Session
 from app.persistence.database import engine as application_engine
 from app.persistence.models import ActivityLog
 from app.statements.validation import format_datetime_display
@@ -29,12 +29,14 @@ def write_activity_log(
 ) -> bool:
     try:
         with Session(engine) as session:
-            session.add(ActivityLog(
-                action=action,
-                details=details,
-                username=(username or default_username or "-")[:100],
-                client_ip=get_client_ip(request) if request else None,
-            ))
+            session.add(
+                ActivityLog(
+                    action=action,
+                    details=details,
+                    username=(username or default_username or "-")[:100],
+                    client_ip=get_client_ip(request) if request else None,
+                )
+            )
             session.commit()
         return True
     except Exception:
@@ -42,11 +44,17 @@ def write_activity_log(
         return False
 
 
-def log_application_activity(action: str, details: str, request=None, username: str | None = None) -> None:
+def log_application_activity(
+    action: str, details: str, request=None, username: str | None = None
+) -> None:
     actor = current_account.get()
     write_activity_log(
-        application_engine, action, details, default_username=actor.username if actor else SETTINGS.app_user,
-        request=request, username=username,
+        application_engine,
+        action,
+        details,
+        default_username=actor.username if actor else SETTINGS.app_user,
+        request=request,
+        username=username,
     )
 
 
@@ -67,7 +75,9 @@ def activity_log_page(engine, offset: int, category: str, limit: int = 10):
         if filters:
             records_query = records_query.where(or_(*filters))
         records = session.exec(
-            records_query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc()).offset(offset).limit(limit + 1)
+            records_query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
+            .offset(offset)
+            .limit(limit + 1)
         ).all()
     return {
         "logs": [

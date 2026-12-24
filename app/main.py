@@ -1,4 +1,5 @@
 """ASGI giriş noktası. Eksik pakette veri katmanını ve işçileri başlatma."""
+
 from app.core.defaults import MissingDefaultsError, load_defaults
 
 try:

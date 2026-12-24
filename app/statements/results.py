@@ -1,9 +1,9 @@
-from enum import Enum
+from enum import StrEnum
 
 from pydantic import BaseModel
 
 
-class StatementResultStatus(str, Enum):
+class StatementResultStatus(StrEnum):
     ADDED = "added"
     DUPLICATE = "duplicate"
     RETRY = "retry"

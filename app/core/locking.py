@@ -3,6 +3,7 @@ import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
 from app.core.account_scope import current_account
 from app.core.config import PROJECT_ROOT, SETTINGS
 
@@ -15,60 +16,71 @@ def file_lock(name, blocking=True):
     configured = Path(SETTINGS.locks_dir)
     locks_dir = configured if configured.is_absolute() else PROJECT_ROOT / configured
     account = current_account.get()
-    if account and name not in {'auth-users', 'login-rate', 'scheduler', 'schema'}:
+    if account and name not in {"auth-users", "login-rate", "scheduler", "schema"}:
         directory = account.directory_name
         locks_dir /= "~global" if directory.casefold() == "global" else directory
     else:
         locks_dir /= "global"
     locks_dir.mkdir(parents=True, exist_ok=True)
-    path = locks_dir / f'{name}.lock'
+    path = locks_dir / f"{name}.lock"
     with _LOCAL_GUARD:
         local = _LOCAL_LOCKS.setdefault(str(path), threading.Lock())
     if not local.acquire(blocking=blocking):
         yield False
         return
-    handle = None
-    acquired = False
     try:
-        handle = open(path, 'a+b')
-        if os.name == 'nt':
-            import msvcrt
-            if handle.seek(0, 2) == 0:
-                handle.write(b'0')
-                handle.flush()
-            handle.seek(0)
-            deadline = time.monotonic() + 30
-            while True:
-                try:
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                    acquired = True
-                    break
-                except OSError as exc:
-                    if exc.errno not in (13, 36):
-                        raise
-                    if not blocking:
-                        break
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError(f"Lock timed out: {name}") from exc
-                    time.sleep(0.05)
-        else:
-            import fcntl
+        with path.open("a+b") as handle:
+            acquired = _acquire(handle, name, blocking)
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
-                acquired = True
-            except BlockingIOError:
-                pass
-        yield acquired
+                yield acquired
+            finally:
+                if acquired:
+                    _release(handle)
     finally:
-        if acquired:
-            if os.name == 'nt':
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle, fcntl.LOCK_UN)
-        if handle:
-            handle.close()
         local.release()
+
+
+def _acquire(handle, name, blocking):
+    if os.name != "nt":
+        import fcntl
+
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+            return True
+        except BlockingIOError:
+            return False
+
+    import msvcrt
+
+    if handle.seek(0, 2) == 0:
+        handle.write(b"0")
+        handle.flush()
+    handle.seek(0)
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError as exc:
+            if exc.errno not in (13, 36):
+                raise
+            if not blocking:
+                return False
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Lock timed out: {name}") from exc
+            time.sleep(0.05)
+
+
+def _release(handle):
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def try_file_lock(name):

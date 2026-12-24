@@ -1,27 +1,27 @@
-from app.core.account_settings import account_clock
 import secrets
 from datetime import datetime
 
-from app.persistence.database import Session
-
+from app.core.account_settings import account_clock
 from app.core.config import TURKEY_TIMEZONE
 from app.integrations.telegram import telegram_is_configured
 from app.notifications.messages import build_delayed_mail_message, due_reminder_message
 from app.notifications.outbox import enqueue_notification, enqueue_notification_in_session
-from app.persistence.database import engine
+from app.persistence.database import Session, engine
 from app.persistence.models import ScheduledRun, Statement
 
 
 def notify_unreadable_statement(statement: Statement, detail: str):
     return enqueue_notification(
-        statement.id, f"statement:{statement.notification_id}:unreadable",
+        statement.id,
+        f"statement:{statement.notification_id}:unreadable",
         f"⚠️ Ekstre okunamadı\n\n{detail}",
     )
 
 
 def notify_mail_scan_error(scan_type: str, detail: str):
     return enqueue_notification(
-        None, f"mail-scan-error:{secrets.token_hex(16)}",
+        None,
+        f"mail-scan-error:{secrets.token_hex(16)}",
         f"🚨 Mail taraması başarısız oldu\n\nTarama türü: {scan_type}\nHata: {detail}",
     )
 
@@ -48,9 +48,7 @@ def run_delayed_mail_notifications(warnings: list[dict]):
         return
     local_now = datetime.now(TURKEY_TIMEZONE)
     notification_time = account_clock("DELAYED_MAIL_NOTIFICATION_TIME")
-    if (local_now.hour, local_now.minute) < (
-        notification_time.hour, notification_time.minute
-    ):
+    if (local_now.hour, local_now.minute) < (notification_time.hour, notification_time.minute):
         return
     version = notification_time.strftime("%H%M-v1")
     run_key = f"delayed-mail-check:{version}:{local_now.date().isoformat()}"
@@ -59,7 +57,9 @@ def run_delayed_mail_notifications(warnings: list[dict]):
             return
         if warnings:
             enqueue_notification_in_session(
-                session, None, f"delayed-mail-daily:{version}:{local_now.date().isoformat()}",
+                session,
+                None,
+                f"delayed-mail-daily:{version}:{local_now.date().isoformat()}",
                 build_delayed_mail_message(warnings),
                 intended_at=local_now.replace(
                     hour=notification_time.hour,

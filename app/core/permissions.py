@@ -1,8 +1,8 @@
 import json
-from enum import Enum
+from enum import StrEnum
 
 
-class Feature(str, Enum):
+class Feature(StrEnum):
     MANUAL_PDF = "manual_pdf"
     MAIL_PDF = "mail_pdf"
 

@@ -1,22 +1,21 @@
 import uuid
-from sqlalchemy import UniqueConstraint
-from app.statements.money import as_tl, to_kurus
 from datetime import datetime
-from typing import Optional
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 from app.persistence.models.common import utcnow
+from app.statements.money import as_tl, to_kurus
 
 
 class Statement(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     bank_name: str
-    card_last_4: Optional[str] = Field(default=None, index=True)
-    statement_date: Optional[str] = None
-    due_date: Optional[str] = None
-    next_statement_date: Optional[str] = None
-    total_debt_kurus: Optional[int] = None
+    card_last_4: str | None = Field(default=None, index=True)
+    statement_date: str | None = None
+    due_date: str | None = None
+    next_statement_date: str | None = None
+    total_debt_kurus: int | None = None
 
     def __init__(self, **data):
         if "total_debt" in data:
@@ -31,33 +30,32 @@ class Statement(SQLModel, table=True):
     def total_debt(self, amount):
         self.total_debt_kurus = to_kurus(amount)
 
-    payment_transactions: Optional[str] = None
-    manual_payment_total_kurus: Optional[int] = None
+    payment_transactions: str | None = None
+    manual_payment_total_kurus: int | None = None
     is_paid: bool = Field(default=False)
-    source: Optional[str] = None
-    mail_uid: Optional[str] = Field(default=None, index=True)
-    source_type: Optional[str] = None
-    archive_hash: Optional[str] = None
-    file_hash: Optional[str] = Field(default=None, index=True)
-    raw_text: Optional[str] = None
-    extraction_warnings: Optional[str] = None
+    source: str | None = None
+    mail_uid: str | None = Field(default=None, index=True)
+    source_type: str | None = None
+    archive_hash: str | None = None
+    file_hash: str | None = Field(default=None, index=True)
+    raw_text: str | None = None
+    extraction_warnings: str | None = None
     manually_reviewed: bool = Field(default=False)
-    manual_review_changes: Optional[str] = None
-    deduplication_key: Optional[str] = Field(default=None, index=True, unique=True)
+    manual_review_changes: str | None = None
+    deduplication_key: str | None = Field(default=None, index=True, unique=True)
     notification_id: str = Field(default_factory=lambda: uuid.uuid4().hex, index=True, unique=True)
     created_at: datetime = Field(default_factory=utcnow)
 
 
 class StatementChange(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     statement_id: int = Field(foreign_key="statement.id", ondelete="CASCADE", index=True)
-    created_at: Optional[datetime] = Field(default_factory=utcnow)
+    created_at: datetime | None = Field(default_factory=utcnow)
     changes: str
 
 
 class CardBankName(SQLModel, table=True):
-
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     __table_args__ = (UniqueConstraint("bank_key", "card_last_4"),)
     bank_key: str
     card_last_4: str = Field(index=True)
@@ -69,20 +67,20 @@ class CardClosure(SQLModel, table=True):
     bank_key: str = Field(primary_key=True)
     card_last_4: str = Field(primary_key=True)
     final_statement_expected: bool
-    statement_date_at_close: Optional[str] = None
-    closed_at: Optional[datetime] = None
-    replacement_card_last_4: Optional[str] = None
-    replacement_bank_key: Optional[str] = None
+    statement_date_at_close: str | None = None
+    closed_at: datetime | None = None
+    replacement_card_last_4: str | None = None
+    replacement_bank_key: str | None = None
 
 
 class ScanHistory(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     scan_type: str
     scanned_at: datetime = Field(default_factory=utcnow)
     added_count: int = Field(default=0)
-    added_items: Optional[str] = None
+    added_items: str | None = None
     status: str = "success"
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class DashboardNotification(SQLModel, table=True):
@@ -90,7 +88,7 @@ class DashboardNotification(SQLModel, table=True):
     scan_id: int = Field(foreign_key="scanhistory.id", index=True, ondelete="CASCADE")
     payload: str
     created_at: datetime = Field(default_factory=utcnow, index=True)
-    read_at: Optional[datetime] = Field(default=None, index=True)
+    read_at: datetime | None = Field(default=None, index=True)
 
 
 class MonthPanel(SQLModel, table=True):
@@ -102,8 +100,8 @@ class MonthPanel(SQLModel, table=True):
 class StatementFileOperation(SQLModel, table=True):
     id: str = Field(default_factory=lambda: uuid.uuid4().hex, primary_key=True)
     source: str
-    destination: Optional[str] = None
-    archive_hash: Optional[str] = None
-    statement_id: Optional[int] = Field(default=None, index=True)
+    destination: str | None = None
+    archive_hash: str | None = None
+    statement_id: int | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utcnow, index=True)
     next_attempt: float = Field(default=0, index=True)

@@ -1,20 +1,14 @@
-from app.core.account_scope import account_uploads_dir
-from app.statements.changes import record_changes
-from decimal import Decimal
-from app.statements.banks import bank_key
-from app.statements.money import as_tl, to_kurus
-import re
 import logging
+import re
 import time
+from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
-from app.persistence.database import Session
 
-from app.persistence.activity import log_application_activity as write_activity_log
+from app.core.account_scope import account_uploads_dir
 from app.core.config import MAX_UPLOAD_SIZE
-from app.persistence.database import engine
-from app.jobs.queue import JobCancelledError, create_job
+from app.core.locking import release_file_lock, try_file_lock
 from app.integrations.gemini import (
     GeminiCancelledError,
     GeminiQuotaError,
@@ -22,41 +16,46 @@ from app.integrations.gemini import (
     extract_statement_fields,
     extract_statement_info,
 )
-from app.core.locking import release_file_lock, try_file_lock
-from app.mail.imap_client import reopen_deleted_sources
-from app.persistence.models import Statement
-from app.notifications.outbox import enqueue_notification_in_session
 from app.integrations.pdf import PDFProcessingError, extract_text_from_pdf, is_pdf_content
-from app.statements.results import StatementProcessResult
+from app.integrations.telegram import telegram_is_configured
+from app.jobs.queue import JobCancelledError, create_job
+from app.mail.imap_client import reopen_deleted_sources
+from app.notifications.messages import (
+    new_statement_notification,
+)
+from app.notifications.outbox import enqueue_notification_in_session
+from app.notifications.reminders import notify_unreadable_statement
+from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.database import engine
+from app.persistence.models import Statement
+from app.persistence.statement_files import (
+    calculate_file_hash,
+    delete_uploaded_file,
+    queue_archive_refresh,
+    queue_statement_archive,
+    queue_statement_file_deletion,
+)
+from app.persistence.statement_files import get_valid_file_path as resolve_valid_file_path
+from app.persistence.statement_files import persist_uploaded_pdf as save_uploaded_pdf
+from app.statements.banks import bank_key
+from app.statements.changes import record_changes
 from app.statements.ingestion import (
     StatementProcessingDependencies,
     process_statement_pdf,
     refresh_pending_notifications,
     update_card_bank_mapping,
 )
+from app.statements.money import as_tl, to_kurus
+from app.statements.results import StatementProcessResult
 from app.statements.validation import (
-    normalize_bank_name,
     format_card_display_name,
     format_date_display,
     format_money,
     is_valid_iso_date,
+    normalize_bank_name,
     statement_deduplication_key,
     statement_warning_list,
 )
-from app.persistence.statement_files import (
-    calculate_file_hash,
-    delete_uploaded_file,
-    queue_statement_archive,
-    queue_archive_refresh,
-    queue_statement_file_deletion,
-    get_valid_file_path as resolve_valid_file_path,
-    persist_uploaded_pdf as save_uploaded_pdf,
-)
-from app.notifications.messages import (
-    new_statement_notification,
-)
-from app.notifications.reminders import notify_unreadable_statement
-from app.integrations.telegram import telegram_is_configured
 
 
 def persist_uploaded_pdf(content: bytes, original_name: str, request=None) -> str:
@@ -78,7 +77,9 @@ def persist_uploaded_pdf(content: bytes, original_name: str, request=None) -> st
     return job_id
 
 
-def _statement_processing_dependencies(cancel_event=None, defer_statement_notifications=False, on_statement_saved=None):
+def _statement_processing_dependencies(
+    cancel_event=None, defer_statement_notifications=False, on_statement_saved=None
+):
     return StatementProcessingDependencies(
         engine=engine,
         max_upload_size=MAX_UPLOAD_SIZE,
@@ -106,18 +107,30 @@ def _statement_processing_dependencies(cancel_event=None, defer_statement_notifi
             else notify_unreadable_statement
         ),
         write_activity_log=(
-            lambda action, details: None
-            if defer_statement_notifications and action == "Ekstre oluşturuldu"
-            else write_activity_log(action, details)
+            lambda action, details: (
+                None
+                if defer_statement_notifications and action == "Ekstre oluşturuldu"
+                else write_activity_log(action, details)
+            )
         ),
-        progress_callback=getattr(cancel_event, 'report_progress', None),
+        progress_callback=getattr(cancel_event, "report_progress", None),
         defer_statement_notifications=defer_statement_notifications,
-        queue_archive=lambda db, statement: queue_statement_archive(db, account_uploads_dir(), statement),
+        queue_archive=lambda db, statement: queue_statement_archive(
+            db, account_uploads_dir(), statement
+        ),
         on_statement_saved=on_statement_saved,
     )
 
 
-def process_single_pdf_file(file_path: str, mail_uid: str = None, source_hash: str = None, cancel_event=None, defer_statement_notifications=False, on_statement_saved=None, source_type=None):
+def process_single_pdf_file(
+    file_path: str,
+    mail_uid: str | None = None,
+    source_hash: str | None = None,
+    cancel_event=None,
+    defer_statement_notifications=False,
+    on_statement_saved=None,
+    source_type=None,
+):
     lock_handle = None
     while lock_handle is None:
         if cancel_event and cancel_event.is_set():
@@ -128,10 +141,17 @@ def process_single_pdf_file(file_path: str, mail_uid: str = None, source_hash: s
     try:
         result = process_statement_pdf(
             file_path,
-            dependencies=_statement_processing_dependencies(cancel_event, defer_statement_notifications, on_statement_saved),
-            mail_uid=mail_uid, source_hash=source_hash, source_type=source_type, cancel_event=cancel_event,
+            dependencies=_statement_processing_dependencies(
+                cancel_event, defer_statement_notifications, on_statement_saved
+            ),
+            mail_uid=mail_uid,
+            source_hash=source_hash,
+            source_type=source_type,
+            cancel_event=cancel_event,
         )
-        return StatementProcessResult.model_validate(result).model_dump(mode="json", exclude_none=True)
+        return StatementProcessResult.model_validate(result).model_dump(
+            mode="json", exclude_none=True
+        )
     finally:
         release_file_lock(lock_handle)
 
@@ -153,8 +173,12 @@ class InvalidStatementReviewError(ValueError):
 
 
 def _validate_review_fields(
-    bank_name: str, card_last_4: str, statement_date: str, due_date: str,
-    next_statement_date: str, total_debt: str,
+    bank_name: str,
+    card_last_4: str,
+    statement_date: str,
+    due_date: str,
+    next_statement_date: str,
+    total_debt: str,
 ) -> tuple[str, str, Decimal]:
     clean_bank = bank_name.strip()
     clean_card = card_last_4.strip()
@@ -167,7 +191,8 @@ def _validate_review_fields(
     if not is_valid_iso_date(next_statement_date):
         raise InvalidStatementReviewError("Sonraki hesap kesim tarihini eksiksiz girin.")
     if not statement_date <= due_date <= next_statement_date:
-        raise InvalidStatementReviewError("Tarihler hesap kesim, son ödeme ve sonraki hesap kesim sırasına uygun olmalı.",
+        raise InvalidStatementReviewError(
+            "Tarihler hesap kesim, son ödeme ve sonraki hesap kesim sırasına uygun olmalı.",
         )
     normalized_amount = total_debt.strip().replace(",", ".")
     if not re.fullmatch(r"(?:-[0-9]{1,6}|[0-9]{1,9})(?:\.[0-9]{1,2})?", normalized_amount):
@@ -179,14 +204,32 @@ def _validate_review_fields(
 
 
 def check_duplicate(session, statement_id, clean_card, clean_bank, statement_date):
-    others = session.exec(select(Statement).where(Statement.id != statement_id,
-        Statement.card_last_4 == clean_card, Statement.statement_date == statement_date))
-    if any(bank_key(row.bank_name) == bank_key(clean_bank) and not statement_warning_list(row) for row in others):
+    others = session.exec(
+        select(Statement).where(
+            Statement.id != statement_id,
+            Statement.card_last_4 == clean_card,
+            Statement.statement_date == statement_date,
+        )
+    )
+    if any(
+        bank_key(row.bank_name) == bank_key(clean_bank) and not statement_warning_list(row)
+        for row in others
+    ):
         raise DuplicateStatementError("Bu kartın aynı dönem için doğrulanmış bir ekstresi var.")
 
 
-def save_statement_fields(session, statement, clean_bank, clean_card, statement_date,
-                          due_date, next_statement_date, amount, *, payment_edit=None):
+def save_statement_fields(
+    session,
+    statement,
+    clean_bank,
+    clean_card,
+    statement_date,
+    due_date,
+    next_statement_date,
+    amount,
+    *,
+    payment_edit=None,
+):
     old_values = {
         "Banka adı": normalize_bank_name(statement.bank_name).split(" (*", 1)[0],
         "Kartın son 4 hanesi": statement.card_last_4 or "Belirtilmemiş",
@@ -206,7 +249,9 @@ def save_statement_fields(session, statement, clean_bank, clean_card, statement_
     statement.due_date = due_date
     statement.next_statement_date = next_statement_date
     statement.total_debt = amount
-    statement.deduplication_key = statement_deduplication_key(clean_card, clean_bank, statement_date, amount)
+    statement.deduplication_key = statement_deduplication_key(
+        clean_card, clean_bank, statement_date, amount
+    )
     statement.extraction_warnings = None
     statement.manually_reviewed = True
     saved_values = {
@@ -224,16 +269,23 @@ def save_statement_fields(session, statement, clean_bank, clean_card, statement_
     try:
         queue_statement_archive(session, account_uploads_dir(), statement)
         refresh_pending_notifications(
-            session, statement, new_statement_notification=new_statement_notification,
-            statement_warning_list=statement_warning_list, manual_review=True,
+            session,
+            statement,
+            new_statement_notification=new_statement_notification,
+            statement_warning_list=statement_warning_list,
+            manual_review=True,
         )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
         if "statement.deduplication_key" not in str(exc.orig):
             raise
-        raise DuplicateStatementError("Bu kart ve hesap kesim tarihi için aynı ekstre zaten mevcut.") from exc
-    logging.getLogger(__name__).info("ekstre_analiz sonuc=elle_onay degisen_alan_sayisi=%d", changed)
+        raise DuplicateStatementError(
+            "Bu kart ve hesap kesim tarihi için aynı ekstre zaten mevcut."
+        ) from exc
+    logging.getLogger(__name__).info(
+        "ekstre_analiz sonuc=elle_onay degisen_alan_sayisi=%d", changed
+    )
 
 
 def get_valid_file_path(source_path: str) -> str:
@@ -251,5 +303,7 @@ def delete_statements_locked(ids, request, session):
         session.delete(row)
     queue_archive_refresh(session)
     session.commit()
-    write_activity_log("Ekstre silindi", f"{len(rows)} ekstre silindi. ID: {','.join(map(str, ids))}", request)
+    write_activity_log(
+        "Ekstre silindi", f"{len(rows)} ekstre silindi. ID: {','.join(map(str, ids))}", request
+    )
     return True

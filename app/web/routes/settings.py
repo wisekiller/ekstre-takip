@@ -1,45 +1,53 @@
 import json
+from datetime import UTC, datetime
 
-from app.core.account_scope import current_account
-from app.core.account_settings import integration_settings, save_integration_settings, pdf_page_limit
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
-from starlette.concurrency import run_in_threadpool
 from sqlalchemy import and_, delete
 from sqlmodel import func, select
-from app.persistence.database import Session
+from starlette.concurrency import run_in_threadpool
 
-from app.persistence.activity import log_application_activity as write_activity_log
+from app.core.account_scope import current_account
+from app.core.account_settings import (
+    integration_settings,
+    pdf_page_limit,
+    save_integration_settings,
+)
 from app.core.config import (
-    ConfigurationError,
     DEFAULTS,
     EDITABLE_PARAMETER_DEFAULTS,
     SETTINGS,
+    ConfigurationError,
 )
-from app.persistence.database import engine
+from app.core.locking import file_lock
 from app.integrations.telegram import telegram_notifications_enabled
 from app.notifications.messages import reminder_days
-from app.core.locking import file_lock
-from app.persistence.models import ActivityLog, AppSetting, CardBankName, CardClosure, NotificationOutbox, Statement
-from app.web.schemas import (
-    AccountSettingsRequest,
-    CardBankDeleteRequest,
-    ParameterSettingsRequest,
-    StatementDeleteRequest,
+from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.database import Session, engine
+from app.persistence.models import (
+    ActivityLog,
+    AppSetting,
+    CardBankName,
+    CardClosure,
+    NotificationOutbox,
+    Statement,
 )
 from app.statements.bank_logos import bank_icon
 from app.statements.card_status import closed_card_statuses
+from app.statements.management import delete_statements_locked
 from app.statements.validation import (
     format_datetime_display,
     is_valid_iso_date,
     normalize_bank_name,
     statement_needs_review,
 )
-from app.statements.management import delete_statements_locked
-from app.web.dependencies import require_csrf, require_page_login as require_login
-
+from app.web.dependencies import CsrfCheck, PageLogin
+from app.web.schemas import (
+    AccountSettingsRequest,
+    CardBankDeleteRequest,
+    ParameterSettingsRequest,
+    StatementDeleteRequest,
+)
 
 router = APIRouter()
 
@@ -58,7 +66,9 @@ def _settings_page(session, model, query, page, all_records, page_size=10):
     if page < 1:
         raise HTTPException(status_code=400, detail="Geçersiz sayfa numarası.")
     records = session.exec(query).all() if all_records else None
-    total = len(records) if all_records else session.exec(select(func.count()).select_from(model)).one()
+    total = (
+        len(records) if all_records else session.exec(select(func.count()).select_from(model)).one()
+    )
     pages = max(1, (total + page_size - 1) // page_size)
     current_page = min(page, pages)
     if not all_records:
@@ -67,18 +77,35 @@ def _settings_page(session, model, query, page, all_records, page_size=10):
 
 
 @router.get("/settings/card-bank-names")
-def card_bank_names(sort_by: str = "id", direction: str = "desc", page: int = 1, all_records: bool = False, _: None = Depends(require_login)):
+def card_bank_names(
+    sort_by: str = "id",
+    direction: str = "desc",
+    page: int = 1,
+    all_records: bool = False,
+    *,
+    _: PageLogin,
+):
     order = _settings_sort_order(
         sort_by,
         direction,
-        {"id": CardBankName.id, "bank": func.lower(CardBankName.bank_name), "card": CardBankName.card_last_4,
-         "status": CardClosure.bank_key.is_not(None), "closed_at": CardClosure.closed_at},
+        {
+            "id": CardBankName.id,
+            "bank": func.lower(CardBankName.bank_name),
+            "card": CardBankName.card_last_4,
+            "status": CardClosure.bank_key.is_not(None),
+            "closed_at": CardClosure.closed_at,
+        },
         CardBankName.id,
     )
     query = select(CardBankName)
     if sort_by in ("status", "closed_at"):
-        query = query.outerjoin(CardClosure, and_(CardClosure.bank_key == CardBankName.bank_key,
-                                                  CardClosure.card_last_4 == CardBankName.card_last_4))
+        query = query.outerjoin(
+            CardClosure,
+            and_(
+                CardClosure.bank_key == CardBankName.bank_key,
+                CardClosure.card_last_4 == CardBankName.card_last_4,
+            ),
+        )
     if sort_by == "closed_at":
         order = (CardClosure.closed_at.is_(None), *order)
     with Session(engine) as session:
@@ -90,35 +117,54 @@ def card_bank_names(sort_by: str = "id", direction: str = "desc", page: int = 1,
     for record in records:
         card_status = statuses.get((record.bank_key, record.card_last_4))
         closed_at = card_status.closed_at if card_status else None
-        items.append({
-            "id": record.id,
-            "card_last_4": record.card_last_4,
-            "bank_name": normalize_bank_name(record.bank_name),
-            "bank_icon": bank_icon(record.bank_key),
-            "status": card_status.status if card_status else "active",
-            "closed_date": format_datetime_display(closed_at) if closed_at else None,
-            "closed_at_sort": closed_at.isoformat() if closed_at else "",
-        })
+        items.append(
+            {
+                "id": record.id,
+                "card_last_4": record.card_last_4,
+                "bank_name": normalize_bank_name(record.bank_name),
+                "bank_icon": bank_icon(record.bank_key),
+                "status": card_status.status if card_status else "active",
+                "closed_date": format_datetime_display(closed_at) if closed_at else None,
+                "closed_at_sort": closed_at.isoformat() if closed_at else "",
+            }
+        )
     return {
         "items": items,
-        "sort_by": sort_by, "direction": direction, "page": page, "pages": pages, "total": total,
+        "sort_by": sort_by,
+        "direction": direction,
+        "page": page,
+        "pages": pages,
+        "total": total,
     }
 
 
 @router.get("/settings/statements")
-def statement_settings(sort_by: str = "id", direction: str = "desc", page: int = 1, all_records: bool = False, _: None = Depends(require_login)):
+def statement_settings(
+    sort_by: str = "id",
+    direction: str = "desc",
+    page: int = 1,
+    all_records: bool = False,
+    *,
+    _: PageLogin,
+):
     order = _settings_sort_order(
         sort_by,
         direction,
-        {"id": Statement.id, "bank": func.lower(Statement.bank_name), "card": Statement.card_last_4,
-         "created_at": Statement.created_at},
+        {
+            "id": Statement.id,
+            "bank": func.lower(Statement.bank_name),
+            "card": Statement.card_last_4,
+            "created_at": Statement.created_at,
+        },
         Statement.id,
     )
     with Session(engine) as session:
         records, page, pages, total = _settings_page(
             session,
             Statement,
-            select(Statement.id, Statement.bank_name, Statement.card_last_4, Statement.created_at).order_by(*order),
+            select(
+                Statement.id, Statement.bank_name, Statement.card_last_4, Statement.created_at
+            ).order_by(*order),
             page,
             all_records,
         )
@@ -144,13 +190,13 @@ def statement_settings(sort_by: str = "id", direction: str = "desc", page: int =
 @router.post("/settings/statements/delete")
 async def delete_statement_settings(
     request: Request,
-    _: None = Depends(require_login),
-    csrf: None = Depends(require_csrf),
+    _: PageLogin,
+    csrf: CsrfCheck,
 ):
     try:
         body = StatementDeleteRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Silinecek ekstreleri seçin.")
+        raise HTTPException(status_code=400, detail="Silinecek ekstreleri seçin.") from None
     return await run_in_threadpool(_delete_records, body, request)
 
 
@@ -158,11 +204,15 @@ def _delete_records(body, request):
     with file_lock("pdf-processing"), Session(engine) as session:
         if not delete_statements_locked(body.ids, request, session):
             raise HTTPException(404, detail="Bazı ekstreler bulunamadı. Hiçbir kayıt silinmedi.")
-    return {"ok": True, "deleted": len(body.ids), "message": f"{len(body.ids)} ekstre başarıyla silindi."}
+    return {
+        "ok": True,
+        "deleted": len(body.ids),
+        "message": f"{len(body.ids)} ekstre başarıyla silindi.",
+    }
 
 
 @router.get("/settings/statistics")
-def settings_statistics(_: None = Depends(require_login)):
+def settings_statistics(_: PageLogin):
     with Session(engine) as session:
         statements = session.exec(select(Statement)).all()
         failed_login = session.exec(
@@ -208,13 +258,13 @@ def settings_statistics(_: None = Depends(require_login)):
 @router.post("/settings/account")
 async def save_account_settings(
     request: Request,
-    _: None = Depends(require_login),
-    csrf: None = Depends(require_csrf),
+    _: PageLogin,
+    csrf: CsrfCheck,
 ):
     try:
         body = AccountSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Telegram tercihleri geçersiz.")
+        raise HTTPException(status_code=400, detail="Telegram tercihleri geçersiz.") from None
     return await run_in_threadpool(_save_telegram_preferences, body, request)
 
 
@@ -229,10 +279,14 @@ def _save_telegram_preferences(body, request):
         for key, value in preferences.items():
             setting = session.get(AppSetting, key) or AppSetting(key=key, value="")
             setting.value = json.dumps(value)
-            setting.updated_at = datetime.now(timezone.utc)
+            setting.updated_at = datetime.now(UTC)
             session.add(setting)
         if body.telegram_notifications_enabled is False:
-            session.exec(delete(NotificationOutbox).where(NotificationOutbox.status.in_(("pending", "collecting"))))
+            session.exec(
+                delete(NotificationOutbox).where(
+                    NotificationOutbox.status.in_(("pending", "collecting"))
+                )
+            )
         session.commit()
         preferences["telegram_notifications_enabled"] = telegram_notifications_enabled(session)
         preferences["telegram_reminder_days"] = reminder_days(session)
@@ -249,30 +303,58 @@ def _parameter_settings_payload():
     settings = integration_settings()
     env_values = {key: settings[key.lower()] for key in EDITABLE_PARAMETER_DEFAULTS}
     editable = [
-        {"key": "MAIL_SCAN_TIME", "label": "Otomatik mail tarama saati", "description": "Günlük otomatik mail kontrolünün başlayacağı saat."},
-        {"key": "DUE_REMINDER_TIME", "label": "Son ödeme hatırlatma saati", "description": "Vadesi gelen ekstreler için Telegram hatırlatma saati."},
-        {"key": "DELAYED_MAIL_NOTIFICATION_TIME", "label": "Geciken ekstre bildirim saati", "description": "Beklenen mail gelmediğinde günlük bildirim saati."},
+        {
+            "key": "MAIL_SCAN_TIME",
+            "label": "Otomatik mail tarama saati",
+            "description": "Günlük otomatik mail kontrolünün başlayacağı saat.",
+        },
+        {
+            "key": "DUE_REMINDER_TIME",
+            "label": "Son ödeme hatırlatma saati",
+            "description": "Vadesi gelen ekstreler için Telegram hatırlatma saati.",
+        },
+        {
+            "key": "DELAYED_MAIL_NOTIFICATION_TIME",
+            "label": "Geciken ekstre bildirim saati",
+            "description": "Beklenen mail gelmediğinde günlük bildirim saati.",
+        },
     ]
     for item in editable:
         defaults = EDITABLE_PARAMETER_DEFAULTS
         item["value"] = env_values.get(item["key"], defaults[item["key"]])
         item["default"] = defaults[item["key"]]
     if current_account.get().role == "admin":
-        editable.append({
-            "key": "PDF_MAX_PAGES", "label": "PDF sayfa sınırı", "type": "number",
-            "description": "Tüm hesaplarda yeni yüklemeler ve mail ekleri için geçerlidir.",
-            "value": str(pdf_page_limit()), "default": str(SETTINGS.pdf_max_pages),
-        })
+        editable.append(
+            {
+                "key": "PDF_MAX_PAGES",
+                "label": "PDF sayfa sınırı",
+                "type": "number",
+                "description": "Tüm hesaplarda yeni yüklemeler ve mail ekleri için geçerlidir.",
+                "value": str(pdf_page_limit()),
+                "default": str(SETTINGS.pdf_max_pages),
+            }
+        )
     readonly = [
         {"label": "Model", "value": SETTINGS.gemini_model},
-        {"label": "Zaman dilimi", "value": SETTINGS.timezone_name, "default": DEFAULTS["APP_TIMEZONE"]},
-        {"label": "Mail sunucusu", "value": f"{SETTINGS.imap_server}:{SETTINGS.imap_port}", "default": f"{DEFAULTS['IMAP_SERVER']}:{DEFAULTS['IMAP_PORT']}"},
+        {
+            "label": "Zaman dilimi",
+            "value": SETTINGS.timezone_name,
+            "default": DEFAULTS["APP_TIMEZONE"],
+        },
+        {
+            "label": "Mail sunucusu",
+            "value": f"{SETTINGS.imap_server}:{SETTINGS.imap_port}",
+            "default": f"{DEFAULTS['IMAP_SERVER']}:{DEFAULTS['IMAP_PORT']}",
+        },
     ]
-    return {"editable": editable, "readonly": readonly if current_account.get().role == "admin" else []}
+    return {
+        "editable": editable,
+        "readonly": readonly if current_account.get().role == "admin" else [],
+    }
 
 
 @router.get("/settings/parameters")
-def get_parameter_settings(_: None = Depends(require_login)):
+def get_parameter_settings(_: PageLogin):
     try:
         return _parameter_settings_payload()
     except ConfigurationError as exc:
@@ -282,13 +364,15 @@ def get_parameter_settings(_: None = Depends(require_login)):
 @router.post("/settings/parameters")
 async def save_parameter_settings(
     request: Request,
-    _: None = Depends(require_login),
-    csrf: None = Depends(require_csrf),
+    _: PageLogin,
+    csrf: CsrfCheck,
 ):
     try:
         body = ParameterSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError) as exc:
-        raise HTTPException(status_code=400, detail="Parametre değerlerinden biri geçersiz.") from exc
+        raise HTTPException(
+            status_code=400, detail="Parametre değerlerinden biri geçersiz."
+        ) from exc
     return await run_in_threadpool(_save_times, body, request)
 
 
@@ -314,13 +398,13 @@ def _save_times(body, request):
 @router.post("/settings/card-bank-names/delete")
 async def delete_card_bank_names(
     request: Request,
-    _: None = Depends(require_login),
-    csrf: None = Depends(require_csrf),
+    _: PageLogin,
+    csrf: CsrfCheck,
 ):
     try:
         body = CardBankDeleteRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Silinecek kart eşlemesini seçin.")
+        raise HTTPException(status_code=400, detail="Silinecek kart eşlemesini seçin.") from None
     return await run_in_threadpool(_delete_mappings, body, request)
 
 
@@ -331,5 +415,9 @@ def _delete_mappings(body, request):
         for record in records:
             session.delete(record)
         session.commit()
-    write_activity_log("Kart-banka eşlemesi silindi", f"{len(records)} kart-banka eşlemesi ayarlardan silindi.", request)
+    write_activity_log(
+        "Kart-banka eşlemesi silindi",
+        f"{len(records)} kart-banka eşlemesi ayarlardan silindi.",
+        request,
+    )
     return {"ok": True, "deleted": len(records)}

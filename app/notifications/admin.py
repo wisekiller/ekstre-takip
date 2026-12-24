@@ -1,12 +1,11 @@
 from sqlmodel import func, select
-from app.persistence.database import Session
 
 from app.core.locking import file_lock
 from app.integrations.telegram import NOTIFICATIONS_DISABLED, telegram_notifications_enabled
+from app.persistence.database import Session
 from app.persistence.models import NotificationOutbox, TelegramNotification
 
-
-REVIEW_STATUSES = ('dead', 'uncertain')
+REVIEW_STATUSES = ("dead", "uncertain")
 
 
 def list_dead_notifications(engine, limit: int = 20, offset: int = 0):
@@ -42,7 +41,7 @@ def count_dead_notifications(engine) -> int:
 
 
 def retry_dead_notifications(engine, keys: list[str]) -> int:
-    with file_lock('notification-outbox'), Session(engine) as session:
+    with file_lock("notification-outbox"), Session(engine) as session:
         if not telegram_notifications_enabled(session):
             raise ValueError(NOTIFICATIONS_DISABLED)
         records = session.exec(
@@ -64,7 +63,7 @@ def retry_dead_notifications(engine, keys: list[str]) -> int:
 
 
 def delete_dead_notifications(engine, keys: list[str]) -> int:
-    with file_lock('notification-outbox'), Session(engine) as session:
+    with file_lock("notification-outbox"), Session(engine) as session:
         records = session.exec(
             select(NotificationOutbox).where(
                 NotificationOutbox.notification_key.in_(keys),
@@ -87,9 +86,11 @@ def confirm_uncertain_notifications(engine, keys: list[str]) -> int:
         ).all()
         for item in records:
             if not session.get(TelegramNotification, item.notification_key):
-                session.add(TelegramNotification(
-                    notification_key=item.notification_key, statement_id=item.statement_id
-                ))
+                session.add(
+                    TelegramNotification(
+                        notification_key=item.notification_key, statement_id=item.statement_id
+                    )
+                )
             session.delete(item)
         session.commit()
         return len(records)

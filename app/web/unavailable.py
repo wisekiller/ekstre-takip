@@ -1,4 +1,5 @@
 """Yapılandırma eksikken yalnızca hata sayfası ve yerel görselleri sunulur."""
+
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -9,15 +10,21 @@ _PAGE = (_UI / "missing_defaults.html").read_text(encoding="utf-8")
 _ASSETS = {
     "/favicon.ico": _UI / "images/credit.png",
     "/resources/login-card-art.webp": _UI / "images/login-card-art.webp",
-    **{f"/static/{path}": _UI / path for path in (
-        "css/typography.css", "css/login.css", "css/theme.css", "js/theme.js",
-        "vendor/bootstrap-5.3.0/bootstrap.min.css",
-        "vendor/bootstrap-icons-1.11.0/bootstrap-icons.min.css",
-        "vendor/bootstrap-icons-1.11.0/fonts/bootstrap-icons.woff2",
-        "vendor/bootstrap-icons-1.11.0/fonts/bootstrap-icons.woff",
-        "vendor/schibsted-grotesk-v7/latin.woff2",
-        "vendor/schibsted-grotesk-v7/latin-ext.woff2",
-    )},
+    **{
+        f"/static/{path}": _UI / path
+        for path in (
+            "css/typography.css",
+            "css/login.css",
+            "css/theme.css",
+            "js/theme.js",
+            "vendor/bootstrap-5.3.9/bootstrap.min.css",
+            "vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css",
+            "vendor/bootstrap-icons-1.13.2/fonts/bootstrap-icons.woff2",
+            "vendor/bootstrap-icons-1.13.2/fonts/bootstrap-icons.woff",
+            "vendor/schibsted-grotesk-v7/latin.woff2",
+            "vendor/schibsted-grotesk-v7/latin-ext.woff2",
+        )
+    },
 }
 _HEADERS = {
     "Cache-Control": "no-store",

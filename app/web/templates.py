@@ -1,9 +1,9 @@
-from app.statements.banks import bank_names
-from app.statements.bank_logos import bank_icon
 from fastapi.templating import Jinja2Templates
 
 from app.core.account_settings import shared_panel_name
 from app.core.config import SETTINGS, UI_DIR
+from app.statements.bank_logos import bank_icon
+from app.statements.banks import bank_names
 from app.statements.validation import format_money
 
 

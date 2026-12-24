@@ -1,4 +1,5 @@
 """Soğuk başlatmada, şema kilidi altında eski SQLite ve arşiv yollarını taşı."""
+
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -69,9 +70,7 @@ def prepare_account_database(target, current, legacy):
     target.parent.mkdir(parents=True, exist_ok=True)
 
 
-def prepare_layout(root, main, uploads, locks):
-    """Her taşıma ayrı ayrı yeniden başlatılabilir. Özel yolları olduğu gibi bırak."""
-    data = root / "data"
+def _legacy_directory_moves(root, data, main, uploads, locks):
     moves = []
     for configured, name, destination in (
         (uploads, "uploads", data / "uploads"),
@@ -89,10 +88,19 @@ def prepare_layout(root, main, uploads, locks):
         if any(path.resolve().is_relative_to(old.resolve()) for path in (main, uploads, locks)):
             raise RuntimeError(f"Özel veri yolu taşınacak dizinin içinde: {old}")
         moves.append((old, destination))
+    return moves
+
+
+def prepare_layout(root, main, uploads, locks):
+    """Her taşıma ayrı ayrı yeniden başlatılabilir. Özel yolları olduğu gibi bırak."""
+    data = root / "data"
+    moves = _legacy_directory_moves(root, data, main, uploads, locks)
 
     default_main = data / "database/kredi_ekstre.db"
     if main == root / default_main.name and default_main.exists():
-        raise RuntimeError("Veritabanı yeni konumda mevcut. Eski DATABASE_URL ayarını kontrol edin.")
+        raise RuntimeError(
+            "Veritabanı yeni konumda mevcut. Eski DATABASE_URL ayarını kontrol edin."
+        )
     if main == default_main:
         source = _migration_source([root / main.name], main)
         if source:

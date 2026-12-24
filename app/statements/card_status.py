@@ -22,11 +22,18 @@ class ClosedCardStatus:
 
 
 def card_statement_dates(session, card_numbers):
-    return session.exec(select(
-        Statement.card_last_4, Statement.bank_name, Statement.statement_date,
-        Statement.due_date, Statement.next_statement_date, Statement.total_debt_kurus, Statement.extraction_warnings,
-        Statement.manually_reviewed,
-    ).where(Statement.card_last_4.in_(card_numbers))).all()
+    return session.exec(
+        select(
+            Statement.card_last_4,
+            Statement.bank_name,
+            Statement.statement_date,
+            Statement.due_date,
+            Statement.next_statement_date,
+            Statement.total_debt_kurus,
+            Statement.extraction_warnings,
+            Statement.manually_reviewed,
+        ).where(Statement.card_last_4.in_(card_numbers))
+    ).all()
 
 
 def latest_card_statement_dates(statements):
@@ -43,23 +50,42 @@ def closed_card_statuses(session, statements=None):
         return {}
     if statements is None:
         cards = {item.card_last_4 for item in closures}
-        cards.update(item.replacement_card_last_4 for item in closures if item.replacement_card_last_4)
+        cards.update(
+            item.replacement_card_last_4 for item in closures if item.replacement_card_last_4
+        )
         statements = card_statement_dates(session, cards)
     latest_by_bank_card = {}
     for statement in statements:
         if not statement_needs_review(statement):
             key = (bank_identity(statement.bank_name)[1], statement.card_last_4)
-            latest_by_bank_card[key] = max(statement.statement_date, latest_by_bank_card.get(key, ""))
+            latest_by_bank_card[key] = max(
+                statement.statement_date, latest_by_bank_card.get(key, "")
+            )
 
     statuses = {}
     for item in closures:
         status = "closed"
         transfer = None
-        if item.replacement_bank_key and item.replacement_card_last_4 and item.statement_date_at_close:
-            transfer = CardTransfer(item.replacement_bank_key, item.replacement_card_last_4, item.statement_date_at_close)
-            if latest_by_bank_card.get((transfer.bank_key, transfer.target_last_4), "") <= transfer.previous_date:
+        if (
+            item.replacement_bank_key
+            and item.replacement_card_last_4
+            and item.statement_date_at_close
+        ):
+            transfer = CardTransfer(
+                item.replacement_bank_key,
+                item.replacement_card_last_4,
+                item.statement_date_at_close,
+            )
+            if (
+                latest_by_bank_card.get((transfer.bank_key, transfer.target_last_4), "")
+                <= transfer.previous_date
+            ):
                 status = "awaiting_replacement"
-        elif item.final_statement_expected and latest_by_bank_card.get((item.bank_key, item.card_last_4), "") <= (item.statement_date_at_close or ""):
+        elif item.final_statement_expected and latest_by_bank_card.get(
+            (item.bank_key, item.card_last_4), ""
+        ) <= (item.statement_date_at_close or ""):
             status = "awaiting_final_statement"
-        statuses[item.bank_key, item.card_last_4] = ClosedCardStatus(status, item.closed_at, transfer)
+        statuses[item.bank_key, item.card_last_4] = ClosedCardStatus(
+            status, item.closed_at, transfer
+        )
     return statuses

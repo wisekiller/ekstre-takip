@@ -1,8 +1,9 @@
 """Paket varsayılanları. Kurulum kontrolü için yalnız standart kitaplık gerekir."""
-from functools import cache
+
 import json
-from pathlib import Path
 import re
+from functools import cache
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 _FILE = Path(__file__).resolve().parents[1] / "defaults/settings.json"
@@ -17,8 +18,12 @@ _GROUPS = {
     "jobs": {"JOB_MAX_PENDING", "FAILED_UPLOAD_RETENTION_DAYS"},
 }
 CLOCK_KEYS = ("MAIL_SCAN_TIME", "DUE_REMINDER_TIME", "DELAYED_MAIL_NOTIFICATION_TIME")
-_BOUNDS = {"MIN_PASSWORD_LENGTH": (8, 1024), "GEMINI_MAX_RETRIES": (1, 10),
-           "GEMINI_MAX_INPUT_CHARS": (100, None), "IMAP_PORT": (1, 65535)}
+_BOUNDS = {
+    "MIN_PASSWORD_LENGTH": (8, 1024),
+    "GEMINI_MAX_RETRIES": (1, 10),
+    "GEMINI_MAX_INPUT_CHARS": (100, None),
+    "IMAP_PORT": (1, 65535),
+}
 
 
 class ConfigurationError(RuntimeError):
@@ -67,7 +72,9 @@ def _validate(name, value):
         if type(value) is not bool:
             raise DefaultsError("içinde HTTPS true veya false olmalı.")
     elif name in CLOCK_KEYS:
-        if not isinstance(value, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value):
+        if not isinstance(value, str) or not re.fullmatch(
+            r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value
+        ):
             raise DefaultsError(f"içinde {name} HH:MM biçiminde olmalı.")
     elif name in {"APP_NAME", "APP_TIMEZONE", "MAIL_FOLDER", "IMAP_SERVER", "OCR_LANGUAGE"}:
         if not isinstance(value, str) or not value.strip() or value.strip() != value:
@@ -99,7 +106,9 @@ def load_defaults():
     except UnicodeDecodeError as exc:
         raise DefaultsError("UTF-8 biçiminde olmalı.") from exc
     except json.JSONDecodeError as exc:
-        raise DefaultsError(f"geçersiz JSON içeriyor (satır {exc.lineno}, sütun {exc.colno}).") from exc
+        raise DefaultsError(
+            f"geçersiz JSON içeriyor (satır {exc.lineno}, sütun {exc.colno})."
+        ) from exc
     _check_keys(data, set(_GROUPS), "kök")
     result = {}
     for group, keys in _GROUPS.items():

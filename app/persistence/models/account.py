@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -7,7 +6,7 @@ from app.persistence.models.common import utcnow
 
 
 class AppUser(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     username: str = Field(index=True)
     password_hash: str
     session_version: int = Field(default=0)
@@ -38,19 +37,19 @@ class DelayedMailIgnore(SQLModel, table=True):
 
 
 class ActivityLog(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     action: str = Field(index=True)
     details: str
-    username: Optional[str] = None
-    client_ip: Optional[str] = None
+    username: str | None = None
+    client_ip: str | None = None
     created_at: datetime = Field(default_factory=utcnow, index=True)
 
 
 class LoginAttempt(SQLModel, table=True):
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: int | None = Field(default=None, primary_key=True)
     client_ip: str = Field(index=True)
     attempted_at: datetime = Field(default_factory=utcnow, index=True)
-    account_key: Optional[str] = Field(default=None, index=True)
+    account_key: str | None = Field(default=None, index=True)
 
 
 class AuthSession(SQLModel, table=True):

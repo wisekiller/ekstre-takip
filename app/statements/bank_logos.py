@@ -1,9 +1,9 @@
 """Hesap logoları PDF arşivinden ve herkese açık görsellerden ayrıdır."""
-from io import BytesIO
-from contextvars import ContextVar
-import os
-from pathlib import Path
+
 import re
+from contextvars import ContextVar
+from io import BytesIO
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from app.core.account_scope import account_uploads_dir, current_account
@@ -15,8 +15,10 @@ _icons = ContextVar("bank_icons", default=None)
 
 
 def valid_logo_key(key):
-    return bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", key)
-                and not re.fullmatch(r"con|prn|aux|nul|com[0-9]|lpt[0-9]", key))
+    return bool(
+        re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", key)
+        and not re.fullmatch(r"con|prn|aux|nul|com[0-9]|lpt[0-9]", key)
+    )
 
 
 def logo_path(key):
@@ -64,11 +66,12 @@ def _resolve_icon(key):
 
 def convert_logo(data):
     from PIL import Image, ImageOps
+
     try:
-        with Image.open(BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as image:
-            if max(image.size) > 4096 or getattr(image, "is_animated", False):
+        with Image.open(BytesIO(data), formats=["PNG", "JPEG", "WEBP"]) as source:
+            if max(source.size) > 4096 or getattr(source, "is_animated", False):
                 raise ValueError
-            image = ImageOps.exif_transpose(image).convert("RGBA")
+            image = ImageOps.exif_transpose(source).convert("RGBA")
             image.thumbnail((128, 128), Image.Resampling.LANCZOS)
             canvas = Image.new("RGBA", (128, 128))
             canvas.paste(image, ((128 - image.width) // 2, (128 - image.height) // 2))
@@ -76,7 +79,9 @@ def convert_logo(data):
             canvas.save(output, format="PNG", optimize=True)
             return output.getvalue()
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise ValueError("En fazla 4096 × 4096 piksel, hareketsiz bir PNG, JPG veya WebP seçin.") from exc
+        raise ValueError(
+            "En fazla 4096 × 4096 piksel, hareketsiz bir PNG, JPG veya WebP seçin."
+        ) from exc
 
 
 def write_logo(path, data):
@@ -85,11 +90,12 @@ def write_logo(path, data):
         path.unlink(missing_ok=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temp = NamedTemporaryFile(dir=path.parent, delete=False)
-    name = Path(temp.name)
+    name = None
     try:
-        with temp:
+        with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+            name = Path(temp.name)
             temp.write(data)
-        os.replace(name, path)
+        name.replace(path)
     finally:
-        name.unlink(missing_ok=True)
+        if name is not None:
+            name.unlink(missing_ok=True)

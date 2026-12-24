@@ -6,14 +6,12 @@ import os
 from datetime import time
 
 from cryptography.fernet import Fernet
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.core.account_scope import account_scope, current_account
 from app.core.config import APP_USER, DEFAULTS, EDITABLE_PARAMETER_DEFAULTS, SETTINGS, runtime_clock
 from app.persistence.database import engine
 from app.persistence.models import AccountIntegration, AppSetting, AppUser
-from sqlmodel import select
-
 
 SECRET_FIELDS = {"gemini_api_key", "email_password", "telegram_bot_token"}
 PANEL_NAME_KEY = "global_panel_name"
@@ -35,19 +33,35 @@ def integration_settings():
                 settings.setdefault("card_owners_enabled", bool(settings.get("card_owners")))
                 return _resolve_legacy_owners(settings)
     result = {
-        "gemini_api_key": "", "email_user": "", "email_password": "",
-        "mail_folder": DEFAULTS["MAIL_FOLDER"], "telegram_bot_token": "", "telegram_chat_id": "",
+        "gemini_api_key": "",
+        "email_user": "",
+        "email_password": "",
+        "mail_folder": DEFAULTS["MAIL_FOLDER"],
+        "telegram_bot_token": "",
+        "telegram_chat_id": "",
         "app_name": SETTINGS.app_name,
-        "card_owners": {}, "card_owners_enabled": False,
+        "card_owners": {},
+        "card_owners_enabled": False,
         **{key.lower(): value for key, value in EDITABLE_PARAMETER_DEFAULTS.items()},
     }
     if actor is None or actor.legacy:
-        for key in ("gemini_api_key", "email_user", "email_password", "telegram_bot_token", "telegram_chat_id"):
+        for key in (
+            "gemini_api_key",
+            "email_user",
+            "email_password",
+            "telegram_bot_token",
+            "telegram_chat_id",
+        ):
             result[key] = getattr(SETTINGS, key)
         result["card_owners"] = dict(SETTINGS.card_owners)
         result["card_owners_enabled"] = bool(result["card_owners"])
         result["mail_folder"] = SETTINGS.mail_folder
-        result.update({key.lower(): runtime_clock(key).strftime("%H:%M") for key in EDITABLE_PARAMETER_DEFAULTS})
+        result.update(
+            {
+                key.lower(): runtime_clock(key).strftime("%H:%M")
+                for key in EDITABLE_PARAMETER_DEFAULTS
+            }
+        )
     return _resolve_legacy_owners(result)
 
 
@@ -58,11 +72,15 @@ def _resolve_legacy_owners(settings):
         from app.persistence.database import account_session
         from app.persistence.models import Statement
         from app.statements.banks import bank_key
+
         if current_account.get() is None:
             return settings
         with account_session() as db:
-            pairs = db.exec(select(Statement.card_last_4, Statement.bank_name).where(
-                Statement.card_last_4.in_(legacy)).distinct()).all()
+            pairs = db.exec(
+                select(Statement.card_last_4, Statement.bank_name)
+                .where(Statement.card_last_4.in_(legacy))
+                .distinct()
+            ).all()
         for card in legacy:
             keys = {bank_key(name) for suffix, name in pairs if suffix == card and bank_key(name)}
             if len(keys) == 1:
@@ -93,11 +111,15 @@ def migrate_panel_name(db, legacy_settings):
             db.commit()
 
 
-def save_integration_settings(values, *, panel_name: str | None = None, pdf_limit: int | None = None):
+def save_integration_settings(
+    values, *, panel_name: str | None = None, pdf_limit: int | None = None
+):
     account = current_account.get()
     if not account:
         raise RuntimeError("Hesap oturumu gerekli.")
-    encrypted = _cipher(account.id).encrypt(json.dumps(values, ensure_ascii=False).encode()).decode()
+    encrypted = (
+        _cipher(account.id).encrypt(json.dumps(values, ensure_ascii=False).encode()).decode()
+    )
     with Session(engine) as db:
         record = db.get(AccountIntegration, account.id)
         if record:

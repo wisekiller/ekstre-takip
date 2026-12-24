@@ -194,8 +194,7 @@
     .settings-entry-icon,
     .settings-entry-button>span>.bi,
     .review-heading-icon,
-    .statistics-icon,
-    .disk-icon
+    .statistics-icon
 ) {
     background:var(--accent-surface);
     color:var(--primary);
@@ -210,7 +209,6 @@
     .parameter-value,
     .parameter-time-control:not(:focus)>.bi,
     .statistics-year-row b,
-    .disk-pdf-count,
     .telegram-selection-bar strong,
     .telegram-selection-cancel,
     #managedUserActionsName,
@@ -226,7 +224,7 @@
     .login-toast-close,
     .login-toast-copy
 ) {color:var(--muted)}
-[data-bs-theme="light"] :is(.disk-progress,.statistics-year-bar) {background:var(--table-head)}
+[data-bs-theme="light"] .statistics-year-bar {background:var(--table-head)}
 [data-bs-theme="light"] :is(.parameter-time-panel,.review-modal .modal-content) {border-color:var(--border)}
 [data-bs-theme="light"] .statement-table th {color:var(--muted)!important}
 [data-bs-theme="light"] th.sortable.sort-active {color:var(--primary)!important}

@@ -1,25 +1,31 @@
+import contextlib
+import hashlib
+import json
+import logging
 import os
 import re
-import logging
-import json
-import time
 import shutil
-import hashlib
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlmodel import select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import load_only
+from sqlmodel import select
+
 from app.core import account_scope as account_scope_module
-from app.core.account_scope import migrate_account_directory
+from app.core.account_scope import (
+    account_scope,
+    account_uploads_dir,
+    current_account,
+    legacy_account_uploads_dir,
+    migrate_account_directory,
+)
 from app.core.account_settings import active_card_owners
+from app.core.locking import file_lock
 from app.persistence.archive_naming import alternatives, archive_names, name_key, upload_name
 from app.persistence.database import GlobalSession, Session
-
-from app.core.locking import file_lock
-from app.core.account_scope import account_uploads_dir, account_scope, current_account, legacy_account_uploads_dir
 from app.persistence.models import AppUser, BackgroundJob, Statement, StatementFileOperation
 
 
@@ -32,7 +38,7 @@ class DeleteResult:
 
 def calculate_file_hash(file_path: str) -> str:
     digest = hashlib.md5()
-    with open(file_path, "rb") as file_handle:
+    with Path(file_path).open("rb") as file_handle:
         for chunk in iter(lambda: file_handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -49,13 +55,13 @@ def staging_path(directory, original_name):
 
 def persist_uploaded_pdf(uploads_dir: str, content: bytes, original_name: str) -> str:
     path = staging_path(uploads_dir, original_name)
-    with open(path, "xb") as output:
+    with Path(path).open("xb") as output:
         output.write(content)
     return path
 
 
 def archive_digest(path):
-    with open(path, "rb") as source:
+    with Path(path).open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
@@ -68,7 +74,9 @@ def _legacy_root_file(path):
         parent = path.relative_to(Path(account_scope_module.UPLOADS_DIR).resolve()).parent
     except ValueError:
         return False
-    return parent.as_posix() in (".", "tarihsiz") or bool(re.fullmatch(r"\d{4}/\d{2}", parent.as_posix()))
+    return parent.as_posix() in (".", "tarihsiz") or bool(
+        re.fullmatch(r"\d{4}/\d{2}", parent.as_posix())
+    )
 
 
 def _statement_path(directory, path):
@@ -90,13 +98,30 @@ def _statement_path(directory, path):
 def _legacy_period_pdfs(directory):
     """Linux'ta glob uzantı harflerini ayırır. Dosya adının geri kalanını koru."""
     for entry in Path(directory).glob("*/*/*"):
-        if (entry.parent.parent.name.isdigit() and entry.suffix.casefold() == ".pdf"
-                and not entry.is_symlink() and entry.is_file()):
+        if (
+            entry.parent.parent.name.isdigit()
+            and entry.suffix.casefold() == ".pdf"
+            and not entry.is_symlink()
+            and entry.is_file()
+        ):
             yield entry
 
 
 def _absolute_source(path):
     return path.startswith("/") or re.match(r"^[A-Za-z]:[/\\]", path)
+
+
+def _matching_legacy_pdfs(directory, filename, legacy_index):
+    if re.match(r"(?:(?:mail|html)_uid_\d+_|[0-9a-fA-F]{32}_)", filename):
+        file = Path(filename)
+        if file.suffix.casefold() != ".pdf":
+            return
+        if legacy_index is not None:
+            yield from legacy_index.get(file.stem, ())
+            return
+        for entry in _legacy_period_pdfs(directory):
+            if entry.stem == file.stem:
+                yield entry
 
 
 def _old_candidates(directory, path, legacy_index=None):
@@ -108,28 +133,22 @@ def _old_candidates(directory, path, legacy_index=None):
     if "/uploads/" not in raw:
         return
     tail = raw.rsplit("/uploads/", 1)[1]
-    for prefix in (f"users/{scope.previous_directory_name}/pdf/", f"{scope.directory_name}/pdf/",
-                   f"accounts/{scope.id}/pdf/"):
+    for prefix in (
+        f"users/{scope.previous_directory_name}/pdf/",
+        f"{scope.directory_name}/pdf/",
+        f"accounts/{scope.id}/pdf/",
+    ):
         if tail.startswith(prefix):
             if prefix.startswith("accounts/"):
-                yield legacy_account_uploads_dir() / tail[len(prefix):]
-            yield Path(directory) / tail[len(prefix):]
+                yield legacy_account_uploads_dir() / tail[len(prefix) :]
+            yield Path(directory) / tail[len(prefix) :]
             return
     if scope.legacy and re.fullmatch(r"(?:(?:\d{4}/\d{2}|tarihsiz)/)?[^/]+", tail):
         # Eski arşivdeki benzersiz teknik adlar için tekil eşleşme şart.
         yield Path(account_scope_module.UPLOADS_DIR) / tail
         yield Path(directory) / tail
         filename = tail.split("/")[-1]
-        if re.match(r"(?:(?:mail|html)_uid_\d+_|[0-9a-fA-F]{32}_)", filename):
-            file = Path(filename)
-            if file.suffix.casefold() != ".pdf":
-                return
-            if legacy_index is not None:
-                yield from legacy_index.get(file.stem, ())
-                return
-            for entry in _legacy_period_pdfs(directory):
-                if entry.stem == file.stem:
-                    yield entry
+        yield from _matching_legacy_pdfs(directory, filename, legacy_index)
 
 
 def get_valid_file_path(uploads_dir, source_path, legacy_index=None):
@@ -155,10 +174,8 @@ def get_valid_file_path(uploads_dir, source_path, legacy_index=None):
 def _remove_path(path):
     path.unlink()
     if path.parent.parent.name == ".incoming":
-        try:
+        with contextlib.suppress(OSError):
             path.parent.rmdir()
-        except OSError:
-            pass
 
 
 def delete_uploaded_file(uploads_dir: str, source_path: str) -> DeleteResult:
@@ -180,9 +197,11 @@ def relative_source(directory, source):
 
 def queue_archive_refresh(session):
     # Aynı hesapta art arda gelen düzenlemeler için tek bir kalıcı istek yeterli.
-    session.exec(sqlite_insert(StatementFileOperation).values(id="refresh", source="").on_conflict_do_update(
-        index_elements=["id"], set_={"next_attempt": 0}
-    ))
+    session.exec(
+        sqlite_insert(StatementFileOperation)
+        .values(id="refresh", source="")
+        .on_conflict_do_update(index_elements=["id"], set_={"next_attempt": 0})
+    )
 
 
 def queue_statement_archive(session, uploads_dir, statement):
@@ -199,16 +218,15 @@ def queue_statement_file_deletion(session, uploads_dir, path, digest=None):
     source = get_valid_file_path(uploads_dir, path)
     if not source:
         return
-    session.add(StatementFileOperation(source=relative_source(uploads_dir, source),
-                                       archive_hash=digest or archive_digest(source)))
+    session.add(
+        StatementFileOperation(
+            source=relative_source(uploads_dir, source),
+            archive_hash=digest or archive_digest(source),
+        )
+    )
 
 
-def _unlink_queued(session, directory):
-    operations = session.exec(select(StatementFileOperation).where(
-        StatementFileOperation.id != "refresh", StatementFileOperation.next_attempt <= time.time()
-    )).all()
-    if not operations:
-        return
+def _referenced_sources(session, directory):
     referenced = set()
     for source in session.exec(select(Statement.source)):
         if source:
@@ -218,6 +236,19 @@ def _unlink_queued(session, directory):
                 actual = get_valid_file_path(directory, source)
                 if actual:
                     referenced.add(name_key(actual))
+    return referenced
+
+
+def _unlink_queued(session, directory):
+    operations = session.exec(
+        select(StatementFileOperation).where(
+            StatementFileOperation.id != "refresh",
+            StatementFileOperation.next_attempt <= time.time(),
+        )
+    ).all()
+    if not operations:
+        return
+    referenced = _referenced_sources(session, directory)
     for op in operations:
         # Eski sürümün taşıma hedefini kullanma. Güncel kayda göre yeniden planla.
         if op.destination:
@@ -263,14 +294,7 @@ def _copy_verified(source, destination, digest):
         raise ValueError("Arşiv hedefi doğrulanamadı.")
 
 
-def _reconcile(session, directory, owners):
-    rows = session.exec(select(Statement).options(load_only(
-        Statement.source, Statement.source_type, Statement.archive_hash, Statement.file_hash,
-        Statement.bank_name, Statement.card_last_4, Statement.notification_id, Statement.statement_date,
-        Statement.due_date, Statement.next_statement_date, Statement.extraction_warnings, Statement.total_debt_kurus,
-        Statement.manually_reviewed,
-    )).order_by(Statement.id)).all()
-    names = archive_names(rows, owners)
+def _archive_sources(directory, rows, names):
     paths = {}
     reserved = set()
     legacy_index = {}
@@ -290,36 +314,74 @@ def _reconcile(session, directory, owners):
         if path in paths:
             raise ValueError("Aynı dosyaya birden fazla ekstre bağlı.")
         paths[path] = row
+    return paths, reserved
+
+
+def _verify_archive_source(row, path):
+    digest = archive_digest(path)
+    if row.archive_hash and row.archive_hash != digest:
+        raise ValueError(f"Ekstre #{row.id} arşiv özeti değişmiş.")
+    if (not row.archive_hash and row.file_hash and row.source_type != "mail_body") and (
+        calculate_file_hash(str(path)) != row.file_hash
+    ):
+        raise ValueError(f"Ekstre #{row.id} eski dosya özeti farklı.")
+    row.archive_hash = digest
+
+
+def _archive_destination(directory, target, row, path, relative, paths, reserved):
+    for candidate in alternatives(target, row):
+        destination = _statement_path(directory, candidate)
+        if name_key(candidate) in reserved:
+            continue
+        if destination == path and candidate == relative:
+            return candidate, destination
+        if (
+            destination not in paths
+            and destination.exists()
+            and (not destination.is_file() or archive_digest(destination) != row.archive_hash)
+        ):
+            continue
+        return candidate, destination
+    raise ValueError(f"Ekstre #{row.id} için boş dosya adı bulunamadı.")
+
+
+def _reconcile(session, directory, owners):
+    rows = session.exec(
+        select(Statement)
+        .options(
+            load_only(
+                Statement.source,
+                Statement.source_type,
+                Statement.archive_hash,
+                Statement.file_hash,
+                Statement.bank_name,
+                Statement.card_last_4,
+                Statement.notification_id,
+                Statement.statement_date,
+                Statement.due_date,
+                Statement.next_statement_date,
+                Statement.extraction_warnings,
+                Statement.total_debt_kurus,
+                Statement.manually_reviewed,
+            )
+        )
+        .order_by(Statement.id)
+    ).all()
+    names = archive_names(rows, owners)
+    paths, reserved = _archive_sources(directory, rows, names)
     staged = False
     for path, row in paths.items():
         relative = relative_source(directory, path)
         target = names.get(row.id, relative if not Path(relative).is_absolute() else path.name)
         if not row.archive_hash or relative != target:
-            digest = archive_digest(path)
-            if row.archive_hash and row.archive_hash != digest:
-                raise ValueError(f"Ekstre #{row.id} arşiv özeti değişmiş.")
-            if not row.archive_hash and row.file_hash and row.source_type != "mail_body":
-                if calculate_file_hash(str(path)) != row.file_hash:
-                    raise ValueError(f"Ekstre #{row.id} eski dosya özeti farklı.")
-            row.archive_hash = digest
+            _verify_archive_source(row, path)
         row.source = relative
         if relative == target:
             reserved.add(name_key(target))
             continue
-        for candidate in alternatives(target, row):
-            destination = _statement_path(directory, candidate)
-            if name_key(candidate) in reserved:
-                continue
-            if destination == path and candidate == relative:
-                break
-            if destination not in paths and destination.exists() and (
-                not destination.is_file() or archive_digest(destination) != row.archive_hash
-            ):
-                continue
-            break
-        else:
-            raise ValueError(f"Ekstre #{row.id} için boş dosya adı bulunamadı.")
-        target = candidate
+        target, destination = _archive_destination(
+            directory, target, row, path, relative, paths, reserved
+        )
         reserved.add(name_key(target))
         if target == relative:
             continue
@@ -368,9 +430,12 @@ def prepare_account_archive(engine, *, strict=True):
         migrate_account_directory()
     directory = account_uploads_dir()
     with Session(engine) as session:
-        for job in session.exec(select(BackgroundJob).where(
-            BackgroundJob.kind == "upload", BackgroundJob.status.in_(("queued","running","error","retry"))
-        )):
+        for job in session.exec(
+            select(BackgroundJob).where(
+                BackgroundJob.kind == "upload",
+                BackgroundJob.status.in_(("queued", "running", "error", "retry")),
+            )
+        ):
             try:
                 payload = json.loads(job.payload)
             except (TypeError, ValueError):
@@ -388,6 +453,7 @@ def prepare_account_archive(engine, *, strict=True):
 
 def missing_sources(uploads_dir, sources):
     return {path for path in set(sources) if not get_valid_file_path(uploads_dir, path)}
+
 
 def prepare_archives(engine, *, strict=True):
     """Ayrı hesaplar boş veritabanıyla açılmadan önce bütün eski dizinleri taşı."""

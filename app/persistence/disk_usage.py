@@ -1,5 +1,5 @@
-import re
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -7,11 +7,15 @@ from threading import Lock
 
 from sqlmodel import select
 
-from app.core.account_scope import account_scope, account_uploads_dir, current_account, legacy_account_uploads_dir
+from app.core.account_scope import (
+    account_scope,
+    account_uploads_dir,
+    current_account,
+    legacy_account_uploads_dir,
+)
 from app.persistence.database import GlobalSession, main_database_path
-from app.persistence.models import AppUser
 from app.persistence.database_layout import account_database_path
-
+from app.persistence.models import AppUser
 
 _ARCHIVE_SUMMARY = {}
 _ARCHIVE_SUMMARY_LOCK = Lock()
@@ -26,7 +30,11 @@ def _archive_summary(uploads_dir, *, exclude_account_dirs=False):
         size, pdf_count = 0, 0
         for root, dirs, files in os.walk(cache_key[0]):
             if exclude_account_dirs and root == cache_key[0]:
-                dirs[:] = [folder for folder in dirs if folder == "tarihsiz" or re.fullmatch(r"\d{4}", folder)]
+                dirs[:] = [
+                    folder
+                    for folder in dirs
+                    if folder == "tarihsiz" or re.fullmatch(r"\d{4}", folder)
+                ]
             for file_name in files:
                 path = Path(root) / file_name
                 if path.suffix.lower() != ".pdf" or path.is_symlink():
@@ -83,21 +91,33 @@ def _account_disk_usage(engine, uploads_dir):
                 count += old_count
                 database_size = _database_size(root_database) if root_database else 0
             else:
-                database_size = _database_size(account_database_path(main_database_path(engine), user.id))
-            accounts.append({
-                "username": user.username, "uploads_size": size,
-                "logo_size": _logo_size(current_dir.parent / "images"),
-                "uploads_pdf_count": count, "database_size": database_size,
-            })
+                database_size = _database_size(
+                    account_database_path(main_database_path(engine), user.id)
+                )
+            accounts.append(
+                {
+                    "username": user.username,
+                    "uploads_size": size,
+                    "logo_size": _logo_size(current_dir.parent / "images"),
+                    "uploads_pdf_count": count,
+                    "database_size": database_size,
+                }
+            )
     return accounts
 
 
 def disk_usage_summary(engine, project_root: str, uploads_dir: str):
-    candidates = [project_root, uploads_dir, os.path.dirname(str(engine.url.database or "")), os.getcwd()]
+    database = engine.url.database
+    candidates = [
+        project_root,
+        uploads_dir,
+        Path(database).parent if database else None,
+        Path.cwd(),
+    ]
     usage = None
     disk_path = None
     for candidate in candidates:
-        if not candidate or not os.path.exists(candidate):
+        if not candidate or not Path(candidate).exists():
             continue
         try:
             usage = shutil.disk_usage(candidate)
@@ -112,7 +132,11 @@ def disk_usage_summary(engine, project_root: str, uploads_dir: str):
     accounts = _account_disk_usage(engine, uploads_dir)
 
     database_size = None
-    if engine.url.drivername.startswith("sqlite") and engine.url.database not in (None, "", ":memory:"):
+    if engine.url.drivername.startswith("sqlite") and engine.url.database not in (
+        None,
+        "",
+        ":memory:",
+    ):
         database_size = sum(account["database_size"] for account in accounts)
     return {
         "total": usage.total,

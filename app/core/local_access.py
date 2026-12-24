@@ -1,8 +1,6 @@
 """İlk kurulumda tarayıcı adresini hazırla. Uygulama yalnızca loopback'te kalır."""
 
 import hashlib
-from ipaddress import IPv4Address, IPv4Network
-from pathlib import Path
 import re
 import shutil
 import socket
@@ -10,9 +8,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from ipaddress import IPv4Address, IPv4Network
+from pathlib import Path
 
-from app.doctor import ROOT, assets_ok, local_login
 from app.core.console_style import OK, WARN, paint
+from app.doctor import ROOT, assets_ok, local_login
 
 SITE = Path("/etc/nginx/conf.d/ekstre-takip.conf")
 NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
@@ -33,7 +33,9 @@ def addresses():
     options = private_addresses(subprocess.check_output(["hostname", "-I"], text=True))
     if len(options) > 1 and shutil.which("ip"):
         # Yalnız çekirdeğin yönlendirme tablosuna bakar, ağ paketi göndermez.
-        route = subprocess.run(["ip", "-4", "route", "get", "192.0.2.1"], capture_output=True, text=True)
+        route = subprocess.run(
+            ["ip", "-4", "route", "get", "192.0.2.1"], capture_output=True, text=True, check=False
+        )
         src = re.search(r"\bsrc\s+(\S+)", route.stdout)
         if src and src[1] in options:
             options.remove(src[1])
@@ -53,8 +55,10 @@ def port_free():
 
 def prepare():
     installed = shutil.which("nginx")
-    if not port_free() and (not installed or subprocess.run(
-            ["systemctl", "is-active", "--quiet", "nginx"]).returncode):
+    if not port_free() and (
+        not installed
+        or subprocess.run(["systemctl", "is-active", "--quiet", "nginx"], check=False).returncode
+    ):
         raise RuntimeError("80 numaralı port başka bir servis tarafından kullanılıyor.")
     if not installed:
         run("apt-get", "install", "-y", "nginx")
@@ -101,8 +105,10 @@ def managed_site():
     data = SITE.read_bytes()
     owner, _, rest = data.partition(b"\n")
     digest, _, rules = rest.partition(b"\n")
-    if (owner != f"# ekstre-takip: {ROOT}".encode()
-            or digest != b"# " + hashlib.sha256(rules).hexdigest().encode()):
+    if (
+        owner != f"# ekstre-takip: {ROOT}".encode()
+        or digest != b"# " + hashlib.sha256(rules).hexdigest().encode()
+    ):
         raise RuntimeError(f"{SITE} başka bir kuruluma ait veya elle düzenlenmiş. Dosya korundu.")
     return data
 
@@ -121,7 +127,9 @@ def write_site(content, previous):
 
 def verify_assets(ip):
     if not assets_ok(ip, 80):
-        raise RuntimeError("Nginx üzerindeki /static/ ve /resources/ yönlendirmelerini kontrol edin.")
+        raise RuntimeError(
+            "Nginx üzerindeki /static/ ve /resources/ yönlendirmelerini kontrol edin."
+        )
 
 
 def install_nginx(ip, content, previous):
@@ -190,6 +198,7 @@ def main():
             prepare()
         else:
             from app.core.config import SETTINGS
+
             configure(SETTINGS.https, SETTINGS.max_upload_mb, installed="--installed" in sys.argv)
     except (OSError, subprocess.SubprocessError, RuntimeError) as error:
         sys.exit(f"Tarayıcı erişimi hazırlanamadı. {error}")

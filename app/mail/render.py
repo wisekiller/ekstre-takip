@@ -1,11 +1,11 @@
 """E-posta gövdesini ayrı süreçte, dış kaynak yüklemeden PDF’ye dönüştürür."""
-from html import escape
-from html.parser import HTMLParser
+
 import os
-from pathlib import Path
 import re
 import sys
-
+from html import escape
+from html.parser import HTMLParser
+from pathlib import Path
 
 _MONEY = re.compile(
     r"(?<![\d.,])[-+−]?(?:\d{1,3}(?:[., \u00a0\u202f]\d{3}){1,3}|\d{1,9})"
@@ -19,20 +19,81 @@ def _escaped_text(data):
 
 
 class _SafeMailDocumentParser(HTMLParser):
-    ALLOWED = {
-        "a", "article", "b", "blockquote", "br", "caption", "center",
-        "code", "dd", "del", "div", "dl", "dt", "em", "font", "h1", "h2",
-        "h3", "h4", "h5", "h6", "hr", "i", "img", "li", "meta",
-        "ol", "p", "pre", "s", "section", "small", "span", "strong", "style",
-        "sub", "sup", "table", "tbody", "td", "th", "thead", "tr", "u", "ul",
-    }
-    VOID = {"br", "hr", "img", "meta"}
-    SKIP_CONTENT = {"embed", "iframe", "object", "script", "svg", "math", "noscript"}
-    SAFE_ATTRIBUTES = {
-        "align", "alt", "bgcolor", "border", "cellpadding", "cellspacing", "class",
-        "colspan", "color", "dir", "face", "height", "id", "lang", "rowspan", "size",
-        "style", "title", "valign", "width",
-    }
+    ALLOWED = frozenset(
+        {
+            "a",
+            "article",
+            "b",
+            "blockquote",
+            "br",
+            "caption",
+            "center",
+            "code",
+            "dd",
+            "del",
+            "div",
+            "dl",
+            "dt",
+            "em",
+            "font",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "hr",
+            "i",
+            "img",
+            "li",
+            "meta",
+            "ol",
+            "p",
+            "pre",
+            "s",
+            "section",
+            "small",
+            "span",
+            "strong",
+            "style",
+            "sub",
+            "sup",
+            "table",
+            "tbody",
+            "td",
+            "th",
+            "thead",
+            "tr",
+            "u",
+            "ul",
+        }
+    )
+    VOID = frozenset({"br", "hr", "img", "meta"})
+    SKIP_CONTENT = frozenset({"embed", "iframe", "object", "script", "svg", "math", "noscript"})
+    SAFE_ATTRIBUTES = frozenset(
+        {
+            "align",
+            "alt",
+            "bgcolor",
+            "border",
+            "cellpadding",
+            "cellspacing",
+            "class",
+            "colspan",
+            "color",
+            "dir",
+            "face",
+            "height",
+            "id",
+            "lang",
+            "rowspan",
+            "size",
+            "style",
+            "title",
+            "valign",
+            "width",
+        }
+    )
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -52,13 +113,16 @@ class _SafeMailDocumentParser(HTMLParser):
         if tag not in self.ALLOWED:
             return
         safe_attrs = []
-        for name, value in attrs:
-            name = name.casefold()
+        for raw_name, raw_value in attrs:
+            name = raw_name.casefold()
+            value = raw_value
             if name not in self.SAFE_ATTRIBUTES or value is None:
                 continue
-            value = re.sub(r"url\s*\([^)]*\)|expression\s*\([^)]*\)", "", value, flags=re.I)
+            value = re.sub(
+                r"url\s*\([^)]*\)|expression\s*\([^)]*\)", "", value, flags=re.IGNORECASE
+            )
             if name == "style":
-                value = re.sub(r"@import[^;]*;?", "", value, flags=re.I)
+                value = re.sub(r"@import[^;]*;?", "", value, flags=re.IGNORECASE)
             safe_attrs.append(f' {name}="{escape(value, quote=True)}"')
         self.parts.append(f"<{tag}{''.join(safe_attrs)}>")
         if tag not in self.VOID:
@@ -68,7 +132,9 @@ class _SafeMailDocumentParser(HTMLParser):
         tag = tag.casefold()
         if self.skip_stack:
             if tag in self.skip_stack:
-                self.skip_stack = self.skip_stack[:len(self.skip_stack) - 1 - self.skip_stack[::-1].index(tag)]
+                self.skip_stack = self.skip_stack[
+                    : len(self.skip_stack) - 1 - self.skip_stack[::-1].index(tag)
+                ]
             return
         if tag not in self.tag_stack:
             return
@@ -81,7 +147,12 @@ class _SafeMailDocumentParser(HTMLParser):
     def handle_data(self, data):
         if not self.skip_stack:
             if "style" in self.tag_stack:
-                safe_css = re.sub(r"url\s*\([^)]*\)|@import[^;]*;?|expression\s*\([^)]*\)", "", data, flags=re.I)
+                safe_css = re.sub(
+                    r"url\s*\([^)]*\)|@import[^;]*;?|expression\s*\([^)]*\)",
+                    "",
+                    data,
+                    flags=re.IGNORECASE,
+                )
                 self.parts.append(safe_css)
             else:
                 self.parts.append(_escaped_text(data))
@@ -135,6 +206,7 @@ def main():
             os.environ["FONTCONFIG_PATH"] = str(pango / "etc/fonts")
     else:
         import resource
+
         _, hard = resource.getrlimit(resource.RLIMIT_AS)
         limit = 768 * 1024**2
         resource.setrlimit(resource.RLIMIT_AS, (limit if hard < 0 else min(limit, hard), hard))

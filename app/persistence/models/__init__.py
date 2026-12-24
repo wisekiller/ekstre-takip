@@ -9,9 +9,21 @@ from app.persistence.models.account import (
     NotificationRead,
 )
 from app.persistence.models.job import BackgroundJob, ProcessedMail, ScheduledRun
-from app.persistence.models.statement import CardBankName, CardClosure, DashboardNotification, MonthPanel, ScanHistory, Statement, StatementChange, StatementFileOperation
-from app.persistence.models.telegram import NotificationOutbox, TelegramMessage, TelegramNotification
-
+from app.persistence.models.statement import (
+    CardBankName,
+    CardClosure,
+    DashboardNotification,
+    MonthPanel,
+    ScanHistory,
+    Statement,
+    StatementChange,
+    StatementFileOperation,
+)
+from app.persistence.models.telegram import (
+    NotificationOutbox,
+    TelegramMessage,
+    TelegramNotification,
+)
 
 __all__ = [
     "AccountIntegration",
@@ -22,8 +34,8 @@ __all__ = [
     "BackgroundJob",
     "CardBankName",
     "CardClosure",
-    "DelayedMailIgnore",
     "DashboardNotification",
+    "DelayedMailIgnore",
     "LoginAttempt",
     "MonthPanel",
     "NotificationOutbox",

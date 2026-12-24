@@ -1,15 +1,14 @@
-from app.core.account_settings import active_card_owners
 import hashlib
 import json
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import UTC, date
 from decimal import Decimal
-from app.statements.money import to_kurus, as_tl
-from app.statements.banks import bank_key, bank_settings, owner_key, statement_bank
 
+from app.core.account_settings import active_card_owners
 from app.core.config import TURKEY_TIMEZONE
-
+from app.statements.banks import bank_key, bank_settings, owner_key, statement_bank
+from app.statements.money import as_tl, to_kurus
 
 CREDIT_WARNING = "Eksi Bakiye Tespit Edildi. Tutarı Onaylayın."
 
@@ -24,9 +23,68 @@ def _balance_sign(label, before, after):
         return -1 if re.match(r"^(?:tl|try|₺|turk lirasi|lira)?\s*\)", after) else None
     if re.match(r"^-\s*(?:tl\b|try\b|₺|turk lirasi\b|lira\b|$)", after):
         return -1
-    if re.match(r"^(?:tl\b|try\b|₺|turk lirasi\b|lira\b)?\s*(?:\(?alacak\b(?!\s+faizi\b)|-$)", after):
+    if re.match(
+        r"^(?:tl\b|try\b|₺|turk lirasi\b|lira\b)?\s*(?:\(?alacak\b(?!\s+faizi\b)|-$)", after
+    ):
         return -1
     return 1
+
+
+def _debt_lines(text):
+    lines = []
+    for raw in text.replace("−", "-").replace("–", "-").splitlines():
+        line = _plain_line(raw)
+        if not line or re.fullmatch(r"(?:sayfa\s*:?\s*)?\d+\s*/\s*\d+|sayfa\s*:?\s*\d+", line):
+            continue
+        if (
+            lines
+            and re.search(r"\b(?:donem|hesap ozeti|ekstre)$", lines[-1])
+            and re.match(r"borcu(?:nuz)?\b", line)
+        ):
+            lines[-1] += " " + line
+        else:
+            lines.append(line)
+    return lines
+
+
+def _debt_tail(lines, i, matches, n, amount_prefix):
+    line, match = lines[i], matches[n]
+    tail = line[match.end() : matches[n + 1].start() if n + 1 < len(matches) else None]
+    for following in lines[i + 1 : i + 3]:
+        if not re.fullmatch(amount_prefix, tail):
+            break
+        tail += " " + following
+    if n + 1 == len(matches) and i + 1 < len(lines) and lines[i + 1] in {"alacak", "(alacak)"}:
+        tail += " " + lines[i + 1]
+    return tail
+
+
+def _is_tl_amount(before, after, lines, i):
+    suffix = after.lstrip("-) ").strip()
+    unit = re.match(r"(?:[a-z]+|[€$£₺])", suffix)
+    context = before + " " + (unit.group() if unit else "")
+    if re.search(r"\b(?:usd|eur|gbp|dolar|euro)\b|[$€£]", context):
+        return False
+    if re.search(r"\b(?:tl|try|lira)\b|₺", context) or suffix.startswith("turk lirasi"):
+        return True
+    # Yalnız açık TL bölüm başlığı etiketsiz bir tutarı doğrulayabilir.
+    return bool(
+        not unit
+        and i
+        and re.fullmatch(r"(?:para birimi\s*:?\s*)?(?:tl|try|turk lirasi|₺)", lines[i - 1])
+    )
+
+
+def _debt_result(candidates, current, found):
+    if current:
+        candidates = [c for c in candidates if c["priority"]]
+    values = {candidate["amount"] for candidate in candidates}
+    # Banka ödenecek borcu sıfır, alacak bakiyesini ayrı gösterebilir.
+    if len(values) == 2 and min(values) < 0 and max(values) == 0:
+        values.remove(0)
+    if len(values) != 1:
+        return None, candidates, found
+    return values.pop(), candidates, False
 
 
 def extract_labeled_total_debt_details(text: str | None):
@@ -42,7 +100,9 @@ def extract_labeled_total_debt_details(text: str | None):
         r"|(?:\d{1,3}(?:(?:\s*\.\s*|\s+)\d{3})+|\d+)\s*,\s*\d{2}"
         r")(?![\d.,]|\s+\d)"
     )
-    labels = re.compile(r"\b(hesap bakiyesi|alacak bakiyesi|donem borcu(?:nuz)?|hesap ozeti borcu(?:nuz)?|ekstre borcu(?:nuz)?)\b")
+    labels = re.compile(
+        r"\b(hesap bakiyesi|alacak bakiyesi|donem borcu(?:nuz)?|hesap ozeti borcu(?:nuz)?|ekstre borcu(?:nuz)?)\b"
+    )
     # Tablo satırı bölündüğünde "Önceki Dönem" ile "Ekstre Borcu" arasına
     # tarih ve yan sütundaki tutarın tamamı ya da ilk kısmı girebilir.
     prior = re.compile(
@@ -50,47 +110,25 @@ def extract_labeled_total_debt_details(text: str | None):
         r"(?:\(?\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\)?"
         r"(?:\s+[:=]?\s*[-+]?\d{1,9}(?:[.,]\d{3}){0,3}[.,]\d{0,2}(?:\s*tl)?)?)?$"
     )
-    lines = []
-    for raw in text.replace("−", "-").replace("–", "-").splitlines():
-        line = _plain_line(raw)
-        if not line or re.fullmatch(r"(?:sayfa\s*:?\s*)?\d+\s*/\s*\d+|sayfa\s*:?\s*\d+", line):
-            continue
-        if lines and re.search(r"\b(?:donem|hesap ozeti|ekstre)$", lines[-1]) and re.match(r"borcu(?:nuz)?\b", line):
-            lines[-1] += " " + line
-        else:
-            lines.append(line)
+    lines = _debt_lines(text)
     candidates = []
     found = current = False
     for i, line in enumerate(lines):
         matches = list(labels.finditer(line))
         for n, match in enumerate(matches):
             found = True
-            prefix = line[:match.start()].strip()
-            if prior.search(prefix) or (not prefix and i and prior.search(lines[i-1])):
+            prefix = line[: match.start()].strip()
+            if prior.search(prefix) or (not prefix and i and prior.search(lines[i - 1])):
                 continue
             credit_label = match.group() == "alacak bakiyesi"
             specific = match.group().startswith(("donem", "hesap ozeti", "ekstre"))
-            tail = line[match.end():matches[n+1].start() if n+1 < len(matches) else None]
-            for following in lines[i+1:i+3]:
-                if not re.fullmatch(amount_prefix, tail):
-                    break
-                tail += " " + following
-            if (n + 1 == len(matches) and i + 1 < len(lines)
-                    and lines[i + 1] in {"alacak", "(alacak)"}):
-                tail += " " + lines[i + 1]
+            tail = _debt_tail(lines, i, matches, n, amount_prefix)
             number = amount_pattern.match(tail)
             if not number:
                 continue
-            before, after = tail[:number.start("amount")], tail[number.end("amount"):].strip()
-            suffix = after.lstrip("-) ").strip()
-            unit = re.match(r"(?:[a-z]+|[€$£₺])", suffix)
-            context = before + " " + (unit.group() if unit else "")
-            if re.search(r"\b(?:usd|eur|gbp|dolar|euro)\b|[$€£]", context):
+            before, after = tail[: number.start("amount")], tail[number.end("amount") :].strip()
+            if not _is_tl_amount(before, after, lines, i):
                 continue
-            if not re.search(r"\b(?:tl|try|lira)\b|₺", context) and not suffix.startswith("turk lirasi"):
-                # Yalnız açık TL bölüm başlığı etiketsiz bir tutarı doğrulayabilir.
-                if unit or not i or not re.fullmatch(r"(?:para birimi\s*:?\s*)?(?:tl|try|turk lirasi|₺)", lines[i-1]):
-                    continue
             digits = re.sub(r"\D", "", number.group("amount"))
             sign = _balance_sign(match.group(), before, after)
             amount = as_tl(sign * int(digits)) if sign and len(digits) <= 19 else None
@@ -101,16 +139,10 @@ def extract_labeled_total_debt_details(text: str | None):
             # Etiket tek başına doğrulanmış bir hesap bakiyesini geçersiz kılmaz.
             current |= specific
             # Açık eksi işaretini genel hesap bakiyesinde de koru.
-            candidates.append({"amount": amount, "currency": "TRY", "priority": int(specific or amount < 0)})
-    if current:
-        candidates = [c for c in candidates if c["priority"]]
-    values = {candidate["amount"] for candidate in candidates}
-    # Banka ödenecek borcu sıfır, alacak bakiyesini ayrı gösterebilir.
-    if len(values) == 2 and min(values) < 0 and max(values) == 0:
-        values.remove(0)
-    if len(values) != 1:
-        return None, candidates, found
-    return values.pop(), candidates, False
+            candidates.append(
+                {"amount": amount, "currency": "TRY", "priority": int(specific or amount < 0)}
+            )
+    return _debt_result(candidates, current, found)
 
 
 def extract_labeled_total_debt(text: str | None) -> Decimal | None:
@@ -128,7 +160,8 @@ def extract_labeled_card_last4_details(text: str | None) -> tuple[str, bool]:
     """Kartın son dört hanesini ve etiket bulunmasına rağmen okunamadığını döndür."""
     lines = [
         "".join(
-            char for char in unicodedata.normalize("NFKD", line.casefold())
+            char
+            for char in unicodedata.normalize("NFKD", line.casefold())
             if not unicodedata.combining(char)
         ).replace("ı", "i")
         for line in (text or "").splitlines()
@@ -142,7 +175,7 @@ def extract_labeled_card_last4_details(text: str | None) -> tuple[str, bool]:
         saw_card_field = True
         if re.search(r"\b(?:sanal|ek)\s+kart\b", line):
             continue
-        match = re.match(number_pattern, line[label.end():])
+        match = re.match(number_pattern, line[label.end() :])
         number = re.sub(r"[ \t-]", "", match[0]) if match else ""
         masked = re.search(r"[*x•●#]{2,}([0-9]{4})$", number)
         if masked:
@@ -202,14 +235,36 @@ def format_money(value) -> str:
     return f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".") + " TL"
 
 
-MONTH_NAMES = {f"{n:02d}": name for n, name in enumerate(
-    "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık".split(), 1
-)}
+MONTH_NAMES = {
+    f"{n:02d}": name
+    for n, name in enumerate(
+        [
+            "Ocak",
+            "Şubat",
+            "Mart",
+            "Nisan",
+            "Mayıs",
+            "Haziran",
+            "Temmuz",
+            "Ağustos",
+            "Eylül",
+            "Ekim",
+            "Kasım",
+            "Aralık",
+        ],
+        1,
+    )
+}
 
 
 def _display_date(value):
     try:
-        return datetime.strptime(str(value)[:10], "%Y-%m-%d") if value else None
+        if not value:
+            return None
+        text = str(value)[:10]
+        if not re.fullmatch(r"\d{4}-\d{1,2}-\d{1,2}", text):
+            return None
+        return date(*map(int, text.split("-")))
     except (ValueError, TypeError):
         return None
 
@@ -225,14 +280,14 @@ def format_period(iso_date):
 
 def format_date_long(value) -> str:
     parsed = _display_date(value)
-    return f"{parsed.day} {format_period(parsed.date().isoformat())}" if parsed else "-"
+    return f"{parsed.day} {format_period(parsed.isoformat())}" if parsed else "-"
 
 
 def format_datetime_display(value) -> str:
     if not value:
         return "-"
     if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
+        value = value.replace(tzinfo=UTC)
     return value.astimezone(TURKEY_TIMEZONE).strftime("%d/%m/%Y %H:%M")
 
 
@@ -263,17 +318,13 @@ def statement_deduplication_key(card_last_4, bank_name, statement_date, total_de
     if not statement_date or not card_last_4 or not bank_key(bank_name) or total_debt is None:
         return None
     identity = owner_key(bank_name, card_last_4)
-    return hashlib.sha256(f"{identity}|{statement_date}|{to_kurus(total_debt)}".encode()).hexdigest()
+    return hashlib.sha256(
+        f"{identity}|{statement_date}|{to_kurus(total_debt)}".encode()
+    ).hexdigest()
 
 
 def is_valid_iso_date(value) -> bool:
-    if not value or not isinstance(value, str):
-        return False
-    try:
-        datetime.strptime(value[:10], "%Y-%m-%d")
-        return len(value) == 10
-    except (ValueError, TypeError):
-        return False
+    return isinstance(value, str) and len(value) == 10 and _display_date(value) is not None
 
 
 def is_valid_total_debt(amount) -> bool:
@@ -301,8 +352,15 @@ _EXTRA_LABELS = {
 
 
 def _plain_line(line):
-    return " ".join("".join(c for c in unicodedata.normalize("NFKD", line.casefold())
-                            if not unicodedata.combining(c)).replace("ı", "i").split())
+    return " ".join(
+        "".join(
+            c
+            for c in unicodedata.normalize("NFKD", line.casefold())
+            if not unicodedata.combining(c)
+        )
+        .replace("ı", "i")
+        .split()
+    )
 
 
 def _summary_lines(text):
@@ -314,7 +372,9 @@ def _summary_lines(text):
             previous = ""
             continue
         line = _plain_line(raw)
-        if not re.fullmatch(r"(?:bir )?(?:onceki|gecen) (?:donem|ekstre|hesap ozeti)\s*:?", previous):
+        if not re.fullmatch(
+            r"(?:bir )?(?:onceki|gecen) (?:donem|ekstre|hesap ozeti)\s*:?", previous
+        ):
             yield raw, line
         previous = line
 
@@ -330,11 +390,14 @@ def recovery_excerpt(sources, fields):
         "total_debt": r"borc|bakiye",
     }
     pattern = re.compile("|".join(hints[k] for k in fields))
-    return "\n".join(dict.fromkeys(
-        line for source in sources for line, plain in _summary_lines(source)
-        if pattern.search(plain)
-        and not re.match(r"^\s*\d{1,2}[./-]\d{1,2}", line)
-    ))
+    return "\n".join(
+        dict.fromkeys(
+            line
+            for source in sources
+            for line, plain in _summary_lines(source)
+            if pattern.search(plain) and not re.match(r"^\s*\d{1,2}[./-]\d{1,2}", line)
+        )
+    )
 
 
 def _read_date(value):
@@ -342,7 +405,8 @@ def _read_date(value):
         return value
     if re.fullmatch(r"\d{1,2}[./-]\d{1,2}[./-]\d{4}", value):
         try:
-            return datetime.strptime(re.sub(r"[/-]", ".", value), "%d.%m.%Y").date().isoformat()
+            day, month, year = map(int, re.split(r"[./-]", value))
+            return date(year, month, day).isoformat()
         except ValueError:
             pass
     return None
@@ -388,7 +452,9 @@ def verified_evidence(text, fields, evidence):
     return values
 
 
-def extraction_warning_list(extracted: dict, bank_name: str, card_last_4: str, *, manually_reviewed=False):
+def extraction_warning_list(
+    extracted: dict, bank_name: str, card_last_4: str, *, manually_reviewed=False
+):
     warnings = []
     if bank_name_is_unknown(bank_name):
         warnings.append("Banka adı")
@@ -410,9 +476,7 @@ def extraction_warning_list(extracted: dict, bank_name: str, card_last_4: str, *
     total_debt = extracted.get("total_debt")
     if not is_valid_total_debt(total_debt):
         warnings.append(
-            "Borç tutarı doğrulanamadı"
-            if extracted.get("total_debt_ambiguous")
-            else "Toplam borç"
+            "Borç tutarı doğrulanamadı" if extracted.get("total_debt_ambiguous") else "Toplam borç"
         )
     elif total_debt < 0 and not manually_reviewed:
         warnings.append(CREDIT_WARNING)
@@ -426,7 +490,9 @@ def statement_warning_list(statement):
             "statement_date": statement.statement_date,
             "due_date": statement.due_date,
             "next_statement_date": statement.next_statement_date,
-            "total_debt": as_tl(statement.total_debt_kurus) if hasattr(statement, "total_debt_kurus") else statement.total_debt,
+            "total_debt": as_tl(statement.total_debt_kurus)
+            if hasattr(statement, "total_debt_kurus")
+            else statement.total_debt,
         },
         statement.bank_name.split(" (*", 1)[0] if statement.bank_name else "Bilinmiyor",
         statement.card_last_4 or "",

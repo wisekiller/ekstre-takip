@@ -1,17 +1,22 @@
 import secrets
+from typing import Annotated
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
-from app.web.security import active_session
 from app.core.account_scope import current_account
 from app.core.account_settings import gemini_service_key
+from app.persistence.database import Session, get_session
+from app.web.security import active_session
 
 
 def require_gemini():
     if not gemini_service_key():
         admin = current_account.get().role == "admin"
-        detail = ("Ayarlar → Entegrasyonlar bölümüne Gemini API anahtarınızı girin." if admin
-                  else "Gemini yapılandırması eksik. Yöneticinizle iletişime geçin.")
+        detail = (
+            "Ayarlar → Entegrasyonlar bölümüne Gemini API anahtarınızı girin."
+            if admin
+            else "Gemini yapılandırması eksik. Yöneticinizle iletişime geçin."
+        )
         raise HTTPException(409, detail)
 
 
@@ -49,3 +54,9 @@ async def require_csrf(request: Request):
         supplied = str((await request.form()).get("csrf_token", ""))
     if not expected or not secrets.compare_digest(supplied.encode(), expected.encode()):
         raise HTTPException(status_code=400, detail="Geçersiz istek.")
+
+
+PageLogin = Annotated[None, Depends(require_page_login)]
+ApiLogin = Annotated[None, Depends(require_api_login)]
+CsrfCheck = Annotated[None, Depends(require_csrf)]
+DbSession = Annotated[Session, Depends(get_session)]

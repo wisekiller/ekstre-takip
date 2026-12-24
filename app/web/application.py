@@ -4,16 +4,19 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.core.config import SETTINGS, UI_DIR
-from app.jobs.queue import FeatureDeniedError, JobNotFoundError, JobNotRetryableError, JobQueueError, QueueFullError
 from app.core.lifecycle import lifespan
+from app.jobs.queue import (
+    FeatureDeniedError,
+    JobNotFoundError,
+    JobNotRetryableError,
+    JobQueueError,
+    QueueFullError,
+)
 from app.web.dependencies import AuthenticationRequired
 from app.web.routes import account, banks, dashboard, jobs, settings, statements, users
-from app.web.routes.telegram import (
-    router as telegram_router,
-    settings_router as telegram_settings_router,
-)
+from app.web.routes.telegram import router as telegram_router
+from app.web.routes.telegram import settings_router as telegram_settings_router
 from app.web.security import AccountScopeMiddleware, RequestLimitsMiddleware, apply_security_headers
-
 
 IMAGES_DIR = UI_DIR / "images"
 
@@ -41,7 +44,15 @@ app.mount("/resources", StaticFiles(directory=IMAGES_DIR), name="resources")
 for asset in ("css", "js", "vendor"):
     app.mount(f"/static/{asset}", StaticFiles(directory=UI_DIR / asset), name=f"static_{asset}")
 
-for router in (account.router, banks.router, dashboard.router, settings.router, jobs.router, statements.router, users.router):
+for router in (
+    account.router,
+    banks.router,
+    dashboard.router,
+    settings.router,
+    jobs.router,
+    statements.router,
+    users.router,
+):
     app.include_router(router)
 
 
@@ -62,10 +73,17 @@ async def not_authenticated_handler(request: Request, exc: AuthenticationRequire
 
 @app.exception_handler(JobQueueError)
 async def job_queue_error_handler(_: Request, exc: JobQueueError):
-    status_codes = {QueueFullError: 429, JobNotFoundError: 404, JobNotRetryableError: 409, FeatureDeniedError: 403}
+    status_codes = {
+        QueueFullError: 429,
+        JobNotFoundError: 404,
+        JobNotRetryableError: 409,
+        FeatureDeniedError: 403,
+    }
     return JSONResponse(
         {"detail": str(exc), "error_code": exc.__class__.__name__},
-        status_code=next((code for error_type, code in status_codes.items() if isinstance(exc, error_type)), 500),
+        status_code=next(
+            (code for error_type, code in status_codes.items() if isinstance(exc, error_type)), 500
+        ),
     )
 
 
@@ -74,7 +92,12 @@ async def add_security_headers(request: Request, call_next):
     # Yalnız kurucunun yerel HTTP sitesi bu başlığı ekler. Tünel doğrudan Uvicorn'a gelir.
     if SETTINGS.https and request.headers.get("x-ekstre-local-http") == "1":
         return JSONResponse({"detail": "HTTPS adresinizi kullanın."}, status_code=403)
-    if getattr(request.app.state, "validating", False) and (request.method, request.url.path) != ("GET", "/login"):
-        return JSONResponse({"detail": "Bakım sürüyor."}, status_code=503, headers={"Retry-After": "15"})
+    if getattr(request.app.state, "validating", False) and (request.method, request.url.path) != (
+        "GET",
+        "/login",
+    ):
+        return JSONResponse(
+            {"detail": "Bakım sürüyor."}, status_code=503, headers={"Retry-After": "15"}
+        )
     response = await call_next(request)
     return apply_security_headers(request, response)

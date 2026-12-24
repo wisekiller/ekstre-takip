@@ -206,13 +206,19 @@ document.addEventListener("DOMContentLoaded",()=>{
             document.getElementById("databaseSize").textContent=formatBytes(data.database_size);
             document.getElementById("uploadsSize").textContent=formatBytes(data.uploads_size);
             document.getElementById("uploadsPdfCount").textContent=Number(data.uploads_pdf_count||0).toLocaleString("tr-TR");
+            const logoSize=data.accounts.reduce((total,account)=>total+account.logo_size,0);
+            document.getElementById("diskLogoSize").textContent=formatBytes(logoSize);
             const accountRows=document.getElementById("diskAccountRows");
+            const headers=accountRows.closest("table").tHead.rows[0].cells;
             accountRows.replaceChildren();
             for(const account of data.accounts){
                 const row=document.createElement("tr");
                 const name=document.createElement("th");
                 name.scope="row";
-                name.textContent=account.username;
+                const icon=document.createElement("i");
+                icon.className="bi bi-person-circle me-2 text-muted";
+                icon.setAttribute("aria-hidden","true");
+                name.append(icon,account.username);
                 row.append(name);
                 for(const value of [
                     account.uploads_pdf_count.toLocaleString("tr-TR"),
@@ -221,21 +227,21 @@ document.addEventListener("DOMContentLoaded",()=>{
                     formatBytes(account.database_size),
                 ]){
                     const cell=document.createElement("td");
-                    cell.className="text-end text-nowrap";
+                    cell.dataset.label=headers[row.cells.length].textContent;
                     cell.textContent=value;
                     row.append(cell);
                 }
                 accountRows.append(row);
             }
-            document.getElementById("diskUsagePercent").textContent=`%${data.used_percent.toLocaleString("tr-TR")}`;
-            document.getElementById("diskUsageSummary").textContent=`${formatBytes(data.total)} alanın ${formatBytes(data.used)} kadarı kullanılıyor`;
             document.getElementById("diskPath").textContent=data.path||"-";
-            const bar=document.getElementById("diskUsageBar");
             const percent=Math.min(100,Math.max(0,Number(data.used_percent)||0));
-            bar.style.width=`${percent}%`;
-            bar.classList.toggle("disk-warning",percent>=75&&percent<90);
-            bar.classList.toggle("disk-danger",percent>=90);
-            bar.closest(".progress").setAttribute("aria-valuenow",String(percent));
+            document.getElementById("diskUsagePercent").textContent=`%${percent.toLocaleString("tr-TR")}`;
+            const ring=document.getElementById("diskUsageRing");
+            ring.setAttribute("aria-valuenow",String(percent));
+            const arc=ring.querySelector(".disk-arc");
+            arc.setAttribute("stroke-dashoffset",String(100-percent));
+            arc.classList.toggle("disk-warning",percent>=75&&percent<90);
+            arc.classList.toggle("disk-danger",percent>=90);
             loading.classList.add("d-none");content.classList.remove("d-none");
         }catch(fetchError){
             console.error(fetchError);loading.classList.add("d-none");document.getElementById("diskUsageErrorText").textContent=fetchError.message||"Disk bilgileri alınamadı.";error.classList.remove("d-none");

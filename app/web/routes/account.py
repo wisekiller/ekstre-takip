@@ -1,24 +1,32 @@
-from app.core.account_scope import account_scope, current_account
 import secrets
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.persistence.activity import get_client_ip, log_application_activity as write_activity_log
+from app.core.account_scope import account_scope, current_account
 from app.core.auth import authenticate_user, update_password
 from app.core.config import MIN_PASSWORD_LENGTH
-from app.persistence.database import engine
 from app.core.locking import file_lock
-from app.web.security import active_session, clear_login_attempts, close_session, open_session, reserve_login, touch_session
-from app.web.dependencies import require_csrf, require_page_login as require_login
+from app.persistence.activity import get_client_ip
+from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.database import engine
+from app.web.dependencies import CsrfCheck, PageLogin
+from app.web.security import (
+    active_session,
+    clear_login_attempts,
+    close_session,
+    open_session,
+    reserve_login,
+    touch_session,
+)
 from app.web.templates import templates
-
 
 router = APIRouter()
 
 
 @router.post("/session/activity")
-def session_activity(request: Request, _: None = Depends(require_login), csrf: None = Depends(require_csrf)):
+def session_activity(request: Request, _: PageLogin, csrf: CsrfCheck):
     touch_session(request.session)
     return {"ok": True}
 
@@ -49,13 +57,15 @@ def login_page(request: Request):
 @router.post("/login")
 def login_submit(
     request: Request,
-    username: str = Form(...),
-    password: str = Form(...),
-    csrf_token: str = Form(...),
-    remember: bool = Form(False),
+    username: Annotated[str, Form()],
+    password: Annotated[str, Form()],
+    csrf_token: Annotated[str, Form()],
+    remember: Annotated[bool, Form()] = False,
 ):
     expected_csrf_token = request.session.get("login_csrf_token")
-    if not expected_csrf_token or not secrets.compare_digest(csrf_token.encode(), expected_csrf_token.encode()):
+    if not expected_csrf_token or not secrets.compare_digest(
+        csrf_token.encode(), expected_csrf_token.encode()
+    ):
         request.session.pop("login_csrf_token", None)
         return RedirectResponse(url="/login?expired=1", status_code=303)
 
@@ -103,8 +113,10 @@ def login_submit(
 
 
 @router.post("/logout")
-def logout(request: Request, _: None = Depends(require_login), csrf: None = Depends(require_csrf)):
-    write_activity_log("Çıkış yapıldı", f"'{current_account.get().username}' kullanıcısı oturumu kapattı.", request)
+def logout(request: Request, _: PageLogin, csrf: CsrfCheck):
+    write_activity_log(
+        "Çıkış yapıldı", f"'{current_account.get().username}' kullanıcısı oturumu kapattı.", request
+    )
     close_session(request.session)
     return RedirectResponse(url="/login", status_code=303)
 
@@ -112,20 +124,34 @@ def logout(request: Request, _: None = Depends(require_login), csrf: None = Depe
 @router.post("/change-password")
 def change_password(
     request: Request,
-    current_password: str = Form(...),
-    new_password: str = Form(...),
-    confirm_password: str = Form(...),
-    csrf_token: str = Form(...),
-    _: None = Depends(require_login),
+    current_password: Annotated[str, Form()],
+    new_password: Annotated[str, Form()],
+    confirm_password: Annotated[str, Form()],
+    csrf_token: Annotated[str, Form()],
+    _: PageLogin,
 ):
     wants_json = request.headers.get("x-requested-with") == "XMLHttpRequest"
     expected_token = request.session.get("password_csrf_token")
-    if not expected_token or not secrets.compare_digest(csrf_token.encode(), expected_token.encode()):
+    if not expected_token or not secrets.compare_digest(
+        csrf_token.encode(), expected_token.encode()
+    ):
         raise HTTPException(status_code=400, detail="Geçersiz istek.")
-    if not MIN_PASSWORD_LENGTH <= len(new_password) <= 1024 or len(current_password) > 1024 or new_password != confirm_password:
-        write_activity_log("Şifre değişikliği reddedildi", "Yeni şifre doğrulaması başarısız.", request)
+    if (
+        not MIN_PASSWORD_LENGTH <= len(new_password) <= 1024
+        or len(current_password) > 1024
+        or new_password != confirm_password
+    ):
+        write_activity_log(
+            "Şifre değişikliği reddedildi", "Yeni şifre doğrulaması başarısız.", request
+        )
         if wants_json:
-            return JSONResponse({"ok": False, "detail": f"Yeni şifreler aynı olmalı ve en az {MIN_PASSWORD_LENGTH} karakter içermeli."}, status_code=400)
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "detail": f"Yeni şifreler aynı olmalı ve en az {MIN_PASSWORD_LENGTH} karakter içermeli.",
+                },
+                status_code=400,
+            )
         return RedirectResponse(url="/?password_error=1", status_code=303)
 
     user = update_password(engine, current_account.get().username, current_password, new_password)

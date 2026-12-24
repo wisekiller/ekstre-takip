@@ -1,17 +1,16 @@
-from dataclasses import dataclass
-from datetime import time
 import json
+import logging
 import os
 import tempfile
-import logging
-from dotenv.parser import parse_stream
+from dataclasses import dataclass
+from datetime import time
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import dotenv_values, load_dotenv
+from dotenv.parser import parse_stream
 
 from app.core.defaults import CLOCK_KEYS, ConfigurationError, checked_integer, load_defaults
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 UI_DIR = PROJECT_ROOT / "app" / "ui"
@@ -85,17 +84,20 @@ def clear_bootstrap_parameters():
         transient = {"APP_PASS", "APP_BOOTSTRAP"}
         if not any(entry.key in transient for entry in bindings):
             return
-        with tempfile.NamedTemporaryFile(mode="w", dir=ENV_FILE.parent, encoding="utf-8",
-                                         newline="", delete=False) as output:
+        with tempfile.NamedTemporaryFile(
+            mode="w", dir=ENV_FILE.parent, encoding="utf-8", newline="", delete=False
+        ) as output:
             temp = Path(output.name)
             for entry in bindings:
                 if entry.key not in transient:
                     output.write(entry.original.string)
             output.flush()
             os.fsync(output.fileno())
-        os.replace(temp, ENV_FILE)
+        temp.replace(ENV_FILE)
     except (OSError, ValueError):
-        logging.getLogger(__name__).warning("Kurulum tamamlandı. APP_PASS ve APP_BOOTSTRAP satırlarını elle kaldırın.")
+        logging.getLogger(__name__).warning(
+            "Kurulum tamamlandı. APP_PASS ve APP_BOOTSTRAP satırlarını elle kaldırın."
+        )
     finally:
         if temp:
             try:
@@ -117,7 +119,9 @@ def _card_owners() -> dict[str, str]:
         last_four = str(card)[-4:]
         clean_owner = str(owner).strip()
         if not last_four.isdigit() or not clean_owner:
-            raise ConfigurationError("CARD_OWNERS_JSON kart anahtarları dört rakam ve sahip adları dolu olmalı.")
+            raise ConfigurationError(
+                "CARD_OWNERS_JSON kart anahtarları dört rakam ve sahip adları dolu olmalı."
+            )
         result[last_four] = clean_owner
     return result
 
@@ -229,7 +233,9 @@ def load_settings() -> AppSettings:
         telegram_webhook_url=_text("TELEGRAM_WEBHOOK_URL"),
         telegram_webhook_secret=_text("TELEGRAM_WEBHOOK_SECRET"),
         due_reminder_time=_parse_clock_value("DUE_REMINDER_TIME", _text("DUE_REMINDER_TIME")),
-        delayed_mail_notification_time=_parse_clock_value("DELAYED_MAIL_NOTIFICATION_TIME", _text("DELAYED_MAIL_NOTIFICATION_TIME")),
+        delayed_mail_notification_time=_parse_clock_value(
+            "DELAYED_MAIL_NOTIFICATION_TIME", _text("DELAYED_MAIL_NOTIFICATION_TIME")
+        ),
         uploads_dir=_text("UPLOADS_DIR", "data/uploads"),
         locks_dir=_text("LOCKS_DIR", "data/locks"),
         max_upload_mb=_integer("MAX_UPLOAD_MB"),

@@ -1,54 +1,81 @@
 import math
-import os
 from collections import defaultdict
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 
 from sqlalchemy.orm import load_only
 from sqlmodel import func, select
 
-from app.persistence.models import Statement, StatementChange
 from app.core.account_scope import account_uploads_dir
 from app.core.account_settings import active_card_owners
-from app.statements.bank_logos import bank_icon
-from app.statements.card_status import closed_card_statuses
+from app.persistence.models import Statement, StatementChange
 from app.persistence.statement_files import missing_sources
+from app.statements.bank_logos import bank_icon
 from app.statements.banks import bank_settings, owner_key, selectable_bank
+from app.statements.card_status import closed_card_statuses
 from app.statements.money import as_tl
-from app.statements.payments import automatic_payment_kurus, cycle_payments, month_payment_summary, review_payment_targets
+from app.statements.payments import (
+    automatic_payment_kurus,
+    cycle_payments,
+    month_payment_summary,
+    review_payment_targets,
+)
 from app.statements.validation import (
     CREDIT_WARNING,
-    bank_identity as _bank_identity,
+    MONTH_NAMES,
     bank_name_is_unknown,
     format_date_display,
     format_date_long,
     format_datetime_display,
     format_money,
+    format_period,
     is_valid_iso_date,
     is_valid_total_debt,
-    MONTH_NAMES,
-    format_period,
-    statement_warning_list,
     statement_needs_review,
+    statement_warning_list,
 )
+from app.statements.validation import bank_identity as _bank_identity
 
 
 def dashboard_statements(session):
     # Yıl seçimi ve önceki dönem karşılaştırması için diğer yılların özet alanları da gerekir.
-    return session.exec(select(Statement).options(load_only(
-        Statement.id, Statement.bank_name, Statement.card_last_4, Statement.statement_date,
-        Statement.due_date, Statement.next_statement_date, Statement.total_debt_kurus, Statement.payment_transactions,
-        Statement.manual_payment_total_kurus,
-        Statement.extraction_warnings, Statement.manually_reviewed, Statement.created_at,
-    ))).all()
+    return session.exec(
+        select(Statement).options(
+            load_only(
+                Statement.id,
+                Statement.bank_name,
+                Statement.card_last_4,
+                Statement.statement_date,
+                Statement.due_date,
+                Statement.next_statement_date,
+                Statement.total_debt_kurus,
+                Statement.payment_transactions,
+                Statement.manual_payment_total_kurus,
+                Statement.extraction_warnings,
+                Statement.manually_reviewed,
+                Statement.created_at,
+            )
+        )
+    ).all()
 
 
 def card_year_history(session, statement_id, today, last=None, count=12):
     # Kullanıcının açık yıl filtresinden bağımsız. Aynı son dört hanedeki diğer bankaları ayır.
-    columns = load_only(Statement.id, Statement.bank_name, Statement.card_last_4, Statement.statement_date,
-                        Statement.due_date, Statement.next_statement_date, Statement.total_debt_kurus,
-                        Statement.manually_reviewed, Statement.extraction_warnings, Statement.is_paid,
-                        Statement.manual_payment_total_kurus, Statement.payment_transactions)
+    columns = load_only(
+        Statement.id,
+        Statement.bank_name,
+        Statement.card_last_4,
+        Statement.statement_date,
+        Statement.due_date,
+        Statement.next_statement_date,
+        Statement.total_debt_kurus,
+        Statement.manually_reviewed,
+        Statement.extraction_warnings,
+        Statement.is_paid,
+        Statement.manual_payment_total_kurus,
+        Statement.payment_transactions,
+    )
     anchor = session.get(Statement, statement_id, options=[columns])
     if not anchor or statement_needs_review(anchor):
         return None
@@ -60,8 +87,13 @@ def card_year_history(session, statement_id, today, last=None, count=12):
     if status and status.transfer:
         numbers.append(status.transfer.target_last_4)
     query = select(Statement).options(columns).where(Statement.card_last_4.in_(numbers))
-    rows = [row for row in session.exec(query.order_by(Statement.statement_date.desc(), Statement.id.desc()))
-            if _bank_identity(row.bank_name)[1] == key and not statement_needs_review(row)]
+    rows = [
+        row
+        for row in session.exec(
+            query.order_by(Statement.statement_date.desc(), Statement.id.desc())
+        )
+        if _bank_identity(row.bank_name)[1] == key and not statement_needs_review(row)
+    ]
     _, payments, _ = cycle_payments(rows, set(), statuses)
     rows = [row for row in rows if row.card_last_4 == anchor.card_last_4]
     # Son 12 kesim ayının özeti, grafik için seçilen tarihlerden bağımsızdır.
@@ -69,12 +101,20 @@ def card_year_history(session, statement_id, today, last=None, count=12):
     first_day = f"{first_year:04d}-{first_index + 1:02d}-01"
     annual = {"count": 0, "known": 0, "paid": None, "missing": []}
     current_day = today.isoformat()
-    year, month = (last.year, last.month) if last else map(int, rows[0].statement_date[:7].split("-"))
+    year, month = (
+        (last.year, last.month) if last else map(int, rows[0].statement_date[:7].split("-"))
+    )
     months = {}
     for n in range(count - 1, -1, -1):
         shift, index = divmod(month - 1 - n, 12)
         period = f"{year + shift:04d}-{index + 1:02d}"
-        months[period] = {"key": period, "label": MONTH_NAMES[period[5:]], "year": year + shift, "debt": None, "records": []}
+        months[period] = {
+            "key": period,
+            "label": MONTH_NAMES[period[5:]],
+            "year": year + shift,
+            "debt": None,
+            "records": [],
+        }
     for row in rows:
         payment = payments.get(id(row))
         cents = int(payment * 100) if payment is not None else None
@@ -84,18 +124,32 @@ def card_year_history(session, statement_id, today, last=None, count=12):
                 annual["known"] += 1
                 annual["paid"] = (annual["paid"] or 0) + cents
             else:
-                annual["missing"].append({"period": format_period(row.statement_date),
-                                          "cut": format_date_display(row.statement_date)})
+                annual["missing"].append(
+                    {
+                        "period": format_period(row.statement_date),
+                        "cut": format_date_display(row.statement_date),
+                    }
+                )
         bucket = months.get(row.statement_date[:7])
         if not bucket:
             continue
         bucket["debt"] = (bucket["debt"] or 0) + max(0, row.total_debt_kurus)
-        bucket["records"].append({"cut": format_date_display(row.statement_date),
-                                  "due": format_date_display(row.due_date),
-                                  "payment": cents,
-                                  "amount": row.total_debt_kurus, "paid": row.is_paid})
-    return {"bank": bank, "card": anchor.card_last_4, "closed": status is not None,
-            "annual": annual, "months": list(months.values())}
+        bucket["records"].append(
+            {
+                "cut": format_date_display(row.statement_date),
+                "due": format_date_display(row.due_date),
+                "payment": cents,
+                "amount": row.total_debt_kurus,
+                "paid": row.is_paid,
+            }
+        )
+    return {
+        "bank": bank,
+        "card": anchor.card_last_4,
+        "closed": status is not None,
+        "annual": annual,
+        "months": list(months.values()),
+    }
 
 
 def review_groups(statement, warnings, payment_target=None):
@@ -111,17 +165,25 @@ def review_groups(statement, warnings, payment_target=None):
         ("card_last_4", "Kartın son 4 hanesi", card, "card"),
         ("statement_date", "Hesap kesim tarihi", statement.statement_date, "date"),
         ("due_date", "Son ödeme tarihi", statement.due_date, "date"),
-        ("next_statement_date", "Sonraki hesap kesim tarihi", statement.next_statement_date, "date"),
+        (
+            "next_statement_date",
+            "Sonraki hesap kesim tarihi",
+            statement.next_statement_date,
+            "date",
+        ),
         ("total_debt", "Toplam borç", f"{debt:.2f}" if is_valid_total_debt(debt) else "", "amount"),
         ("manual_payment", "Ödenen", f"{as_tl(paid):.2f}" if paid is not None else "", "payment"),
     )
-    for name, label, value, kind in fields:
-        if kind == "date" and not is_valid_iso_date(value):
-            value = ""
+    for name, label, raw_value, kind in fields:
+        value = "" if kind == "date" and not is_valid_iso_date(raw_value) else raw_value
         flagged = (
-            not value or label in warnings
+            not value
+            or label in warnings
             or (kind == "date" and "Tarih sıralaması" in warnings)
-            or (kind == "amount" and ("Borç tutarı doğrulanamadı" in warnings or CREDIT_WARNING in warnings))
+            or (
+                kind == "amount"
+                and ("Borç tutarı doğrulanamadı" in warnings or CREDIT_WARNING in warnings)
+            )
             or (kind == "card" and not (len(card) == 4 and card.isascii() and card.isdigit()))
         )
         group = attention if flagged else read
@@ -133,10 +195,16 @@ def _load_visible_details(session, groups):
     visible_items = [item for group in groups.values() for item in group]
     new_details = {}
     for start in range(0, len(visible_items), 500):
-        ids = [item.id for item in visible_items[start:start + 500]]
-        for row in session.exec(select(
-            Statement.id, Statement.is_paid, Statement.source, Statement.source_type, Statement.mail_uid,
-        ).where(Statement.id.in_(ids))).all():
+        ids = [item.id for item in visible_items[start : start + 500]]
+        for row in session.exec(
+            select(
+                Statement.id,
+                Statement.is_paid,
+                Statement.source,
+                Statement.source_type,
+                Statement.mail_uid,
+            ).where(Statement.id.in_(ids))
+        ).all():
             new_details[row.id] = row._mapping
     for item in visible_items:
         if item.id in new_details:
@@ -147,20 +215,30 @@ def _load_visible_details(session, groups):
     review_text = {}
     history_counts = {}
     for start in range(0, len(review_ids), 500):
-        ids = review_ids[start:start + 500]
-        history_counts.update(session.exec(select(
-            StatementChange.statement_id, func.count(StatementChange.id)
-        ).where(StatementChange.statement_id.in_(ids)).group_by(StatementChange.statement_id)).all())
-        review_text.update(session.exec(select(Statement.id, Statement.raw_text).where(
-            Statement.id.in_(ids)
-        )).all())
+        ids = review_ids[start : start + 500]
+        history_counts.update(
+            session.exec(
+                select(StatementChange.statement_id, func.count(StatementChange.id))
+                .where(StatementChange.statement_id.in_(ids))
+                .group_by(StatementChange.statement_id)
+            ).all()
+        )
+        review_text.update(
+            session.exec(
+                select(Statement.id, Statement.raw_text).where(Statement.id.in_(ids))
+            ).all()
+        )
     for item in groups.get("0000-00", ()):
         item.raw_text = review_text.get(item.id)
         item.history_count = history_counts.get(item.id, 0)
 
 
 def review_date_message(statement):
-    cut, due, following = statement.statement_date, statement.due_date, statement.next_statement_date
+    cut, due, following = (
+        statement.statement_date,
+        statement.due_date,
+        statement.next_statement_date,
+    )
     errors = []
     if cut and due and due < cut:
         errors.append("Son ödeme tarihi, hesap kesim tarihinden önce olamaz.")
@@ -168,17 +246,24 @@ def review_date_message(statement):
         errors.append("Sonraki hesap kesim tarihi, mevcut hesap kesim tarihinden önce olamaz.")
     elif due and following and due > following:
         errors.append("Son ödeme tarihi, sonraki hesap kesim tarihinden sonra olamaz.")
-    return " ".join(errors) or "Hesap kesim, son ödeme ve sonraki hesap kesim tarihlerini kontrol edin."
+    return (
+        " ".join(errors)
+        or "Hesap kesim, son ödeme ve sonraki hesap kesim tarihlerini kontrol edin."
+    )
 
 
-def _display_item(statement, previous_by_object, card_statuses, card_owners, missing, payment_target=None):
+def _display_item(
+    statement, previous_by_object, card_statuses, card_owners, missing, payment_target=None
+):
     amount = statement.total_debt
     if amount is not None and not math.isfinite(amount):
         amount = None
     extraction_warnings = statement.review_warnings
     warning_text = ", ".join(w for w in extraction_warnings if w != CREDIT_WARNING)
     if CREDIT_WARNING in extraction_warnings:
-        warning_text = "Alacak bakiyesi onay bekliyor." + (f" {warning_text}" if warning_text else "")
+        warning_text = "Alacak bakiyesi onay bekliyor." + (
+            f" {warning_text}" if warning_text else ""
+        )
     elif warning_text:
         warning_text = f"Veri kontrolü gerekli — {warning_text}"
     needs_review = statement.needs_review
@@ -203,7 +288,11 @@ def _display_item(statement, previous_by_object, card_statuses, card_owners, mis
 
     bank_display_name, bank_slug = _bank_identity(statement.bank_name)
     created_at_display = format_datetime_display(statement.created_at)
-    source_label = "Otomatik mail taraması ile eklendi" if statement.mail_uid else "Manuel PDF yükleme ile eklendi"
+    source_label = (
+        "Otomatik mail taraması ile eklendi"
+        if statement.mail_uid
+        else "Manuel PDF yükleme ile eklendi"
+    )
     tooltip_lines = [f"Eklenme türü: {source_label}", f"Eklenme tarihi: {created_at_display}"]
     card_status = card_statuses.get((bank_slug, statement.card_last_4))
     return {
@@ -235,13 +324,19 @@ def _display_item(statement, previous_by_object, card_statuses, card_owners, mis
         "payment_period": format_period(payment_target.statement_date) if payment_target else "",
         "card_last_4": statement.card_last_4 or "",
         "card_status": card_status.status if card_status else "active",
-        "card_closed_at_display": format_datetime_display(card_status.closed_at) if card_status and card_status.closed_at else None,
-        "replacement_card_last_4": card_status.transfer.target_last_4 if card_status and card_status.transfer else None,
+        "card_closed_at_display": format_datetime_display(card_status.closed_at)
+        if card_status and card_status.closed_at
+        else None,
+        "replacement_card_last_4": card_status.transfer.target_last_4
+        if card_status and card_status.transfer
+        else None,
         "card_owner": card_owners.get(owner_key(statement.bank_name, statement.card_last_4), ""),
         "raw_text": getattr(statement, "raw_text", None) or "",
         "file_missing": statement.source in missing,
-        "review_date_message": review_date_message(statement) if "Tarih sıralaması" in extraction_warnings else "",
-        "file_name": os.path.basename(statement.source) if statement.source else "Bilinmeyen dosya",
+        "review_date_message": review_date_message(statement)
+        if "Tarih sıralaması" in extraction_warnings
+        else "",
+        "file_name": Path(statement.source).name if statement.source else "Bilinmeyen dosya",
         "is_mail_document": getattr(statement, "source_type", None) == "mail_body",
     }
 
@@ -253,21 +348,30 @@ def _statement_year(statement):
     return str(statement.created_at.year) if statement.created_at else None
 
 
-def group_statements_by_month(statements, month_panels, selected_year, session, *, card_statuses, extra_month_keys=()):
+def group_statements_by_month(
+    statements, month_panels, selected_year, session, *, card_statuses, extra_month_keys=()
+):
     card_owners = active_card_owners()
     catalog = bank_settings()
-    statements = [SimpleNamespace(**statement.model_dump(), total_debt=statement.total_debt) for statement in statements]
+    statements = [
+        SimpleNamespace(**statement.model_dump(), total_debt=statement.total_debt)
+        for statement in statements
+    ]
     for statement in statements:
         for field in ("statement_date", "due_date", "next_statement_date"):
             if getattr(statement, field) and not is_valid_iso_date(getattr(statement, field)):
                 setattr(statement, field, None)
         statement.review_warnings = statement_warning_list(statement)
-        statement.needs_review = bank_name_is_unknown(statement.bank_name) or bool(statement.review_warnings)
+        statement.needs_review = bank_name_is_unknown(statement.bank_name) or bool(
+            statement.review_warnings
+        )
         statement.year = _statement_year(statement)
     review_items = {id(item) for item in statements if item.needs_review}
 
     previous_by_object, payments_by_object, transferred_sources = cycle_payments(
-        statements, review_items, card_statuses,
+        statements,
+        review_items,
+        card_statuses,
     )
     review_targets = review_payment_targets(statements, review_items, card_statuses)
     all_panel_keys = {panel.month_key for panel in month_panels if panel.month_key}
@@ -281,7 +385,8 @@ def group_statements_by_month(statements, month_panels, selected_year, session, 
 
     groups = defaultdict(list)
     panel_keys = {
-        key for key in all_panel_keys
+        key
+        for key in all_panel_keys
         if len(key) >= 7 and (not selected_year or key[:4] == selected_year)
     }
 
@@ -295,7 +400,9 @@ def group_statements_by_month(statements, month_panels, selected_year, session, 
 
     _load_visible_details(session, groups)
 
-    missing = missing_sources(account_uploads_dir(), {item.source for items in groups.values() for item in items})
+    missing = missing_sources(
+        account_uploads_dir(), {item.source for items in groups.values() for item in items}
+    )
     all_keys = sorted(
         set(groups).union(panel_keys),
         key=lambda key: (key == "0000-00", key),
@@ -320,28 +427,42 @@ def group_statements_by_month(statements, month_panels, selected_year, session, 
             label = f"{MONTH_NAMES.get(month, month)} {year}"
 
         display_items = [
-            _display_item(item, previous_by_object, card_statuses, card_owners, missing, review_targets.get(item.id))
+            _display_item(
+                item,
+                previous_by_object,
+                card_statuses,
+                card_owners,
+                missing,
+                review_targets.get(item.id),
+            )
             for item in items
         ]
-        for row, item in zip(display_items, items):
+        for row, item in zip(display_items, items, strict=True):
             bank = catalog.get(row["bank_slug"], {})
-            row["search_names"] = " ".join([*bank.get("identifiers", ()), *bank.get("previous", ())])
+            row["search_names"] = " ".join(
+                [*bank.get("identifiers", ()), *bank.get("previous", ())]
+            )
             row["debt_kurus"] = max(0, item.total_debt_kurus or 0)
             row["paid_kurus"] = int((payments_by_object.get(id(item)) or 0) * 100)
         payment_total, payment_sections = month_payment_summary(
             [item for item in items if id(item) not in review_items],
-            payments_by_object, card_owners, card_statuses, transferred_sources,
+            payments_by_object,
+            card_owners,
+            card_statuses,
+            transferred_sources,
         )
         amounts = [item.total_debt_kurus for item in items if item.total_debt_kurus is not None]
         total = Decimal(sum(max(amount, 0) for amount in amounts)) / 100
-        result.append({
-            "label": label,
-            "key": key,
-            "statements": display_items,
-            "total": total,
-            "unknown_count": len(display_items) - len(amounts),
-            "payment_total": payment_total,
-            "payment_sections": payment_sections,
-        })
+        result.append(
+            {
+                "label": label,
+                "key": key,
+                "statements": display_items,
+                "total": total,
+                "unknown_count": len(display_items) - len(amounts),
+                "payment_total": payment_total,
+                "payment_sections": payment_sections,
+            }
+        )
 
     return result, sorted_years, selected_year

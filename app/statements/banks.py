@@ -1,8 +1,9 @@
 """Merkezi banka tablosu. Anahtarlar kalıcıdır, takma adlar yalnızca girişte kullanılır."""
-from contextlib import contextmanager
-from contextvars import ContextVar
+
 import re
 import unicodedata
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from app.persistence.bank_catalog import installation_data, read_catalog
 
@@ -27,14 +28,17 @@ def migration_bank_catalog():
 
 def bank_settings(*, refresh=False):
     from app.core.account_scope import current_account
+
     scope = current_account.get()
     cached = _catalog.get()
     if scope is None or cached is False:
         from app.persistence.migrations import standalone_bank_catalog
+
         return standalone_bank_catalog()
     if not refresh and cached and cached[0] is scope:
         return cached[1]
     from app.persistence.database import account_session
+
     with account_session() as db:
         settings = read_catalog(db.connection())
     _catalog.set((scope, settings))
@@ -42,13 +46,19 @@ def bank_settings(*, refresh=False):
 
 
 def bank_names(*, include_inactive=False):
-    return {k: row["name"] for k, row in bank_settings().items() if include_inactive or row["active"]}
+    return {
+        k: row["name"] for k, row in bank_settings().items() if include_inactive or row["active"]
+    }
 
 
 def base_key(name):
     base = (name or "").partition(" (*")[0]
     token = _token(base)
-    if not token or token in {"bilinmiyor", "bilinmeyen", "bilinmeyenbanka", "diger", "other"} or base.casefold().startswith("hata -"):
+    if (
+        not token
+        or token in {"bilinmiyor", "bilinmeyen", "bilinmeyenbanka", "diger", "other"}
+        or base.casefold().startswith("hata -")
+    ):
         return ""
     return token
 
@@ -67,14 +77,20 @@ def bank_key(name):
     if settings.identities is None:
         identities = {}
         for key, row in settings.items():
-            for label in (key, row["name"], row["original_name"], *row["previous"], *row["identifiers"]):
+            for label in (
+                key,
+                row["name"],
+                row["original_name"],
+                *row["previous"],
+                *row["identifiers"],
+            ):
                 identities.setdefault(base_key(label), key)
         settings.identities = identities
     return settings.identities.get(token, token)
 
 
 def _token(name):
-    return _fold(re.sub(r"\s+(?:T\.?\s*)?A\.?\s*[ŞS]\.?$", "", name.strip(), flags=re.I))
+    return _fold(re.sub(r"\s+(?:T\.?\s*)?A\.?\s*[ŞS]\.?$", "", name.strip(), flags=re.IGNORECASE))
 
 
 def shared_tokens(settings):
@@ -86,7 +102,7 @@ def brand_parts(token, brands):
     """Tam adla ortak marka ekini ayır. Tüm yazımlar aynı marka adına bağlanır."""
     for suffix, brand in brands.items():
         if token.endswith(suffix):
-            return token[:-len(suffix)], brand
+            return token[: -len(suffix)], brand
     return token, None
 
 
@@ -109,7 +125,9 @@ def _statement_bank_keys(text, index, domains, brands):
         line = " ".join(raw.casefold().replace("i\u0307", "i").split())
         if not line:
             continue
-        domain = re.fullmatch(r"(?:web(?: sitesi)?\s*[:：]\s*)?(?:https?://)?(?:www\.)?([a-z0-9.-]+)/?", line)
+        domain = re.fullmatch(
+            r"(?:web(?: sitesi)?\s*[:：]\s*)?(?:https?://)?(?:www\.)?([a-z0-9.-]+)/?", line
+        )
         if domain and domain[1] in domains:
             issuers.update(domains[domain[1]])
         title = re.match(r"^(.{2,48}?)\s+(?:t\.?\s*)?a\.?\s*[şso]\b", line)
@@ -132,7 +150,13 @@ def _build_recognition_index(settings):
     for key, row in settings.items():
         if not row["active"]:
             continue
-        for label in (key, row["name"], row["original_name"], *row["previous"], *row["identifiers"]):
+        for label in (
+            key,
+            row["name"],
+            row["original_name"],
+            *row["previous"],
+            *row["identifiers"],
+        ):
             prefix, brand = brand_parts(_token(label), brands)
             index.setdefault((prefix, brand), set()).add(key)
             if label in (row["name"], row["original_name"]):
@@ -143,6 +167,19 @@ def _build_recognition_index(settings):
             domains.setdefault(row["official_domain"], set()).add(key)
 
     return brands, index, names, domains, eligible
+
+
+def _shared_issuers(shared, eligible, model, card_history):
+    if len(shared) != 1:
+        return set()
+    brand = next(iter(shared))
+    # Ortak marka tek başına yeterli değil. Model, kart geçmişinden banka seçemez.
+    issuers = card_history() if card_history else set()
+    if len(issuers) != 1 or (model and model != issuers):
+        return set()
+    if not issuers.issubset(eligible.get(brand, set())):
+        return set()
+    return issuers
 
 
 def statement_bank(text, model_name, *, card_history=None):
@@ -163,15 +200,7 @@ def statement_bank(text, model_name, *, card_history=None):
         # Ortak marka açık banka bilgisini geçersiz kılamaz.
         issuers.update(model)
     elif shared:
-        if len(shared) != 1:
-            return "Bilinmiyor"
-        brand = next(iter(shared))
-        # Ortak marka tek başına yeterli değil. Model, kart geçmişinden banka seçemez.
-        issuers = card_history() if card_history else set()
-        if len(issuers) != 1 or (model and model != issuers):
-            return "Bilinmiyor"
-        if not issuers.issubset(eligible.get(brand, set())):
-            return "Bilinmiyor"
+        issuers = _shared_issuers(shared, eligible, model, card_history)
     else:
         issuers = model
     if len(issuers) != 1:

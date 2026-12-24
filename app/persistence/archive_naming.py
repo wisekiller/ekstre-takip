@@ -1,11 +1,13 @@
 """Dosya adı yalnızca sunum içindir. Belge kimliği her zaman hesap ve kayıt ID'sidir."""
+
+import re
 from collections import Counter
 from pathlib import PurePosixPath
-import re
 from unicodedata import normalize
 
 from app.statements.banks import owner_key
 from app.statements.validation import MONTH_NAMES, normalize_bank_name, statement_needs_review
+
 
 def _clean(value):
     value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", normalize("NFC", value))
@@ -18,7 +20,7 @@ def upload_name(original):
         name = name.encode("utf-8")[:238].decode("utf-8", "ignore").rstrip(". ") + ".pdf"
     if not name.lower().endswith(".pdf"):
         name += ".pdf"
-    if re.match(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", name, re.I):
+    if re.match(r"^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", name, re.IGNORECASE):
         name = "_" + name
     return name if name != ".pdf" else "ekstre.pdf"
 
@@ -31,10 +33,11 @@ def alternatives(target, row):
     """Başka bir belgenin ayırdığı yola yazma."""
     yield target
     stem = target[:-4]
-    if row.card_last_4 and row.card_last_4.isascii() and row.card_last_4.isdigit():
-        if not stem.endswith(f" [{row.card_last_4}]"):
-            stem += f" [{row.card_last_4}]"
-            yield stem + ".pdf"
+    if (row.card_last_4 and row.card_last_4.isascii() and row.card_last_4.isdigit()) and (
+        not stem.endswith(f" [{row.card_last_4}]")
+    ):
+        stem += f" [{row.card_last_4}]"
+        yield stem + ".pdf"
     yield f"{stem} [{row.id}].pdf"
 
 

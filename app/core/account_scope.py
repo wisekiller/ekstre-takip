@@ -1,8 +1,8 @@
-from contextlib import contextmanager
+import re
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-import re
 from urllib.parse import quote
 
 from app.core.config import APP_USER, UPLOADS_DIR
@@ -22,14 +22,23 @@ class AccountScope:
 
     @property
     def directory_name(self) -> str:
-        if self.username.casefold() in {"users", "accounts", "tarihsiz"} or self.username.isdecimal():
+        if (
+            self.username.casefold() in {"users", "accounts", "tarihsiz"}
+            or self.username.isdecimal()
+        ):
             return "~" + self.username
         return self.previous_directory_name
 
     @property
     def previous_directory_name(self) -> str:
-        reserved = re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", self.username, re.IGNORECASE)
-        if re.fullmatch(r"[A-Za-z0-9_.-]+", self.username) and not self.username.endswith(".") and not reserved:
+        reserved = re.fullmatch(
+            r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", self.username, re.IGNORECASE
+        )
+        if (
+            re.fullmatch(r"[A-Za-z0-9_.-]+", self.username)
+            and not self.username.endswith(".")
+            and not reserved
+        ):
             return self.username
         return "~" + quote(self.username, safe="")
 
@@ -39,7 +48,9 @@ current_account: ContextVar[AccountScope | None] = ContextVar("current_account",
 
 @contextmanager
 def account_scope(user):
-    token = current_account.set(AccountScope(user.id, user.username, user.role, disabled_features(user.disabled_features)))
+    token = current_account.set(
+        AccountScope(user.id, user.username, user.role, disabled_features(user.disabled_features))
+    )
     try:
         yield
     finally:
@@ -72,12 +83,13 @@ def migrate_account_directory():
     if old.resolve() != Path(UPLOADS_DIR).resolve() / "users" / scope.previous_directory_name:
         raise ValueError("Eski hesap dizini geçersiz.")
     if target.exists():
-        raise RuntimeError("Hem yeni hem eski hesap dizini mevcut. Otomatik birleştirme durduruldu.")
+        raise RuntimeError(
+            "Hem yeni hem eski hesap dizini mevcut. Otomatik birleştirme durduruldu."
+        )
     old.rename(target)
-    try:
+    # Başka hesaplar henüz taşınmamış olabilir.
+    with suppress(OSError):
         old.parent.rmdir()
-    except OSError:
-        pass  # Başka hesaplar henüz taşınmamış olabilir.
 
 
 def legacy_account_uploads_dir() -> Path | None:

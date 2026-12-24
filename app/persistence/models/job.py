@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from sqlmodel import Field, SQLModel
 
@@ -11,13 +10,13 @@ class BackgroundJob(SQLModel, table=True):
     kind: str
     payload: str = "{}"
     status: str = Field(default="queued", index=True)
-    result: Optional[str] = None
-    error: Optional[str] = None
+    result: str | None = None
+    error: str | None = None
     cancel_requested: bool = False
     created: float = Field(index=True)
     next_attempt: float = Field(default=0, index=True)
     attempts: int = 0
-    finished: Optional[float] = None
+    finished: float | None = None
 
 
 class ScheduledRun(SQLModel, table=True):
@@ -27,5 +26,5 @@ class ScheduledRun(SQLModel, table=True):
 
 class ProcessedMail(SQLModel, table=True):
     mail_identity: str = Field(primary_key=True)
-    file_hashes: Optional[str] = None
+    file_hashes: str | None = None
     completed_at: datetime = Field(default_factory=utcnow, index=True)

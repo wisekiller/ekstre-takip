@@ -306,6 +306,7 @@
     border:1px solid var(--border); border-radius:10px; background:var(--card); padding:3px; gap:2px;
 }
 .history-views .btn {
+    --bs-btn-active-border-color:transparent;
     display:grid; place-items:center; width:36px; height:32px; color:var(--muted); font-size:16px; border-radius:7px;
 }
 .history-views .btn:hover {background:var(--hover); color:var(--text)}

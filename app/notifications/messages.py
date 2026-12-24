@@ -1,5 +1,5 @@
-from datetime import timedelta
 import json
+from datetime import timedelta
 
 from sqlmodel import select
 
@@ -16,7 +16,11 @@ from app.statements.validation import (
 
 def _review_notice(statement):
     uid = (statement.mail_uid or "").rsplit("|", 1)[-1]
-    name = f"UID {uid}" if bank_name_is_unknown(statement.bank_name) and uid.isdigit() else normalize_bank_name(statement.bank_name)
+    name = (
+        f"UID {uid}"
+        if bank_name_is_unknown(statement.bank_name) and uid.isdigit()
+        else normalize_bank_name(statement.bank_name)
+    )
     if statement.total_debt is not None and statement.total_debt < 0:
         return f"💳 {name}\n⚠️ Kontrol Gerekli"
     return f"💳 {name}\n⚠️ Eksik Veri"
@@ -37,13 +41,14 @@ def new_statement_notification(
             f"Son ödeme tarihi: {format_date_display(statement.due_date)}\n"
             f"Toplam borç: {format_money(statement.total_debt)}"
         )
-    if previous and previous.next_statement_date and statement.statement_date:
-        if previous.next_statement_date != statement.statement_date:
-            message += (
-                "\n\n⚠️ Hesap kesim tarihi kontrolü\n"
-                f"Beklenen tarih: {format_date_display(previous.next_statement_date)}\n"
-                f"Yeni ekstre tarihi: {format_date_display(statement.statement_date)}"
-            )
+    if (previous and previous.next_statement_date and statement.statement_date) and (
+        previous.next_statement_date != statement.statement_date
+    ):
+        message += (
+            "\n\n⚠️ Hesap kesim tarihi kontrolü\n"
+            f"Beklenen tarih: {format_date_display(previous.next_statement_date)}\n"
+            f"Yeni ekstre tarihi: {format_date_display(statement.statement_date)}"
+        )
     return f"statement:{statement.notification_id}:created", message
 
 
@@ -58,7 +63,13 @@ def scan_notification_entry(statement, needs_review):
     )
 
 
-REMINDER_DAYS = {7: "7 gün önce", 3: "3 gün önce", 1: "1 gün önce", 0: "Son ödeme günü", -1: "1 gün sonra"}
+REMINDER_DAYS = {
+    7: "7 gün önce",
+    3: "3 gün önce",
+    1: "1 gün önce",
+    0: "Son ödeme günü",
+    -1: "1 gün sonra",
+}
 
 
 def reminder_days(session):
@@ -80,8 +91,12 @@ def due_reminder_message(session, day):
     if not dates:
         return None
     statements = session.exec(
-        select(Statement).where(Statement.is_paid == False, Statement.due_date.in_(dates.keys()),
-                                Statement.total_debt_kurus > 0)
+        select(Statement)
+        .where(
+            Statement.is_paid.is_(False),
+            Statement.due_date.in_(dates.keys()),
+            Statement.total_debt_kurus > 0,
+        )
         .order_by(Statement.due_date, Statement.id)
     ).all()
     eligible = [row for row in statements if not statement_needs_review(row)]
@@ -99,5 +114,8 @@ def due_reminder_message(session, day):
 
 
 def build_delayed_mail_message(warnings: list[dict]) -> str:
-    lines = "\n".join(f"• {item['bank_name']} — beklenen kesim: {item['next_statement_date']}" for item in warnings)
+    lines = "\n".join(
+        f"• {item['bank_name']} — beklenen kesim: {item['next_statement_date']}"
+        for item in warnings
+    )
     return f"⚠️ Geciken ekstre mailleri\n\n{lines}\n\nEkstreler beklenen hesap kesim tarihinden üç gün sonra hâlâ ulaşmadı."

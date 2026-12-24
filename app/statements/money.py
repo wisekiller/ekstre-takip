@@ -1,6 +1,6 @@
 """Veritabanında kuruş, gösterim ve eski API sınırında TL."""
-from decimal import Decimal, InvalidOperation
 
+from decimal import Decimal, InvalidOperation
 
 MIN_BALANCE = Decimal("-999999.99")
 

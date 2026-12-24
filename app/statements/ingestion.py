@@ -1,28 +1,31 @@
-from app.statements.banks import bank_key, statement_bank
-from app.statements.money import as_tl, to_kurus
-from decimal import Decimal
-from datetime import date
 import json
 import logging
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
 
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
-from app.persistence.database import Session
 
-from app.persistence.models import CardBankName, CardClosure, DelayedMailIgnore, NotificationOutbox, Statement
+from app.persistence.database import Session
+from app.persistence.models import (
+    CardBankName,
+    CardClosure,
+    DelayedMailIgnore,
+    NotificationOutbox,
+    Statement,
+)
+from app.statements.banks import bank_key, statement_bank
+from app.statements.money import as_tl, to_kurus
 from app.statements.payments import payments_from_extraction
 from app.statements.validation import (
     DATE_LABELS,
-    labeled_dates,
-    recovery_excerpt,
-    verified_evidence,
-    statement_needs_review,
-    normalize_bank_name,
     extract_labeled_card_last4,
     extract_labeled_card_last4_details,
     extract_labeled_total_debt_details,
@@ -30,13 +33,17 @@ from app.statements.validation import (
     format_money,
     is_valid_iso_date,
     is_valid_total_debt,
+    labeled_dates,
+    normalize_bank_name,
     normalize_last4,
+    recovery_excerpt,
+    statement_needs_review,
+    verified_evidence,
 )
 
 
 @dataclass(frozen=True)
 class StatementProcessingDependencies:
-
     engine: Any
     max_upload_size: int
     job_cancelled_error: type[Exception]
@@ -82,12 +89,18 @@ def _pdf_labels(text):
     return extract_labeled_total_debt_details(text), extract_labeled_card_last4_details(text)
 
 
-def build_statement_candidate(text: str, extracted: dict, *, session=None, recovered_card="", labels=None) -> StatementCandidate:
+def build_statement_candidate(
+    text: str, extracted: dict, *, session=None, recovered_card="", labels=None
+) -> StatementCandidate:
     extracted = extracted.copy()
     diagnostics = []
-    (labeled_total_debt, _, debt_ambiguous), (labeled_card_last4, card_field_unreadable) = labels or _pdf_labels(text)
+    (labeled_total_debt, _, debt_ambiguous), (labeled_card_last4, card_field_unreadable) = (
+        labels or _pdf_labels(text)
+    )
     if debt_ambiguous:
-        diagnostics.append("PDF'de güncel borç adayları uyuşmuyor; tutar kontrol için boş bırakıldı.")
+        diagnostics.append(
+            "PDF'de güncel borç adayları uyuşmuyor; tutar kontrol için boş bırakıldı."
+        )
         extracted["total_debt"] = None
         extracted["total_debt_ambiguous"] = True
     elif labeled_total_debt is not None and extracted.get("total_debt") != labeled_total_debt:
@@ -144,13 +157,13 @@ def _remove_file(deps: StatementProcessingDependencies, path: str | None):
             _write_log(
                 deps,
                 "PDF temizliği başarısız",
-                f"Dosya silinemedi: {os.path.basename(path)}; {getattr(result, 'error', '')[:300]}",
+                f"Dosya silinemedi: {Path(path).name}; {getattr(result, 'error', '')[:300]}",
             )
 
 
 def _remove_temporary_file(deps: StatementProcessingDependencies, path: str | None):
     """Arşiv kopyasına dokunmadan yalnızca özgün geçici dosyayı sil."""
-    if path and os.path.isfile(path):
+    if path and Path(path).is_file():
         _remove_file(deps, path)
 
 
@@ -180,27 +193,49 @@ def _report_progress(deps: StatementProcessingDependencies, stage: str, message:
 def update_card_bank_mapping(session, card_last_4, bank_name):
     key = bank_key(bank_name)
     if key and card_last_4:
-        session.exec(sqlite_insert(CardBankName).values(
-            bank_key=key, card_last_4=card_last_4, bank_name=normalize_bank_name(bank_name).partition(" (*")[0]
-        ).on_conflict_do_nothing(index_elements=["bank_key", "card_last_4"]))
+        session.exec(
+            sqlite_insert(CardBankName)
+            .values(
+                bank_key=key,
+                card_last_4=card_last_4,
+                bank_name=normalize_bank_name(bank_name).partition(" (*")[0],
+            )
+            .on_conflict_do_nothing(index_elements=["bank_key", "card_last_4"])
+        )
 
 
 def _find_previous_statement(session, card_last_4, statement_date, bank_name):
     if not card_last_4 or not statement_date or not bank_key(bank_name):
         return None
-    candidates = session.exec(select(Statement).where(
-        Statement.card_last_4 == card_last_4,
-        Statement.statement_date < statement_date,
-    ).order_by(Statement.statement_date.desc()))
-    return next((row for row in candidates if bank_key(row.bank_name) == bank_key(bank_name)
-                 and not statement_needs_review(row)), None)
+    candidates = session.exec(
+        select(Statement)
+        .where(
+            Statement.card_last_4 == card_last_4,
+            Statement.statement_date < statement_date,
+        )
+        .order_by(Statement.statement_date.desc())
+    )
+    return next(
+        (
+            row
+            for row in candidates
+            if bank_key(row.bank_name) == bank_key(bank_name) and not statement_needs_review(row)
+        ),
+        None,
+    )
 
 
 def _known_card_banks(session, card):
     known = set(session.exec(select(CardBankName.bank_key).where(CardBankName.card_last_4 == card)))
-    known.update(bank_key(row.bank_name) for row in session.exec(select(Statement).where(
-        Statement.card_last_4 == card, Statement.extraction_warnings.is_(None)))
-        if not statement_needs_review(row))
+    known.update(
+        bank_key(row.bank_name)
+        for row in session.exec(
+            select(Statement).where(
+                Statement.card_last_4 == card, Statement.extraction_warnings.is_(None)
+            )
+        )
+        if not statement_needs_review(row)
+    )
     known.discard("")
     return known
 
@@ -210,13 +245,21 @@ def _check_identity(session, bank, card, cut, warnings, exclude_id=None):
     if not key or not card:
         return
     known = _known_card_banks(session, card)
-    target = session.exec(select(CardClosure.card_last_4).where(
-        CardClosure.replacement_card_last_4 == card, CardClosure.replacement_bank_key == key)).first()
+    target = session.exec(
+        select(CardClosure.card_last_4).where(
+            CardClosure.replacement_card_last_4 == card, CardClosure.replacement_bank_key == key
+        )
+    ).first()
     if known and key not in known and not target:
         warnings.append("Bu kart sonu başka bir bankada kayıtlı. Bankayı doğrulayın.")
     if cut:
-        existing = session.exec(select(Statement.bank_name).where(
-            Statement.id != exclude_id, Statement.card_last_4 == card, Statement.statement_date == cut))
+        existing = session.exec(
+            select(Statement.bank_name).where(
+                Statement.id != exclude_id,
+                Statement.card_last_4 == card,
+                Statement.statement_date == cut,
+            )
+        )
         if any(bank_key(name) == key for name in existing):
             warnings.append("Aynı döneme ait farklı belge. Mevcut ekstreyi kontrol edin.")
     if not warnings:
@@ -241,7 +284,9 @@ def refresh_pending_notifications(
             _, pending.message = new_statement_notification(
                 statement,
                 statement_warning_list(statement),
-                previous=_find_previous_statement(session, statement.card_last_4, statement.statement_date, statement.bank_name),
+                previous=_find_previous_statement(
+                    session, statement.card_last_4, statement.statement_date, statement.bank_name
+                ),
             )
             session.add(pending)
 
@@ -258,13 +303,13 @@ def process_statement_pdf(
     deps = dependencies
     if cancel_event and cancel_event.is_set():
         raise deps.job_cancelled_error()
-    if not os.path.isfile(file_path) or os.path.getsize(file_path) > deps.max_upload_size:
+    if not Path(file_path).is_file() or Path(file_path).stat().st_size > deps.max_upload_size:
         return {
             "status": "error",
             "bank_name": "Sorunlu ekstre",
             "message": f"PDF bulunamadı veya {deps.max_upload_size // (1024 * 1024)} MB sınırını aşıyor.",
         }
-    with open(file_path, "rb") as pdf_file:
+    with Path(file_path).open("rb") as pdf_file:
         if not deps.is_pdf_content(pdf_file.read(16)):
             return {
                 "status": "error",
@@ -284,8 +329,9 @@ def process_statement_pdf(
         if existing_hash:
             return _recover_existing(session, deps, existing_hash, file_path, cancel_event)
 
-        return _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event, source_type)
-
+        return _extract_document(
+            session, deps, file_path, mail_uid, file_md5, cancel_event, source_type
+        )
 
 
 def _cut_discrepancy(session, candidate):
@@ -300,12 +346,7 @@ def _cut_discrepancy(session, candidate):
     return "ay_ici" if cut[:7] == expected[:7] else "farkli_ay"
 
 
-def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
-    """Tek kayıt öncesinde yalnızca doğrulanamayan alanları tamamla."""
-    values = extracted.copy()
-    labels = _pdf_labels(text)
-    (_, _, debt_ambiguous), _ = labels
-    initial = build_statement_candidate(text, values, session=session, labels=labels)
+def _recovery_targets(session, initial, text, values, debt_ambiguous):
     missing = {k for k in DATE_LABELS if not getattr(initial, k)}
     model_bank = values.get("bank_name")
     if initial.bank_name == "Bilinmiyor" and statement_bank("", model_bank) == "Bilinmiyor":
@@ -317,8 +358,12 @@ def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
 
     dates = labeled_dates(text)
     conflicts = {k for k, choices in dates.items() if len(choices) > 1}
-    if (initial.statement_date and initial.due_date and initial.next_statement_date
-            and not initial.statement_date <= initial.due_date <= initial.next_statement_date):
+    if (
+        initial.statement_date
+        and initial.due_date
+        and initial.next_statement_date
+        and not initial.statement_date <= initial.due_date <= initial.next_statement_date
+    ):
         missing.update(DATE_LABELS)
     discrepancy = None if dates["statement_date"] else _cut_discrepancy(session, initial)
     if discrepancy:
@@ -332,9 +377,35 @@ def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
                 values[key] = value
             missing.discard(key)
     missing -= conflicts
-    stage = "yerel" if attempted else "ilk"
-    sources = [text]
-    recovered_card = ""
+    return missing, conflicts, attempted, discrepancy
+
+
+def _read_alternate_fields(alternate, missing, conflicts, values):
+    found = {}
+    for key, choices in labeled_dates(alternate).items():
+        if key in missing and len(choices) > 1:
+            conflicts.add(key)
+            missing.remove(key)
+        elif key in missing and len(choices) == 1:
+            found[key] = next(iter(choices))
+    if "bank_name" in missing:
+        bank = statement_bank(alternate, None)
+        if bank != "Bilinmiyor":
+            found["bank_name"] = bank
+    if "card_last_4_digits" in missing and (card := extract_labeled_card_last4(alternate)):
+        found["card_last_4_digits"] = card
+    if "total_debt" in missing:
+        debt, candidates, ambiguous = extract_labeled_total_debt_details(alternate)
+        if ambiguous and candidates:
+            missing.remove("total_debt")
+            values["total_debt_ambiguous"] = True
+            values["total_debt"] = None
+        elif debt is not None and not ambiguous:
+            found["total_debt"] = debt
+    return found
+
+
+def _alternate_sources(deps, file_path, cancel_event, sources, missing):
     for mode in ("pdfium", "ocr"):
         if not missing:
             break
@@ -349,63 +420,91 @@ def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
         if not alternate or alternate in sources:
             continue
         sources.append(alternate)
-        found = {}
-        for key, choices in labeled_dates(alternate).items():
-            if key in missing and len(choices) > 1:
-                conflicts.add(key)
-                missing.remove(key)
-            elif key in missing and len(choices) == 1:
-                found[key] = next(iter(choices))
-        if "bank_name" in missing:
-            bank = statement_bank(alternate, None)
-            if bank != "Bilinmiyor":
-                found["bank_name"] = bank
-        if "card_last_4_digits" in missing:
-            card = extract_labeled_card_last4(alternate)
-            if card:
-                found["card_last_4_digits"] = card
-        if "total_debt" in missing:
-            debt, candidates, ambiguous = extract_labeled_total_debt_details(alternate)
-            if ambiguous and candidates:
-                missing.remove("total_debt")
-                values["total_debt_ambiguous"] = True
-                values["total_debt"] = None
-            elif debt is not None and not ambiguous:
-                found["total_debt"] = debt
+        yield mode, alternate
+
+
+class _AnalysisFailure(Exception):
+    """Beklenmeyen analiz hatasının yalnızca türünü dışarı aktar."""
+
+
+def _analyze(deps, extract, *args, cancel_event):
+    try:
+        return extract(*args, cancel_event=cancel_event)
+    except (
+        deps.gemini_cancelled_error,
+        deps.job_cancelled_error,
+        deps.gemini_quota_error,
+        deps.gemini_transient_error,
+    ):
+        raise
+    except Exception as exc:
+        raise _AnalysisFailure(type(exc).__name__) from exc
+
+
+def _targeted_fields(deps, evidence_text, missing, cancel_event):
+    _report_progress(deps, "analyzing", "Eksik alanlar belge satırlarıyla doğrulanıyor...")
+    try:
+        proof = _analyze(
+            deps, deps.extract_statement_fields, evidence_text, missing, cancel_event=cancel_event
+        )
+    except deps.gemini_cancelled_error as exc:
+        raise deps.job_cancelled_error() from exc
+    except deps.job_cancelled_error:
+        raise
+    except (deps.gemini_quota_error, deps.gemini_transient_error, _AnalysisFailure) as exc:
+        # İsteğe bağlı ikinci çağrı ilk analizi ve ödemeleri kaybettirmemeli.
+        kind = str(exc) if isinstance(exc, _AnalysisFailure) else type(exc).__name__
+        logging.getLogger(__name__).info("ekstre_analiz hata=hedefli tur=%s", kind)
+        return {}
+    return verified_evidence(evidence_text, missing, proof) if isinstance(proof, dict) else {}
+
+
+def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
+    """Tek kayıt öncesinde yalnızca doğrulanamayan alanları tamamla."""
+    values = extracted.copy()
+    labels = _pdf_labels(text)
+    (_, _, debt_ambiguous), _ = labels
+    initial = build_statement_candidate(text, values, session=session, labels=labels)
+    missing, conflicts, attempted, discrepancy = _recovery_targets(
+        session, initial, text, values, debt_ambiguous
+    )
+    stage = "yerel" if attempted else "ilk"
+    sources = [text]
+    recovered_card = ""
+    for mode, alternate in _alternate_sources(deps, file_path, cancel_event, sources, missing):
+        found = _read_alternate_fields(alternate, missing, conflicts, values)
         if found:
             stage = mode
             values.update(found)
             missing -= found.keys()
             if "card_last_4_digits" in found:
                 recovered_card = found["card_last_4_digits"]
-                if "bank_name" in missing and statement_bank(
-                    text, None, card_history=lambda: _known_card_banks(session, recovered_card)
-                ) != "Bilinmiyor":
+                if (
+                    "bank_name" in missing
+                    and statement_bank(
+                        text,
+                        None,
+                        card_history=lambda card=recovered_card: _known_card_banks(session, card),
+                    )
+                    != "Bilinmiyor"
+                ):
                     missing.remove("bank_name")
 
     evidence_text = recovery_excerpt(sources, missing) if missing else ""
     if evidence_text and deps.extract_statement_fields:
         stage = "hedefli"
-        _report_progress(deps, "analyzing", "Eksik alanlar belge satırlarıyla doğrulanıyor...")
-        try:
-            proof = deps.extract_statement_fields(evidence_text, missing, cancel_event=cancel_event)
-        except deps.gemini_cancelled_error:
-            raise deps.job_cancelled_error()
-        except deps.job_cancelled_error:
-            raise
-        except Exception as exc:
-            # İsteğe bağlı ikinci çağrı ilk analizi ve ödemeleri kaybettirmemeli.
-            logging.getLogger(__name__).info("ekstre_analiz hata=hedefli tur=%s", type(exc).__name__)
-        else:
-            if isinstance(proof, dict):
-                found = verified_evidence(evidence_text, missing, proof)
-                values.update(found)
-                recovered_card = found.get("card_last_4_digits", recovered_card)
-                missing -= found.keys()
+        found = _targeted_fields(deps, evidence_text, missing, cancel_event)
+        values.update(found)
+        recovered_card = found.get("card_last_4_digits", recovered_card)
+        missing -= found.keys()
 
-    final = build_statement_candidate(
-        text, values, session=session, recovered_card=recovered_card, labels=labels
-    ) if attempted else initial
+    final = (
+        build_statement_candidate(
+            text, values, session=session, recovered_card=recovered_card, labels=labels
+        )
+        if attempted
+        else initial
+    )
     if conflicts:
         final.warnings.append("PDF üzerinde çelişkili tarihler")
     if "statement_date" in missing and discrepancy == "ay_ici":
@@ -413,8 +512,22 @@ def _recover_candidate(session, deps, file_path, cancel_event, text, extracted):
     return final, stage, attempted
 
 
-def _save_new_statement(session, deps, file_path, mail_uid, file_md5, source_type, cancel_event, previous_error, old_path, text, extracted):
-    validated, stage, attempted = _recover_candidate(session, deps, file_path, cancel_event, text, extracted)
+def _save_new_statement(
+    session,
+    deps,
+    file_path,
+    mail_uid,
+    file_md5,
+    source_type,
+    cancel_event,
+    previous_error,
+    old_path,
+    text,
+    extracted,
+):
+    validated, stage, attempted = _recover_candidate(
+        session, deps, file_path, cancel_event, text, extracted
+    )
     for diagnostic in validated.diagnostics:
         logging.getLogger(__name__).debug("%s", diagnostic)
     _report_progress(deps, "saving", "Ekstre doğrulanıp veritabanına kaydediliyor...")
@@ -441,9 +554,16 @@ def _save_new_statement(session, deps, file_path, mail_uid, file_md5, source_typ
         source_type=source_type,
         mail_uid=mail_uid,
         file_hash=file_md5,
-        extraction_warnings=json.dumps(extraction_warnings, ensure_ascii=False) if extraction_warnings else None,
-        deduplication_key=None if extraction_warnings else deps.statement_deduplication_key(
-            card_last_4, bank_name, statement_date, total_debt,
+        extraction_warnings=json.dumps(extraction_warnings, ensure_ascii=False)
+        if extraction_warnings
+        else None,
+        deduplication_key=None
+        if extraction_warnings
+        else deps.statement_deduplication_key(
+            card_last_4,
+            bank_name,
+            statement_date,
+            total_debt,
         ),
     )
     if cancel_event and cancel_event.is_set():
@@ -479,7 +599,9 @@ def _save_new_statement(session, deps, file_path, mail_uid, file_md5, source_typ
         _remove_file(deps, old_path)
     logging.getLogger(__name__).info(
         "ekstre_analiz sonuc=%s asama=%s alanlar=%s",
-        "kontrol" if extraction_warnings else "basarili", stage, ",".join(sorted(attempted)) or "-",
+        "kontrol" if extraction_warnings else "basarili",
+        stage,
+        ",".join(sorted(attempted)) or "-",
     )
     _write_log(
         deps,
@@ -501,12 +623,8 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
     # Aynı PDF’yi yeni ekstre saymadan, etiketli tutarla önceki hatalı okumayı düzelt.
     if not existing_hash.manually_reviewed:
         try:
-            existing_text = deps.extract_text_from_pdf(
-                file_path, cancel_event=cancel_event
-            )
-            labeled_amount, _, debt_ambiguous = (
-                extract_labeled_total_debt_details(existing_text)
-            )
+            existing_text = deps.extract_text_from_pdf(file_path, cancel_event=cancel_event)
+            labeled_amount, _, debt_ambiguous = extract_labeled_total_debt_details(existing_text)
             labeled_card_last4 = extract_labeled_card_last4(existing_text)
             corrected_fields = []
             if debt_ambiguous and existing_hash.total_debt is not None:
@@ -548,15 +666,28 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
                     existing_hash.card_last_4 or "",
                 )
                 with session.no_autoflush:
-                    _check_identity(session, existing_hash.bank_name, existing_hash.card_last_4,
-                                    existing_hash.statement_date, refreshed_warnings, existing_hash.id)
-                existing_hash.deduplication_key = None if refreshed_warnings else deps.statement_deduplication_key(
-                    existing_hash.card_last_4, existing_hash.bank_name, existing_hash.statement_date,
-                    existing_hash.total_debt,
+                    _check_identity(
+                        session,
+                        existing_hash.bank_name,
+                        existing_hash.card_last_4,
+                        existing_hash.statement_date,
+                        refreshed_warnings,
+                        existing_hash.id,
+                    )
+                existing_hash.deduplication_key = (
+                    None
+                    if refreshed_warnings
+                    else deps.statement_deduplication_key(
+                        existing_hash.card_last_4,
+                        existing_hash.bank_name,
+                        existing_hash.statement_date,
+                        existing_hash.total_debt,
+                    )
                 )
                 existing_hash.extraction_warnings = (
                     json.dumps(refreshed_warnings, ensure_ascii=False)
-                    if refreshed_warnings else None
+                    if refreshed_warnings
+                    else None
                 )
                 session.add(existing_hash)
                 deps.queue_archive(session, existing_hash)
@@ -593,13 +724,18 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
 
 def _recover_payments(session, deps, existing_hash, file_path, cancel_event, existing_text):
     payments_added = False
-    if existing_hash.payment_transactions is None and existing_hash.manual_payment_total_kurus is None:
+    if (
+        existing_hash.payment_transactions is None
+        and existing_hash.manual_payment_total_kurus is None
+    ):
         try:
             if existing_text is None:
                 existing_text = deps.extract_text_from_pdf(file_path, cancel_event=cancel_event)
             if existing_text and len(existing_text.strip()) >= 10:
                 _report_progress(deps, "analyzing", "Ekstredeki ödemeler Gemini ile okunuyor...")
-                payment_result = deps.extract_statement_info(existing_text, cancel_event=cancel_event)
+                payment_result = deps.extract_statement_info(
+                    existing_text, cancel_event=cancel_event
+                )
                 if cancel_event and cancel_event.is_set():
                     raise deps.job_cancelled_error()
                 payments = payments_from_extraction(payment_result.get("payments"))
@@ -608,11 +744,11 @@ def _recover_payments(session, deps, existing_hash, file_path, cancel_event, exi
                     session.add(existing_hash)
                     session.commit()
                     payments_added = True
-        except deps.gemini_cancelled_error:
-            raise deps.job_cancelled_error()
+        except deps.gemini_cancelled_error as exc:
+            raise deps.job_cancelled_error() from exc
         except deps.job_cancelled_error:
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - Ek ödeme verisi kaydedilemezse bütün işlemi geri al.
             session.rollback()
             logging.getLogger(__name__).warning(
                 "Kayıtlı ekstrenin ödeme bilgileri okunamadı: %s", type(exc).__name__
@@ -622,10 +758,10 @@ def _recover_payments(session, deps, existing_hash, file_path, cancel_event, exi
 
 def _recover_existing(session, deps, existing_hash, file_path, cancel_event):
     existing_text = _recheck_fields(session, deps, existing_hash, file_path, cancel_event)
-    payments_added = _recover_payments(session, deps, existing_hash, file_path, cancel_event, existing_text)
-    file_restored = _restore_missing_statement_file(
-        deps, existing_hash, file_path
+    payments_added = _recover_payments(
+        session, deps, existing_hash, file_path, cancel_event, existing_text
     )
+    file_restored = _restore_missing_statement_file(deps, existing_hash, file_path)
     if file_restored:
         existing_hash.archive_hash = None
         session.add(existing_hash)
@@ -636,12 +772,24 @@ def _recover_existing(session, deps, existing_hash, file_path, cancel_event):
     return {
         "status": "duplicate",
         "bank_name": normalize_bank_name(existing_hash.bank_name),
-        "message": "Kayıtlı ekstrenin ödeme bilgileri güncellendi." if payments_added else "Ekstre zaten kayıtlı.",
+        "message": "Kayıtlı ekstrenin ödeme bilgileri güncellendi."
+        if payments_added
+        else "Ekstre zaten kayıtlı.",
     }
 
 
-def _save_failed_statement(session, deps, file_path, mail_uid, file_md5, source_type,
-                           previous_error, old_path, error_name, message):
+def _save_failed_statement(
+    session,
+    deps,
+    file_path,
+    mail_uid,
+    file_md5,
+    source_type,
+    previous_error,
+    old_path,
+    error_name,
+    message,
+):
     statement = previous_error or Statement(bank_name=error_name)
     statement.bank_name = error_name
     # Kuyruk kaynağı göreli yola çevirir. Temizlikte ilk çözümlenen yolu karşılaştır.
@@ -696,23 +844,31 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
     if not text or len(text.strip()) < 10:
         logging.getLogger(__name__).info("ekstre_analiz sonuc=hata asama=pdf")
         statement = _save_failed_statement(
-            session, deps, file_path, mail_uid, file_md5, source_type, previous_error, old_path,
-            "HATA - Metin çıkarılamadı", "PDF metni doğrulanamadı.",
+            session,
+            deps,
+            file_path,
+            mail_uid,
+            file_md5,
+            source_type,
+            previous_error,
+            old_path,
+            "HATA - Metin çıkarılamadı",
+            "PDF metni doğrulanamadı.",
         )
         _write_log(
             deps,
             "PDF işlenemedi",
-            f"Dosya okunamadı; çıkarılan metin yetersiz. Hata: {extraction_error or 'PDF metni çıkarılamadı.'}; Dosya: {os.path.basename(file_path)}",
+            f"Dosya okunamadı; çıkarılan metin yetersiz. Hata: {extraction_error or 'PDF metni çıkarılamadı.'}; Dosya: {Path(file_path).name}",
         )
         deps.notify_unreadable_statement(
             statement,
-            f"Dosya: {os.path.basename(file_path)}\n{extraction_error or 'PDF okunamadı.'}",
+            f"Dosya: {Path(file_path).name}\n{extraction_error or 'PDF okunamadı.'}",
         )
         return {
             "status": "added",
             "statement_id": statement.id,
             "bank_name": "Okunamayan ekstre",
-            "file_name": os.path.basename(file_path),
+            "file_name": Path(file_path).name,
             "message": extraction_error or "PDF'den yeterli metin çıkarılamadı.",
             "needs_review": True,
         }
@@ -720,9 +876,9 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
     gemini_started = time.monotonic()
     _report_progress(deps, "analyzing", "Ekstre bilgileri Gemini ile analiz ediliyor...")
     try:
-        extracted = deps.extract_statement_info(text, cancel_event=cancel_event)
-    except deps.gemini_cancelled_error:
-        raise deps.job_cancelled_error()
+        extracted = _analyze(deps, deps.extract_statement_info, text, cancel_event=cancel_event)
+    except deps.gemini_cancelled_error as exc:
+        raise deps.job_cancelled_error() from exc
     except (deps.gemini_quota_error, deps.gemini_transient_error) as exc:
         logging.getLogger(__name__).info("ekstre_analiz sonuc=ertelendi asama=ilk")
         if mail_uid:
@@ -731,19 +887,27 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
             "status": "retry",
             "retryable": True,
             "bank_name": "Ertelenen ekstre",
-            "file_name": os.path.basename(file_path),
+            "file_name": Path(file_path).name,
             "message": str(exc),
         }
-    except Exception:
+    except (_AnalysisFailure, deps.job_cancelled_error):
         logging.getLogger(__name__).info("ekstre_analiz sonuc=hata asama=ilk")
         statement = _save_failed_statement(
-            session, deps, file_path, mail_uid, file_md5, source_type, previous_error, old_path,
-            "HATA - Gemini Yanıtlayamadı", "Gemini yanıtı doğrulanamadı. Bilgileri belgeden kontrol edin.",
+            session,
+            deps,
+            file_path,
+            mail_uid,
+            file_md5,
+            source_type,
+            previous_error,
+            old_path,
+            "HATA - Gemini Yanıtlayamadı",
+            "Gemini yanıtı doğrulanamadı. Bilgileri belgeden kontrol edin.",
         )
         _write_log(
             deps,
             "PDF işlenemedi",
-            f"Gemini analiz hatası oluştu. Dosya: {os.path.basename(file_path)}",
+            f"Gemini analiz hatası oluştu. Dosya: {Path(file_path).name}",
         )
         deps.notify_unreadable_statement(
             statement,
@@ -753,7 +917,7 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
             "status": "added",
             "statement_id": statement.id,
             "bank_name": "Sorunlu ekstre",
-            "file_name": os.path.basename(file_path),
+            "file_name": Path(file_path).name,
             "message": "Gemini yanıtı doğrulanamadı.",
             "needs_review": True,
         }
@@ -764,4 +928,16 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
             gemini_elapsed,
         )
 
-    return _save_new_statement(session, deps, file_path, mail_uid, file_md5, source_type, cancel_event, previous_error, old_path, text, extracted)
+    return _save_new_statement(
+        session,
+        deps,
+        file_path,
+        mail_uid,
+        file_md5,
+        source_type,
+        cancel_event,
+        previous_error,
+        old_path,
+        text,
+        extracted,
+    )
