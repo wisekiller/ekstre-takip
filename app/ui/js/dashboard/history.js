@@ -3,50 +3,9 @@ import { setListMessage } from './feedback.js';
 import { formatDateDisplay } from './jobs.js?v=1.1.3';
 
 export function initializeHistory(){
-    function addLogItem(container,log,before=null){
-        const item=document.createElement("div");item.className="activity-log-item";
-        const header=document.createElement("div");header.className="d-flex justify-content-between align-items-center gap-2";
-        const action=document.createElement("div");action.className="scan-item-title";action.textContent=log.action;
-        const date=document.createElement("div");date.className="scan-item-meta text-nowrap";date.textContent=log.created_at;
-        header.append(action,date);
-        const details=document.createElement("div");details.className="scan-item-meta mt-1 log-item-details";details.textContent=log.details;
-        const meta=document.createElement("div");meta.className="scan-item-meta mt-1";meta.textContent=`Kullanıcı: ${log.username} | IP: ${log.client_ip}`;
-        item.append(header,details,meta);container.insertBefore(item,before);
-    }
     function createMoreButton(handler){
         const button=document.createElement("button");button.type="button";button.className="load-more-logs";
         button.innerHTML='<i class="bi bi-plus-circle me-1"></i>Daha fazla';button.addEventListener("click",handler);return button;
-    }
-    const activityLogModal=document.getElementById("activityLogModal");
-    if(activityLogModal){
-        let category="all",offset=0,loadedCategory=null,requestVersion=0;
-        const list=document.getElementById("activityLogList");
-        const loadLogs=async(reset=false)=>{
-            const version=++requestVersion;
-            if(reset){offset=0;setListMessage(list,"Loglar yükleniyor...",true)}
-            const data=await apiRequest(`/activity-logs?offset=${offset}&category=${encodeURIComponent(category)}`,{method:"GET"},"Loglar yüklenemedi.");if(version!==requestVersion)return;
-            list.querySelector(".load-more-logs")?.remove();
-            if(reset)list.replaceChildren();
-            data.logs.forEach(log=>addLogItem(list,log));offset+=data.logs.length;loadedCategory=category;
-            if(!offset)setListMessage(list,"Bu kategoride kayıt bulunmuyor.");
-            else if(data.has_more){
-                const more=createMoreButton(async()=>{more.disabled=true;try{await loadLogs(false)}catch{more.disabled=false}});
-                list.appendChild(more);
-            }
-        };
-        activityLogModal.querySelectorAll("[data-log-category]").forEach(button=>button.addEventListener("click",async()=>{
-            if(button.dataset.logCategory===category&&loadedCategory===category)return;
-            category=button.dataset.logCategory;
-            activityLogModal.querySelectorAll("[data-log-category]").forEach(item=>{
-                const active=item===button;item.classList.toggle("active",active);item.setAttribute("aria-selected",String(active));
-            });
-            try{await loadLogs(true)}catch{loadedCategory=null;setListMessage(list,"Loglar yüklenemedi. Tekrar deneyin.",false,"error")}
-        }));
-        activityLogModal.addEventListener("show.bs.modal",async()=>{
-            // PDF görüntüleme gibi modal dışı işlemler yeni log ekleyebilir.
-            // Modal her açıldığında en güncel kayıtları getir.
-            try{await loadLogs(true)}catch{loadedCategory=null;setListMessage(list,"Loglar yüklenemedi. Tekrar deneyin.",false,"error")}
-        });
     }
     function addScanHistoryItem(container,scan,before){
         const row=document.createElement("div");row.className="scan-list-item";

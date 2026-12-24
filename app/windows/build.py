@@ -110,6 +110,17 @@ def _include_application(out):
     files.update(
         {
             ROOT / "app/core/defaults.py",
+            ROOT / "app/core/log_store.py",
+            ROOT / "app/core/log_diagnostics.py",
+            ROOT / "app/core/system_log.py",
+            ROOT / "app/persistence/log_maintenance.py",
+            ROOT / "app/persistence/activity_events.py",
+            ROOT / "app/web/routes/logs.py",
+            ROOT / "app/ui/partials/logs.html",
+            ROOT / "app/ui/partials/filter_menu.html",
+            ROOT / "app/ui/js/dashboard/filter_menu.js",
+            ROOT / "app/ui/css/logs.css",
+            ROOT / "app/ui/js/dashboard/logs.js",
             ROOT / "app/defaults/settings.json",
             ROOT / "app/web/application.py",
             ROOT / "app/web/unavailable.py",

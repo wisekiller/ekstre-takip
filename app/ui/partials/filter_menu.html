@@ -1,0 +1,16 @@
+{% macro filter_menu(name, label, icon, options, technical=false) -%}
+<div class="dropdown filter-menu" data-filter="{{ name }}"{% if technical %} data-technical hidden{% endif %}>
+    <input type="hidden" name="{{ name }}" value="{{ options[0][0] }}">
+    <button type="button" class="dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-{{ icon }}" aria-hidden="true"></i><span class="visually-hidden">{{ label }} </span>
+        <span data-selected>{{ options[0][1] }}</span>
+    </button>
+    <div class="dropdown-menu" role="group" aria-label="{{ label }}">
+        {% for item in options %}
+        {% set value, text = (item, item) if item is string else item %}
+        <button type="button" class="dropdown-item{{ ' active' if loop.first }}" data-value="{{ value }}"
+                aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ text }}</button>
+        {% endfor %}
+    </div>
+</div>
+{%- endmacro %}

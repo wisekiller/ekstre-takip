@@ -73,11 +73,14 @@ export function initializeSearch(input){
         document.getElementById("noFilterResults").style.display=query&&!count?"block":"none";
     }
     input.addEventListener("input",filter);
-    document.getElementById("clearSearch").addEventListener("click",()=>{
-        input.value="";
-        filter();
-        input.focus();
-    });
+    for(const button of document.querySelectorAll(".top-search-box .clear-search")){
+        button.addEventListener("click",()=>{
+            const field=button.closest(".top-search-box").querySelector("input");
+            field.value="";
+            field.dispatchEvent(new Event("input",{bubbles:true}));
+            field.focus();
+        });
+    }
     document.addEventListener("integrations:updated",()=>{if(input.value)filter()});
 }
 

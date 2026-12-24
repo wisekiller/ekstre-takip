@@ -12,13 +12,14 @@
 <link href="/static/vendor/bootstrap-5.3.9/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css">
 <link rel="stylesheet" href="/static/css/typography.css?v=1">
-<link rel="stylesheet" href="/static/css/forms.css?v=8">
-<link rel="stylesheet" href="/static/css/dashboard.css?v=20261222-4">
+<link rel="stylesheet" href="/static/css/forms.css?v=10">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=20261224-1">
 <link rel="stylesheet" href="/static/css/banks.css?v=1.1.3">
 <link rel="stylesheet" href="/static/css/statement_edit.css?v=6">
-<link rel="stylesheet" href="/static/css/overview.css?v=1.2.1-2">
+<link rel="stylesheet" href="/static/css/overview.css?v=1.2.2-1">
 <link rel="stylesheet" href="/static/css/review_calendar.css?v=3">
-<link rel="stylesheet" href="/static/css/theme.css?v=20261222-4">
+<link rel="stylesheet" href="/static/css/theme.css?v=20261224-1">
+<link rel="stylesheet" href="/static/css/logs.css?v=3">
 </head>
 <body
     data-first-year="{{ available_years[0] if available_years else '' }}"
@@ -43,7 +44,7 @@
                 <div class="field-group top-search-box">
                     <i class="bi bi-search field-icon" aria-hidden="true"></i>
                     <input type="search" id="statementSearch" class="form-control" autocomplete="off" placeholder="Kart, banka veya kart sahibi ara" aria-label="Kart, banka veya kart sahibi ara">
-                    <button type="button" id="clearSearch" class="btn btn-sm" aria-label="Aramayı temizle">
+                    <button type="button" id="clearSearch" class="btn btn-sm clear-search" aria-label="Aramayı temizle">
                         <i class="bi bi-x-lg" aria-hidden="true"></i>
                     </button>
                 </div>
@@ -176,29 +177,7 @@
     </div>
     <div id="settingsToastContainer" class="toast-container app-toast-stack" aria-live="polite" aria-atomic="false"></div>
 {% include "partials/settings.html" %}
-    <div class="modal fade" id="activityLogModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fs-6"><i class="bi bi-journal-text me-2"></i>İşlem Logları</h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="log-filter-tabs" role="tablist" aria-label="Log kategorileri">
-                        <button type="button" class="log-filter active" data-log-category="all" role="tab" aria-selected="true"><i class="bi bi-grid me-1"></i>Tümü</button>
-                        <button type="button" class="log-filter" data-log-category="login" role="tab" aria-selected="false"><i class="bi bi-person-lock me-1"></i>Giriş</button>
-                        <button type="button" class="log-filter" data-log-category="telegram" role="tab" aria-selected="false"><i class="bi bi-telegram me-1"></i>Telegram</button>
-                        <button type="button" class="log-filter" data-log-category="mail" role="tab" aria-selected="false"><i class="bi bi-envelope me-1"></i>Mail</button>
-                        <button type="button" class="log-filter" data-log-category="statement" role="tab" aria-selected="false"><i class="bi bi-file-earmark-text me-1"></i>Ekstre</button>
-                        <button type="button" class="log-filter" data-log-category="system" role="tab" aria-selected="false"><i class="bi bi-gear me-1"></i>Sistem</button>
-                    </div>
-                    <div id="activityLogList">
-                        <div class="scan-empty">Logları görmek için pencereyi açın.</div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% include "partials/logs.html" %}
     {% if can_upload_pdf %}
     <div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered">
@@ -367,7 +346,7 @@
 </section>
 <script src="/static/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js"></script>
 {% include "partials/card_history.html" %}
-<script type="module" src="/static/js/dashboard.js?v=1.2.1-2"></script>
+<script type="module" src="/static/js/dashboard.js?v=1.2.3"></script>
 {% include "partials/statement_edit.html" %}
 </body>
 </html>

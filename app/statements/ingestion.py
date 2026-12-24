@@ -13,6 +13,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
+from app.persistence.activity_events import changes, statement_detail
 from app.persistence.database import Session
 from app.persistence.models import (
     CardBankName,
@@ -30,7 +31,6 @@ from app.statements.validation import (
     extract_labeled_card_last4_details,
     extract_labeled_total_debt_details,
     extraction_warning_list,
-    format_money,
     is_valid_iso_date,
     is_valid_total_debt,
     labeled_dates,
@@ -156,8 +156,8 @@ def _remove_file(deps: StatementProcessingDependencies, path: str | None):
         if getattr(result, "status", None) == "failed":
             _write_log(
                 deps,
-                "PDF temizliği başarısız",
-                f"Dosya silinemedi: {Path(path).name}; {getattr(result, 'error', '')[:300]}",
+                "pdf.cleanup",
+                "Geçici dosya silinemedi",
             )
 
 
@@ -605,8 +605,8 @@ def _save_new_statement(
     )
     _write_log(
         deps,
-        "Ekstre oluşturuldu",
-        f"Ekstre #{statement.id} kaydedildi.",
+        "statement.created",
+        statement_detail(statement),
     )
     return {
         "status": "added",
@@ -628,31 +628,22 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
             labeled_card_last4 = extract_labeled_card_last4(existing_text)
             corrected_fields = []
             if debt_ambiguous and existing_hash.total_debt is not None:
-                previous_amount = existing_hash.total_debt
                 existing_hash.total_debt = None
-                corrected_fields.append(
-                    f"Toplam borç: {format_money(previous_amount)} → doğrulanamadı; kontrol gerekli"
-                )
+                corrected_fields.append("Dönem borcu")
             if (
                 not debt_ambiguous
                 and labeled_amount is not None
                 and existing_hash.total_debt != labeled_amount
             ):
-                previous_amount = existing_hash.total_debt
                 existing_hash.total_debt = labeled_amount
-                corrected_fields.append(
-                    f"Toplam borç: {format_money(previous_amount)} → {format_money(labeled_amount)}"
-                )
+                corrected_fields.append("Dönem borcu")
             if labeled_card_last4 and existing_hash.card_last_4 != labeled_card_last4:
-                old_card_last4 = existing_hash.card_last_4 or "Okunamadı"
                 bank_name = existing_hash.bank_name.split(" (*", 1)[0]
                 existing_hash.card_last_4 = labeled_card_last4
                 existing_hash.bank_name = deps.format_card_display_name(
                     bank_name, labeled_card_last4
                 )
-                corrected_fields.append(
-                    f"Kartın son 4 hanesi: {old_card_last4} → {labeled_card_last4}"
-                )
+                corrected_fields.append("Kart")
             if corrected_fields:
                 refreshed_warnings = extraction_warning_list(
                     {
@@ -707,9 +698,8 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
                 else:
                     _write_log(
                         deps,
-                        "Ekstre alanları doğrulandı",
-                        f"Ekstre #{existing_hash.id} aynı PDF yeniden taranırken düzeltildi:\n"
-                        + "\n".join(f"• {field}" for field in corrected_fields),
+                        "statement.corrected",
+                        statement_detail(existing_hash, changes(corrected_fields)),
                     )
         except deps.job_cancelled_error:
             raise
@@ -751,7 +741,9 @@ def _recover_payments(session, deps, existing_hash, file_path, cancel_event, exi
         except Exception as exc:  # noqa: BLE001 - Ek ödeme verisi kaydedilemezse bütün işlemi geri al.
             session.rollback()
             logging.getLogger(__name__).warning(
-                "Kayıtlı ekstrenin ödeme bilgileri okunamadı: %s", type(exc).__name__
+                "Kayıtlı ekstrenin ödeme bilgileri okunamadı: %s",
+                type(exc).__name__,
+                extra={"diagnostic_exception": exc},
             )
     return payments_added
 
@@ -857,8 +849,8 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
         )
         _write_log(
             deps,
-            "PDF işlenemedi",
-            f"Dosya okunamadı; çıkarılan metin yetersiz. Hata: {extraction_error or 'PDF metni çıkarılamadı.'}; Dosya: {Path(file_path).name}",
+            "pdf.failed",
+            "PDF metni okunamadı",
         )
         deps.notify_unreadable_statement(
             statement,
@@ -906,8 +898,8 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
         )
         _write_log(
             deps,
-            "PDF işlenemedi",
-            f"Gemini analiz hatası oluştu. Dosya: {Path(file_path).name}",
+            "pdf.failed",
+            "Ekstre analizi tamamlanamadı",
         )
         deps.notify_unreadable_statement(
             statement,

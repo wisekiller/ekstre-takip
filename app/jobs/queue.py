@@ -13,6 +13,7 @@ from app.core.account_scope import current_account, feature_allowed
 from app.core.config import SETTINGS
 from app.core.locking import file_lock
 from app.core.permissions import FEATURE_LABELS, Feature, disabled_features
+from app.core.system_log import JOB, event
 from app.jobs.status import JobStatus
 from app.persistence.database import GlobalSession, account_session, engine
 from app.persistence.models import AppUser, BackgroundJob
@@ -257,6 +258,7 @@ def _cleanup_expired_uploads(db, kind, cleanup, now):
 def _execute_claimed_job(worker, kind, payload, job_id):
     token = CancelToken(job_id)
     result, error, status = None, None, "done"
+    failure = None
     try:
         if not payload.get("saved_result") and (token.is_set() or not _worker_can_start(kind)):
             raise JobCancelledError()
@@ -264,9 +266,11 @@ def _execute_claimed_job(worker, kind, payload, job_id):
     except JobCancelledError:
         status = "cancelled"
     except RetryableJobError as exc:
+        failure = exc
         status, error = "deferred", str(exc)
     except Exception as exc:
         log.exception("Background job failed: %s", job_id)
+        failure = exc
         error = str(exc)
         if (
             kind == "mail-scan"
@@ -276,7 +280,7 @@ def _execute_claimed_job(worker, kind, payload, job_id):
             status = "deferred"
         else:
             status = "error"
-    return result, error, status
+    return result, error, status, failure
 
 
 def _schedule_retry(job, kind, error):
@@ -338,13 +342,20 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
             db.add(job)
             db.commit()
             job_id, kind = job.id, job.kind
-        result, error, status = _execute_claimed_job(worker, kind, payload, job_id)
+            attempt = job.attempts + 1
+        context = JOB.set(job_id)
+        try:
+            event("job_start", attempt=attempt, maximum=8, state="running")
+            result, error, status, failure = _execute_claimed_job(worker, kind, payload, job_id)
+        finally:
+            JOB.reset(context)
         with file_lock("job-queue"):
             if status == "cancelled":
                 try:
                     cleanup(kind, payload)
                     status, error = "cancelled", None
-                except Exception:
+                except Exception as exc:
+                    failure = exc
                     log.exception("Cancelled job cleanup failed: %s", job_id)
                     status, error = (
                         "error",
@@ -356,10 +367,25 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
                     status, error = _schedule_retry(job, kind, error)
                 else:
                     job.finished = time.time()
+                delay = (
+                    max(0, round(job.next_attempt - time.time())) if status == "deferred" else None
+                )
                 job.status, job.error = status, error
                 job.result = json.dumps(result, ensure_ascii=False) if result is not None else None
                 db.add(job)
                 db.commit()
+        level = {"error": logging.ERROR, "deferred": logging.WARNING}.get(status, logging.INFO)
+        event(
+            status,
+            level,
+            job=job_id,
+            state=status,
+            attempt=attempt,
+            maximum=8,
+            operation=kind,
+            exc=failure,
+            retry_after_seconds=delay,
+        )
         if (
             status == "error"
             and kind == "mail-scan"

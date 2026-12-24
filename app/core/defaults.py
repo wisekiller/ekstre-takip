@@ -15,10 +15,21 @@ _GROUPS = {
     "notifications": {"DUE_REMINDER_TIME", "DELAYED_MAIL_NOTIFICATION_TIME"},
     "limits": {"MAX_UPLOAD_MB", "MAX_MAIL_MB", "MAX_ATTACHMENT_MB", "MAX_TELEGRAM_FILE_MB"},
     "pdf": {"PDF_MAX_PAGES", "PDF_TIMEOUT_SECONDS", "OCR_STAGE_TIMEOUT_SECONDS", "OCR_LANGUAGE"},
+    "logging": {
+        "LOG_RETENTION_YEARS",
+        "LOG_MAX_TOTAL_MB",
+        "LOG_APPLICATION_MAX_MB",
+        "LOG_ERROR_MAX_MB",
+        "LOG_ARCHIVE_INTERVAL_MONTHS",
+    },
     "jobs": {"JOB_MAX_PENDING", "FAILED_UPLOAD_RETENTION_DAYS"},
 }
 CLOCK_KEYS = ("MAIL_SCAN_TIME", "DUE_REMINDER_TIME", "DELAYED_MAIL_NOTIFICATION_TIME")
 _BOUNDS = {
+    "LOG_RETENTION_YEARS": (1, 50),
+    "LOG_ARCHIVE_INTERVAL_MONTHS": (1, 12),
+    "LOG_APPLICATION_MAX_MB": (1, 64),
+    "LOG_ERROR_MAX_MB": (1, 64),
     "MIN_PASSWORD_LENGTH": (8, 1024),
     "GEMINI_MAX_RETRIES": (1, 10),
     "GEMINI_MAX_INPUT_CHARS": (100, None),
@@ -116,6 +127,8 @@ def load_defaults():
         for name, value in data[group].items():
             _validate(name, value)
             result[name] = value
+    if result["LOG_MAX_TOTAL_MB"] < result["LOG_APPLICATION_MAX_MB"] + result["LOG_ERROR_MAX_MB"]:
+        raise DefaultsError("içinde toplam log kotası iki aktif dosyayı kapsamalı.")
     return result
 
 

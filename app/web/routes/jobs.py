@@ -36,9 +36,7 @@ def retry_failed_job(
 ):
     require_gemini()
     retry_job(job_id)
-    write_activity_log(
-        "Yükleme yeniden başlatıldı", f"Arka plan işi yeniden kuyruğa alındı: {job_id}", request
-    )
+    write_activity_log("pdf.retry", "Manuel yükleme", request)
     return {"ok": True, "job_id": job_id}
 
 
@@ -56,5 +54,5 @@ def fetch_mails_now(request: Request, _: PageLogin, csrf: CsrfCheck):
         job_id = create_job("mail-scan", {"scan_type": "Manuel"}, reuse_existing=False)
     except QueueFullError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    write_activity_log("Mail taraması başlatıldı", "Manuel mail taraması başlatıldı.", request)
+    write_activity_log("mail.queued", "Manuel tarama", request)
     return JSONResponse({"ok": True, "job_id": job_id}, status_code=202)

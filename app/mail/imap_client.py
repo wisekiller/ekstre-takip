@@ -17,6 +17,7 @@ from sqlmodel import select
 from app.core.account_scope import account_uploads_dir
 from app.core.account_settings import integration_settings, pdf_page_limit
 from app.core.config import SETTINGS
+from app.core.system_log import event
 from app.integrations.pdf import _terminate, is_pdf_content
 from app.jobs.queue import JobCancelledError
 from app.persistence.database import Session, engine
@@ -190,6 +191,7 @@ def _list_messages(mail, email_user, email_pass, folder_name, report):
     report("authenticating", "Mail hesabında oturum açılıyor...")
     try:
         mail.login(email_user, email_pass)
+        event("connected")
     except imaplib.IMAP4.error as exc:
         if "AUTHENTICATIONFAILED" in str(exc).upper():
             raise PermanentMailError("Mail giriş bilgileri doğrulanamadı.") from exc
@@ -425,6 +427,7 @@ class _MailScan:
             except JobCancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - Tek bozuk ileti sonraki UID’leri engellememeli.
+                event("mail_item", logging.WARNING, operation="IMAP", exc=exc)
                 message = str(exc) if isinstance(exc, MailScanError) else "Mail işlenemedi."
                 self.errors.append(
                     MailItemError(

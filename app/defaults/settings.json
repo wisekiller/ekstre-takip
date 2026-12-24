@@ -36,6 +36,13 @@
         "OCR_STAGE_TIMEOUT_SECONDS": 20,
         "OCR_LANGUAGE": "tur"
     },
+    "logging": {
+        "LOG_RETENTION_YEARS": 5,
+        "LOG_MAX_TOTAL_MB": 500,
+        "LOG_APPLICATION_MAX_MB": 10,
+        "LOG_ERROR_MAX_MB": 5,
+        "LOG_ARCHIVE_INTERVAL_MONTHS": 1
+    },
     "jobs": {
         "JOB_MAX_PENDING": 10,
         "FAILED_UPLOAD_RETENTION_DAYS": 30

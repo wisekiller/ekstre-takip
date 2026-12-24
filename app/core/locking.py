@@ -16,7 +16,14 @@ def file_lock(name, blocking=True):
     configured = Path(SETTINGS.locks_dir)
     locks_dir = configured if configured.is_absolute() else PROJECT_ROOT / configured
     account = current_account.get()
-    if account and name not in {"auth-users", "login-rate", "scheduler", "schema"}:
+    if account and name not in {
+        "auth-users",
+        "login-rate",
+        "scheduler",
+        "schema",
+        "log-files",
+        "log-maintenance",
+    }:
         directory = account.directory_name
         locks_dir /= "~global" if directory.casefold() == "global" else directory
     else:

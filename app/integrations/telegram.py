@@ -9,6 +9,7 @@ from app.core.account_scope import current_account
 from app.core.account_settings import integration_settings
 from app.core.config import SETTINGS
 from app.core.locking import file_lock
+from app.core.system_log import event
 from app.persistence.database import Session, engine
 from app.persistence.models import AppSetting
 
@@ -60,11 +61,57 @@ class TelegramDeliveryUncertain(RuntimeError):
     pass
 
 
-def _post(token: str, method: str, *, timeout: int = 30, track_delivery=False, **kwargs):
+def _post(token, method, *, timeout=30, track_delivery=False, **kwargs):
+    diagnostic = {"operation": method}
+    if method == "setWebhook":
+        diagnostic.update(retry_after_seconds=900, state="deferred")
+    try:
+        result = _request_telegram(
+            token,
+            method,
+            timeout=timeout,
+            track_delivery=track_delivery,
+            diagnostic=diagnostic,
+            **kwargs,
+        )
+    except TelegramDeliveryUncertain as exc:
+        event("uncertain", logging.ERROR, exc=exc, **diagnostic)
+        raise
+    if not result[0]:
+        code = "telegram_webhook_failed" if method == "setWebhook" else "send_error"
+        event(code, logging.WARNING, **diagnostic)
+    elif method.startswith("send"):
+        event("sent", **diagnostic)
+    return result
+
+
+def _telegram_reason(data, status):
+    if not isinstance(data, dict):
+        return "invalid_response" if status < 400 else None
+    if data.get("ok"):
+        return None
+    description = data.get("description")
+    if isinstance(description, str):
+        for marker, reason in (
+            ("bad webhook: failed to resolve host", "webhook_dns"),
+            ("an https url must be provided", "webhook_https"),
+            ("webhook can be set up only on ports", "webhook_port"),
+            ("chat not found", "chat_missing"),
+            ("bot was blocked by the user", "blocked"),
+        ):
+            if marker in description.lower():
+                return reason
+    if status >= 400:
+        return None
+    return "rejected" if data.get("ok") is False else "invalid_response"
+
+
+def _request_telegram(token, method, *, timeout, track_delivery, diagnostic, **kwargs):
     try:
         response = requests.post(
             f"https://api.telegram.org/bot{token}/{method}", timeout=timeout, **kwargs
         )
+        diagnostic["http_status"] = response.status_code
         try:
             data = response.json()
         except ValueError:
@@ -77,6 +124,7 @@ def _post(token: str, method: str, *, timeout: int = 30, track_delivery=False, *
             raise TelegramDeliveryUncertain(
                 f"Telegram teslimi doğrulanamadı (HTTP {response.status_code})."
             )
+        diagnostic["reason"] = _telegram_reason(data, response.status_code)
         return _parse_telegram_payload(data, response.status_code)
     except requests.RequestException as exc:
         if track_delivery and not isinstance(exc, requests.ConnectTimeout):
@@ -84,9 +132,11 @@ def _post(token: str, method: str, *, timeout: int = 30, track_delivery=False, *
                 f"Telegram teslimi doğrulanamadı: {type(exc).__name__}."
             ) from exc
         status = exc.response.status_code if exc.response is not None else None
+        diagnostic.update(exc=exc, http_status=status)
         suffix = f" (HTTP {status})" if status else ""
         return False, f"Telegram bağlantı hatası: {exc.__class__.__name__}{suffix}", None
-    except ValueError:
+    except ValueError as exc:
+        diagnostic.update(exc=exc, reason="invalid_response")
         return False, "Telegram geçersiz bir yanıt döndürdü.", None
 
 
@@ -139,6 +189,15 @@ def configure_telegram_webhook() -> tuple[bool, str | None]:
     if account and not account.legacy and webhook_url:
         webhook_url = webhook_url.rstrip("/") + f"/{account.id}"
     if not token or not secret or not webhook_url:
+        if token:
+            event(
+                "telegram_webhook_failed",
+                logging.WARNING,
+                operation="setWebhook",
+                reason="webhook_url" if not webhook_url else "webhook_secret",
+                state="deferred",
+                retry_after_seconds=900,
+            )
         return False, "Telegram webhook ayarları eksik."
     success, error, _ = _post(
         token,
@@ -159,9 +218,9 @@ def ensure_telegram_webhook(force: bool = False):
     now = time.monotonic()
     if not force and (last_attempt == float("inf") or now - last_attempt < 900):
         return
+    if not telegram_is_configured():
+        return
     _LAST_WEBHOOK_ATTEMPTS[key] = now
-    success, error = configure_telegram_webhook()
+    success, _ = configure_telegram_webhook()
     if success:
         _LAST_WEBHOOK_ATTEMPTS[key] = float("inf")
-    else:
-        logging.getLogger(__name__).warning("Telegram webhook kurulumu ertelendi: %s", error)

@@ -266,8 +266,15 @@ def _unlink_queued(session, directory):
                 if referenced.isdisjoint(name_key(candidate) for candidate in candidates):
                     _remove_path(path)
             session.delete(op)
-        except (ValueError, OSError):
-            logging.getLogger(__name__).warning("Dosya silinemedi, işlem korunuyor: %s", op.id)
+        except (ValueError, OSError) as exc:
+            logging.getLogger(__name__).warning(
+                "Dosya silinemedi, işlem korunuyor: %s",
+                op.id,
+                extra={
+                    "diagnostic_exception": exc,
+                    "safe_fields": {"state": "deferred", "retry_after_seconds": 300},
+                },
+            )
             op.next_attempt = time.time() + 300
     session.commit()
 
@@ -416,13 +423,19 @@ def process_statement_file_operations(engine, uploads_dir, *, strict=False):
                     if not staged:
                         return
                 raise ValueError("Arşiv çakışması giderilemedi.")
-            except (ValueError, OSError):
+            except (ValueError, OSError) as exc:
                 session.rollback()
                 if strict:
                     raise
                 refresh.next_attempt = time.time() + 300
                 session.commit()
-                logging.getLogger(__name__).warning("Arşiv doğrulanamadı. İşlem ertelendi.")
+                logging.getLogger(__name__).warning(
+                    "Arşiv doğrulanamadı. İşlem ertelendi.",
+                    extra={
+                        "diagnostic_exception": exc,
+                        "safe_fields": {"state": "deferred", "retry_after_seconds": 300},
+                    },
+                )
 
 
 def prepare_account_archive(engine, *, strict=True):

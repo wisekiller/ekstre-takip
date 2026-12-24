@@ -39,6 +39,7 @@ class DelayedMailIgnore(SQLModel, table=True):
 class ActivityLog(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     action: str = Field(index=True)
+    event_code: str | None = None
     details: str
     username: str | None = None
     client_ip: str | None = None

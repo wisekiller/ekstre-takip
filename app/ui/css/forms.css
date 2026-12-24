@@ -241,3 +241,33 @@ html.escape-return :is(button, .btn, a, summary, [tabindex], [role="button"]):fo
     .form-check-input[type],.form-switch .form-check-input::before,
     .field-group .field-icon {transition:none}
 }
+
+/* Araç çubuğu filtreleri. Fare tıklamasında gölge yok, klavyede odak görünür. */
+.filter-toolbar .review-control:focus-within {
+    border-color:var(--field-border);
+    background-color:var(--input);
+    box-shadow:none;
+}
+.filter-menu .dropdown-toggle {
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    width:100%;min-height:var(--control-height);padding:0 var(--field-padding);
+    border:var(--field-frame);border-radius:var(--field-radius);
+    background:var(--input);color:var(--text-secondary);font-size:var(--field-font-size);
+    font-weight:500;box-shadow:none;outline:none;
+}
+.filter-menu .dropdown-toggle:is(:hover,.show){background:var(--hover)}
+.filter-menu .dropdown-toggle i{color:var(--muted)}
+.filter-menu .dropdown-menu {
+    --bs-dropdown-bg:var(--card);--bs-dropdown-color:var(--text);
+    --bs-dropdown-border-color:var(--border);--bs-dropdown-link-color:var(--text-secondary);
+    --bs-dropdown-link-hover-bg:var(--hover);--bs-dropdown-link-hover-color:var(--text);
+    --bs-dropdown-link-active-bg:color-mix(in srgb,var(--primary) 14%,var(--card));
+    --bs-dropdown-link-active-color:var(--primary);
+    min-width:150px;width:max-content;max-width:calc(100vw - 16px);max-height:min(40dvh,285px);overflow-y:auto;
+    padding:4px;font-size:13px;border-radius:var(--field-radius);
+}
+.filter-menu .dropdown-item{border-radius:5px;padding:7px 10px}
+.filter-menu .dropdown-item.active{font-weight:600}
+.keyboard-navigation .filter-menu :is(.dropdown-toggle,.dropdown-item):focus {
+    outline:2px solid var(--field-focus);outline-offset:-2px;
+}

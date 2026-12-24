@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import time
 import uuid
@@ -10,12 +11,14 @@ from sqlmodel import select
 from app.core.account_scope import account_uploads_dir
 from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock, release_file_lock, try_file_lock
+from app.core.system_log import event
 from app.integrations.telegram import telegram_is_configured, telegram_notifications_enabled
 from app.jobs.queue import JobCancelledError
 from app.mail.imap_client import fetch_and_process_emails
 from app.notifications.messages import scan_notification_entry
 from app.notifications.reminders import notify_mail_scan_error
 from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.activity_events import summary
 from app.persistence.database import Session, engine
 from app.persistence.models import (
     BackgroundJob,
@@ -149,6 +152,7 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     result_items = []
     scan_id = _start_scan(scan_type, scan_id, cancel_event)
     notifications = _ScanNotifications(scan_id)
+    event("mail")
 
     def process_and_collect(file_path, mail_uid=None, source_hash=None, source_type="mail_pdf"):
         result = process_single_pdf_file(
@@ -189,22 +193,36 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     except Exception as exc:
         item_errors = []
         _collect_scan_errors(added_items, result_items, item_errors)
+        if not isinstance(exc, JobCancelledError):
+            event("mail_error", logging.ERROR, exc=exc, operation="IMAP")
         _finish_scan(scan_type, scan_id, exc, item_errors, notifications.batch_keys)
         raise
     unreadable = _collect_scan_errors(added_items, result_items, item_errors)
     _finish_scan(scan_type, scan_id, None, item_errors, notifications.batch_keys)
+    event(
+        "partial" if item_errors else "scan",
+        logging.WARNING if item_errors else logging.INFO,
+        operation="IMAP",
+        reason="partial" if item_errors else None,
+        count=len(added_items),
+    )
     if item_errors:
-        detail = (
-            f"{scan_type} tarama kısmen tamamlandı: {len(added_items)} yeni ekstre; "
-            f"{len(item_errors) + max(0, unreadable - 1)} mail/ek işlenemedi."
+        detail = summary(
+            scan_type,
+            f"{len(added_items)} yeni ekstre",
+            f"{len(item_errors) + max(0, unreadable - 1)} mail/ek işlenemedi",
         )
-        write_activity_log("Mail taraması kısmen tamamlandı", detail)
+        _scan_activity("mail.partial", scan_type, detail)
         if scan_type != "Otomatik":
             notify_mail_scan_error(scan_type, " ".join(item_errors)[:1000])
     else:
-        write_activity_log(
-            "Mail taraması tamamlandı",
-            f"{scan_type} tarama: {len(added_items)} yeni ekstre.",
+        _scan_activity(
+            "mail.done",
+            scan_type,
+            summary(
+                scan_type,
+                f"{len(added_items)} yeni ekstre" if added_items else "Yeni ekstre bulunamadı",
+            ),
         )
     return {
         "added_items": added_items,
@@ -212,6 +230,23 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
         "retryable": any(item.get("retryable") for item in result_items)
         or any(getattr(e, "retryable", False) for e in item_errors),
     }
+
+
+def _mail_failure_reason(exc):
+    from app.core.log_diagnostics import KNOWN
+
+    if exc.args and isinstance(exc.args[0], str) and exc.args[0] in KNOWN:
+        return KNOWN[exc.args[0]]
+    cause = exc.__cause__ or exc
+    if isinstance(cause, TimeoutError):
+        return "Bağlantı zaman aşımına uğradı"
+    if isinstance(cause, ConnectionError):
+        return "Mail sunucusuna bağlanılamadı"
+    return "Mail kontrolü tamamlanamadı"
+
+
+def _scan_activity(code, scan_type, detail):
+    write_activity_log(code, detail, username="Sistem" if scan_type == "Otomatik" else None)
 
 
 def run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
@@ -235,10 +270,8 @@ def run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
         raise
     except Exception as exc:
         error_text = type(exc).__name__
-        write_activity_log(
-            "Mail taraması başarısız",
-            f"{scan_type} mail taramasında hata oluştu: {error_text}",
-        )
+        reason = _mail_failure_reason(exc)
+        _scan_activity("mail.failed", scan_type, summary(scan_type, reason))
         if scan_type != "Otomatik":
             notify_mail_scan_error(scan_type, error_text)
         raise

@@ -30,6 +30,7 @@ from app.core.config import (
 )
 from app.core.locking import file_lock, release_file_lock, try_file_lock
 from app.core.permissions import Feature
+from app.core.system_log import event, logging_session
 from app.integrations.gemini import GeminiPermanentError
 from app.integrations.telegram import ensure_telegram_webhook
 from app.jobs.queue import (
@@ -48,6 +49,7 @@ from app.notifications.reminders import (
     run_due_date_notifications,
 )
 from app.persistence.database import GlobalSession, account_session, engine, init_db
+from app.persistence.log_maintenance import scheduled_cleanup
 from app.persistence.models import (
     AccountIntegration,
     AppUser,
@@ -71,6 +73,13 @@ scheduler = BackgroundScheduler(timezone=TURKEY_TIMEZONE)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    with logging_session():
+        async with _running(app):
+            yield
+
+
+@asynccontextmanager
+async def _running(app: FastAPI):
     marker = PROJECT_ROOT / ".ekstre-maintenance" / "validating"
     app.state.validating = marker.exists()
     app.state.scheduler_lock = None
@@ -267,6 +276,7 @@ def maintenance_tick(app: FastAPI):
                 and gemini_service_key()
             ):
                 create_job("mail-scan", {"scan_type": "Otomatik", "schedule_key": key})
+                event("schedule")
         except (FeatureDeniedError, QueueFullError):
             pass
         except Exception:
@@ -296,6 +306,7 @@ def run_for_accounts(operation, *, include_inactive=False):
 
 def on_startup():
     init_db()
+    event("database")
     ensure_app_user()
     Path(account_uploads_dir()).mkdir(parents=True, exist_ok=True)
 
@@ -346,7 +357,19 @@ def start_background(app: FastAPI):
         max_instances=1,
         coalesce=True,
     )
+    scheduler.add_job(
+        scheduled_cleanup,
+        "cron",
+        minute="*/15",
+        second=0,
+        id="log-cleanup",
+        replace_existing=True,
+        coalesce=True,
+        max_instances=1,
+        next_run_time=datetime.now(TURKEY_TIMEZONE),
+    )
     scheduler.start()
+    event("ready")
     # Aynı anda yalnızca bir işçi webhook kurulumunu üstlenir.
     app.state.scheduler_lock = try_file_lock("scheduler")
     if app.state.scheduler_lock is not None:

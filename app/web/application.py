@@ -13,7 +13,7 @@ from app.jobs.queue import (
     QueueFullError,
 )
 from app.web.dependencies import AuthenticationRequired
-from app.web.routes import account, banks, dashboard, jobs, settings, statements, users
+from app.web.routes import account, banks, dashboard, jobs, logs, settings, statements, users
 from app.web.routes.telegram import router as telegram_router
 from app.web.routes.telegram import settings_router as telegram_settings_router
 from app.web.security import AccountScopeMiddleware, RequestLimitsMiddleware, apply_security_headers
@@ -50,6 +50,7 @@ for router in (
     dashboard.router,
     settings.router,
     jobs.router,
+    logs.router,
     statements.router,
     users.router,
 ):

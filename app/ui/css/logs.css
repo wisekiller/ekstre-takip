@@ -1,0 +1,97 @@
+#activityLogModal .modal-dialog{max-width:920px}
+#activityLogModal .modal-body{padding:0 24px 15px}
+#activityLogModal .modal-header{padding:19px 24px}
+#activityLogModal .modal-content{font-size:13px;color:var(--text)}
+#activityLogModal .log-tabs{display:flex;align-items:center;gap:26px;margin-bottom:18px;border-bottom:1px solid var(--border-light)}
+#activityLogModal .log-tabs>button, #activityLogModal .tool, #activityLogModal .pager{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);background:transparent;border:0;font-weight:600}
+#activityLogModal .log-tabs>button{height:51px;padding:0 3px;border-bottom:2px solid transparent}
+#activityLogModal .log-tabs>button.on{border-color:var(--primary);color:var(--primary)}
+#activityLogModal .log-tabs>button i{font-size:15px}
+#activityLogModal .tool{font-size:12px;padding:0 12px;height:36px;border:1px solid var(--border);border-radius:9px;background:var(--input);color:var(--text-secondary);font-weight:500}
+#activityLogModal .tool i{color:var(--muted);font-size:13px}
+#activityLogModal .live{font-size:12px;display:flex;align-items:center;gap:8px;color:var(--success-text);font-weight:600}
+#activityLogModal .live span{background:currentColor;border-radius:100%;width:7px;height:7px;box-shadow:0 0 0 4px #34d39915}
+#activityLogModal .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:14px;color:var(--muted);font-size:12px}
+#activityLogModal .pager{font-size:12px;color:var(--primary)}
+#activityLogModal .line{display:grid;grid-template-columns:94px 114px 135px 1fr 16px;align-items:center;min-height:49px;border-bottom:1px solid var(--border-light);padding:0 12px;font-size:12.5px;color:var(--text-secondary)}
+#activityLogModal .line.title{font-weight:600;min-height:36px;background:var(--table-head);border-radius:8px 8px 0 0;color:var(--muted);font-size:12px}
+#activityLogModal .line time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+#activityLogModal .line .lev{display:inline-flex;align-items:center;gap:5px;width:max-content;line-height:22px;font-size:11px;font-weight:650;border-radius:6px;padding:0 8px}
+#activityLogModal .line .lev:before{content:'';background:currentColor;width:5px;height:5px;border-radius:50%}
+#activityLogModal .INFO{color:#8cc1ff;background:#60a5fa19}.ERROR{color:#fda4a4;background:#f871711a}.WARNING{color:#facc69;background:#fbbf2419}
+#activityLogModal .line i{font-size:12px;color:var(--muted)}.line .msg{color:var(--text)}
+#activityLogModal .line.chosen{background:#f871710b;border-left:2px solid #f87171;padding-left:10px}
+#activityLogModal .detail{background:var(--input);border-bottom:1px solid var(--border);padding:17px 21px 19px}
+#activityLogModal .detail small{display:block;color:var(--muted);font-size:11px;margin-bottom:4px}
+#activityLogModal .detail code{color:var(--text-secondary);font-size:12px}
+#activityLogModal .detail .trace{border-radius:8px;border:1px solid var(--border-light);background:var(--bg);padding:12px 15px;line-height:1.9;font-size:12px}
+
+#activityLogModal [hidden]{display:none!important}
+#activityLogModal .log-live-controls, #activityLogModal .log-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#activityLogModal .log-live-controls{margin-left:auto;gap:16px}
+#activityLogModal .log-tools{margin-bottom:16px}
+#activityLogModal .log-tools .top-search-box{flex:1 1 210px}
+#activityLogModal .filter-menu{--field-font-size:13px}
+#activityLogModal .detail .reason{margin-bottom:12px;overflow-wrap:anywhere}
+#activityLogModal .detail .reason small{margin-top:4px}
+#activityLogModal .filter-menu .dropdown-toggle{gap:8px;padding-inline:12px}
+#activityLogModal .log-tools .review-control{align-items:center;padding-left:10px;max-width:210px;flex:1 1 170px}
+#activityLogModal .log-tools .review-control label{color:var(--muted)}
+#activityLogModal .line.act{grid-template-columns:94px minmax(140px,25%) minmax(120px,19%) 1fr;gap:0 8px}
+#activityLogModal .act .action{font-weight:600;color:var(--text)}
+#activityLogModal .act .who small{display:block;font-size:11px;color:var(--muted)}
+#activityLogModal .act span{min-width:0;overflow-wrap:anywhere}
+#activityLogModal .act:not(.title){padding-block:6px}
+#activityLogModal .act .msg{padding-block:5px}
+#activityLogModal .line:not(.title){border:0;border-bottom:1px solid var(--border-light);width:100%;background:transparent;text-align:left}
+#activityLogModal button.line:hover, #activityLogModal button.tool:hover{background:var(--hover)}
+#activityLogModal .line.chosen{background:rgba(239,68,68,.06);border-left:2px solid var(--primary)}
+#activityLogModal .line.chosen:has(.ERROR,.CRITICAL){border-left-color:#f87171}
+#activityLogModal .line .CRITICAL{color:white;background:#b91c1c}
+#activityLogModal .line time small{display:block;color:var(--muted);font-size:10px}
+#activityLogModal .line .msg{padding-block:10px;overflow-wrap:anywhere}
+#activityLogModal .live.paused{color:var(--muted)}
+#activityLogModal .detail .trace{overflow-wrap:anywhere}
+#activityLogModal .detail .trace b{color:var(--primary)}
+#activityLogModal .detail .trace small{font-size:12px;margin:2px 0 0}
+#activityLogModal .detail-fields, #activityLogModal .detail-actions{display:flex;gap:12px;justify-content:space-between;flex-wrap:wrap;align-items:center}
+#activityLogModal .detail-fields{margin-bottom:14px}
+#activityLogModal .detail-actions{margin-top:12px}
+#activityLogModal .detail-actions span{font-size:12px;color:var(--muted)}
+#activityLogModal .pager:hover, #activityLogModal .log-tabs>button:hover{color:var(--text)}
+@media(max-width:760px){
+#activityLogModal .modal-body{padding:0 14px 14px}
+#activityLogModal .log-tabs{gap:0 16px;flex-wrap:wrap;margin-bottom:12px}
+#activityLogModal .log-tabs>button{font-size:12px;gap:5px}
+#activityLogModal .log-live-controls{margin:0 0 8px auto}
+#activityLogModal .log-tools{gap:6px;margin-bottom:10px}
+#activityLogModal .log-tools .top-search-box{flex-basis:100%}
+#activityLogModal .filter-menu{flex:auto}
+#activityLogModal .filter-menu .dropdown-toggle{padding-inline:8px;gap:5px}
+#activityLogModal .act .who small{display:inline;margin-left:5px}
+#activityLogModal .line.title{display:none}
+#activityLogModal .line:not(.title){display:flex;flex-wrap:wrap;gap:7px 10px;padding:12px 3px;align-items:center}
+#activityLogModal .line .msg{order:5;flex-basis:100%;padding:0}
+#activityLogModal .line i{margin-left:auto}
+#activityLogModal .line time small{display:inline;margin-right:6px}
+#activityLogModal .detail{padding:12px}
+#activityLogModal .foot{flex-wrap:wrap}
+}
+[data-bs-theme="light"] #activityLogModal .INFO{color:#1858a1}
+[data-bs-theme="light"] #activityLogModal .ERROR{color:#b02020}
+[data-bs-theme="light"] #activityLogModal .WARNING{color:#854700}
+.log-usage {border-bottom:1px solid var(--border-light);padding:2px 8px 9px}
+#diskUsageContent .disk-files {padding-block:12px;margin-bottom:6px}
+@container (min-width:681px) { .disk-overview {padding-block:10px} }
+.log-usage summary {display:flex;align-items:center;gap:6px;color:var(--text-secondary);font-weight:600;cursor:pointer;list-style:none}
+.log-usage summary i {color:var(--primary)}
+.log-usage summary strong {margin-left:auto}
+.log-usage[open] .bi-chevron-down {transform:rotate(180deg)}
+.log-usage dl {display:grid;grid-template-columns:1fr auto;gap:6px;margin:12px 0 0}
+.log-usage dt {font-weight:500}
+.log-usage dd {margin:0;text-align:right;color:var(--text)}
+@media(max-width:575px) {
+    .log-usage summary {flex-wrap:wrap}
+    .log-usage dl {grid-template-columns:1fr}
+    .log-usage dd {text-align:left}
+}

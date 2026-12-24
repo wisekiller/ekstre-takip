@@ -6,8 +6,9 @@ from sqlalchemy import delete
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import select
 
-from app.core.config import SETTINGS, TURKEY_TIMEZONE
+from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock
+from app.core.system_log import event
 from app.integrations.telegram import (
     TelegramDeliveryUncertain,
     send_telegram_message_detailed,
@@ -17,9 +18,10 @@ from app.integrations.telegram import (
 from app.notifications.delayed import query_delayed_mail_warnings
 from app.notifications.history import build_outgoing_telegram_message
 from app.notifications.messages import build_delayed_mail_message, due_reminder_message
-from app.persistence.activity import write_activity_log
+from app.persistence.activity import log_application_activity
+from app.persistence.activity_events import notification_type, summary
 from app.persistence.database import Session, engine
-from app.persistence.models import ActivityLog, NotificationOutbox, Statement, TelegramNotification
+from app.persistence.models import NotificationOutbox, Statement, TelegramNotification
 
 MAX_ATTEMPTS = 8
 CLAIM_SECONDS = 120
@@ -163,8 +165,8 @@ def _record_delivery(key, success, error, result, message):
                 db.add(TelegramNotification(notification_key=key, statement_id=item.statement_id))
                 db.add(build_outgoing_telegram_message(result, message))
                 activity = (
-                    "Telegram bildirimi gönderildi",
-                    "Bekleyen Telegram bildirimi başarıyla gönderildi.",
+                    "tg.sent",
+                    notification_type(key),
                 )
             db.delete(item)
         else:
@@ -175,14 +177,28 @@ def _record_delivery(key, success, error, result, message):
                 item.status = "dead"
                 item.failed_at = time.time()
                 activity = (
-                    "Telegram bildirimi kalıcı olarak başarısız",
-                    f"Bildirim {key} {item.attempts} denemede gönderilemedi: {item.last_error}",
+                    "tg.failed",
+                    summary(
+                        notification_type(key),
+                        f"{item.attempts} deneme",
+                        "Deneme sınırına ulaşıldı",
+                    ),
                 )
             else:
                 item.status = "pending"
                 item.next_attempt = time.time() + RETRY_SECONDS
             db.add(item)
-            logging.getLogger(__name__).warning("Telegram delivery deferred: %s", error)
+            retry = item.status == "pending"
+            event(
+                "delivery",
+                logging.WARNING if retry else logging.ERROR,
+                operation="notification",
+                attempt=item.attempts,
+                maximum=MAX_ATTEMPTS,
+                state="deferred" if retry else "error",
+                retry_after_seconds=RETRY_SECONDS if retry else None,
+                reason="delivery",
+            )
         db.commit()
     return activity
 
@@ -209,17 +225,5 @@ def _deliver(key):
 
     activity = _record_delivery(key, success, error, result, message)
     if activity:
-        with Session(engine) as db:
-            already_logged = db.exec(
-                select(ActivityLog.id).where(
-                    ActivityLog.action == activity[0],
-                    ActivityLog.details == activity[1],
-                )
-            ).first()
-        if not already_logged:
-            write_activity_log(
-                engine,
-                activity[0],
-                activity[1],
-                default_username=SETTINGS.app_user,
-            )
+        # Teslim tekilliğini _record_delivery içinde bildirim anahtarı belirler.
+        log_application_activity(*activity, username="Sistem")

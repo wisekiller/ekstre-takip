@@ -206,13 +206,13 @@
     border-radius:12px; color:var(--bs-primary-text-emphasis);
 }
 .top-search-box:has(input:not(:placeholder-shown)) {outline:2px solid var(--primary); outline-offset:2px}
-#statementSearch::-webkit-search-cancel-button {display:none}
-#statementSearch:placeholder-shown + #clearSearch,#statementSearch:disabled + #clearSearch {display:none}
-#clearSearch {
+.top-search-box input::-webkit-search-cancel-button {display:none}
+.top-search-box input:placeholder-shown + .clear-search,.top-search-box input:disabled + .clear-search {display:none}
+.clear-search {
     flex:none; width:28px; height:28px; padding:0; margin-inline-end:6px;
     font-size:12px; border-radius:50%; background:var(--hover); color:var(--text-secondary);
 }
-#clearSearch:is(:hover,:focus-visible) {background:rgba(var(--bs-primary-rgb),.16); color:var(--primary)}
+.clear-search:is(:hover,:focus-visible) {background:rgba(var(--bs-primary-rgb),.16); color:var(--primary)}
 .month-card[hidden],.statement-row[hidden],.welcome-panel [hidden],.welcome-panel[hidden] {display:none!important}
 .welcome-panel {text-align:center; padding:clamp(22px,5vw,48px) 18px}
 .welcome-panel p {font-size:15px}

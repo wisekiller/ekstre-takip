@@ -718,6 +718,14 @@ def deploy(path, restore=False, expected=None, approve=None):
             journal(state)
             data=folder if restore else saved
             if restore:
+                # Teknik günlükleri eski yedekteki tarihe geri sarma.
+                current_logs=saved/"data/logs"
+                restored_logs=folder/"data/logs"
+                if current_logs.is_dir():
+                    if restored_logs.exists():
+                        restored_logs.rename(tmp/"backup-logs")
+                    restored_logs.parent.mkdir(exist_ok=True)
+                    current_logs.rename(restored_logs)
                 # Yedekten sonra silinen, özel konumdaki kullanıcı veritabanlarını da geri getir.
                 for entry in data.glob("account_*.db"):
                     if re.fullmatch(r"account_\d+\.db",entry.name):

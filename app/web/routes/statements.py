@@ -1,4 +1,3 @@
-import logging
 import re
 from pathlib import Path
 from typing import Annotated, Literal
@@ -8,15 +7,14 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from sqlmodel import select
 from starlette.concurrency import run_in_threadpool
 
-from app.core.account_scope import current_account
 from app.core.config import MAX_UPLOAD_SIZE, SETTINGS
 from app.core.locking import file_lock
 from app.integrations.pdf import is_pdf_content
 from app.jobs.queue import ensure_job_permission
-from app.persistence.activity import get_client_ip as resolve_client_ip
 from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.activity_events import statement_detail, summary
 from app.persistence.database import account_session
-from app.persistence.models import ActivityLog, CardClosure, Statement
+from app.persistence.models import CardClosure, Statement
 from app.persistence.models.common import utcnow
 from app.persistence.statement_files import archive_digest
 from app.statements.banks import selectable_bank
@@ -34,7 +32,6 @@ from app.statements.management import (
 from app.statements.validation import (
     bank_identity,
     is_valid_iso_date,
-    normalize_bank_name,
     statement_needs_review,
 )
 from app.web.dependencies import CsrfCheck, DbSession, PageLogin, require_gemini
@@ -145,7 +142,10 @@ def change_card_status(
         if message:
             session.commit()
     if message:
-        write_activity_log(message, f"Kart: •••• {card}", request)
+        code = "card.open" if action == "open" else "card.transfer" if replacement else "card.close"
+        write_activity_log(
+            code, summary(f"•••• {card}", f"→ •••• {replacement}" if replacement else None), request
+        )
     redirect_url = f"/?year={year}" if year else "/"
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         feedback = message or (
@@ -312,11 +312,10 @@ def mark_paid(
         session.add(statement)
         session.commit()
         write_activity_log(
-            "Ödeme durumu değiştirildi",
-            f"Ekstre #{statement_id} ({normalize_bank_name(statement.bank_name)}) ödeme durumu değişti: "
-            f"{old_status} -> {'Ödendi' if statement.is_paid else 'Ödenmedi'}; "
-            f"Hesap kesim: {statement.statement_date or 'Yok'}; "
-            f"Borç: {statement.total_debt if statement.total_debt is not None else 'Yok'} TL.",
+            "payment.changed",
+            statement_detail(
+                statement, f"{old_status} → {'Ödendi' if statement.is_paid else 'Ödenmedi'}"
+            ),
             request,
         )
     redirect_url = "/?year=" + year if year else "/"
@@ -349,23 +348,7 @@ def view_pdf(
         file_path = _verified_pdf(statement)
         if file_path:
             stored_name = Path(file_path).name
-            log_action = "PDF görüntülendi"
-            log_details = f"Ekstre #{statement_id} görüntülendi."
-            session.add(
-                ActivityLog(
-                    action=log_action,
-                    details=log_details,
-                    username=current_account.get().username[:100],
-                    client_ip=resolve_client_ip(request),
-                )
-            )
-            try:
-                session.commit()
-            except Exception:
-                session.rollback()
-                logging.getLogger(__name__).exception(
-                    "Görüntüleme logu yazılamadı: %s, ekstre #%s", log_action, statement_id
-                )
+            write_activity_log("pdf.view", statement_detail(statement), request)
             return FileResponse(
                 path=file_path,
                 filename=stored_name,
@@ -386,7 +369,7 @@ def download_pdf(
     if statement and statement.source:
         file_path = _verified_pdf(statement)
         if file_path:
-            write_activity_log("PDF indirildi", f"Ekstre #{statement_id} indirildi.", request)
+            write_activity_log("pdf.download", statement_detail(statement), request)
             return FileResponse(
                 path=file_path, filename=Path(file_path).name, media_type="application/pdf"
             )

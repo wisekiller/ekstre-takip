@@ -23,6 +23,8 @@ from app.core.locking import file_lock
 from app.integrations.telegram import telegram_notifications_enabled
 from app.notifications.messages import reminder_days
 from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.activity import login_failure
+from app.persistence.activity_events import setting_detail
 from app.persistence.database import Session, engine
 from app.persistence.models import (
     ActivityLog,
@@ -215,10 +217,9 @@ def _delete_records(body, request):
 def settings_statistics(_: PageLogin):
     with Session(engine) as session:
         statements = session.exec(select(Statement)).all()
+        older = session.get(AppSetting, "last_expired_login")
         failed_login = session.exec(
-            select(ActivityLog)
-            .where(ActivityLog.action == "Başarısız giriş")
-            .order_by(ActivityLog.created_at.desc())
+            select(ActivityLog).where(login_failure()).order_by(ActivityLog.created_at.desc())
         ).first()
     totals_by_year = {}
     review_required = 0
@@ -250,7 +251,9 @@ def settings_statistics(_: PageLogin):
                 "client_ip": failed_login.client_ip or "-",
             }
             if failed_login
-            else None
+            else (
+                {"attempted_at": older.value, "username": "-", "client_ip": "-"} if older else None
+            )
         ),
     }
 
@@ -276,6 +279,13 @@ def _save_telegram_preferences(body, request):
         file_lock("notification-outbox"),
         Session(engine) as session,
     ):
+        chat = session.get(AppSetting, "telegram_chat_enabled")
+        before = {
+            "telegram_chat_enabled": chat is None
+            or chat.value.strip().casefold() in {"1", "true", "yes", "on"},
+            "telegram_notifications_enabled": telegram_notifications_enabled(session),
+            "telegram_reminder_days": reminder_days(session),
+        }
         for key, value in preferences.items():
             setting = session.get(AppSetting, key) or AppSetting(key=key, value="")
             setting.value = json.dumps(value)
@@ -290,12 +300,8 @@ def _save_telegram_preferences(body, request):
         session.commit()
         preferences["telegram_notifications_enabled"] = telegram_notifications_enabled(session)
         preferences["telegram_reminder_days"] = reminder_days(session)
-    write_activity_log(
-        "Hesap ayarları güncellendi",
-        f"Telegram bildirimleri {'açık' if preferences['telegram_notifications_enabled'] else 'kapalı'}. "
-        f"Sohbet balonu {'açık' if body.telegram_chat_enabled else 'kapalı'}.",
-        request,
-    )
+    if detail := setting_detail(before, preferences):
+        write_activity_log("settings.account", detail, request)
     return {"ok": True, **preferences}
 
 
@@ -387,11 +393,17 @@ def _save_times(body, request):
     try:
         with file_lock("auth-users"):
             personal = integration_settings()
-            personal.update({key.lower(): value for key, value in values.items()})
+            before = personal.copy()
+            updated = {key.lower(): value for key, value in values.items()}
+            personal.update(updated)
+            if body.pdf_max_pages is not None:
+                before["pdf_max_pages"] = pdf_page_limit()
+                updated["pdf_max_pages"] = body.pdf_max_pages
             save_integration_settings(personal, pdf_limit=body.pdf_max_pages)
     except (ConfigurationError, OSError, TimeoutError) as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    write_activity_log("Parametre ayarları güncellendi", "Çalışma tercihleri kaydedildi.", request)
+    if detail := setting_detail(before, updated):
+        write_activity_log("settings.parameters", detail, request)
     return {"ok": True, "message": "Parametreler kaydedildi.", **_parameter_settings_payload()}
 
 
@@ -415,9 +427,6 @@ def _delete_mappings(body, request):
         for record in records:
             session.delete(record)
         session.commit()
-    write_activity_log(
-        "Kart-banka eşlemesi silindi",
-        f"{len(records)} kart-banka eşlemesi ayarlardan silindi.",
-        request,
-    )
+    if records:
+        write_activity_log("card.mapping", f"{len(records)} eşleme", request)
     return {"ok": True, "deleted": len(records)}

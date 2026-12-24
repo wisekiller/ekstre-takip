@@ -319,6 +319,13 @@ def restore(path):
         stage = Path(tmp) / "restore"
         extract(path, stage)
         with stopped():
+            # Güncelleme öncesi teknik kayıtlar eski yedeğin günlüklerinden daha günceldir.
+            logs = ROOT / "data/logs"
+            if logs.exists():
+                archived = stage / "data/logs"
+                if archived.exists():
+                    archived.rename(Path(tmp) / "backup-logs")
+                shutil.copytree(logs, archived)
             swap(stage, validate)
             tray(ROOT, "--refresh")
     print(paint("Geri yükleme tamamlandı.", OK))

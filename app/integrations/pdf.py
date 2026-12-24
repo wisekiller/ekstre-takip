@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import signal
@@ -6,9 +7,11 @@ import subprocess
 import sys
 import time
 from contextlib import closing, suppress
+from contextvars import ContextVar
 from pathlib import Path
 
 from app.core.config import PROJECT_ROOT, SETTINGS
+from app.core.system_log import event
 
 MAX_PDF_PAGES = SETTINGS.pdf_max_pages
 MAX_PDF_SECONDS = SETTINGS.pdf_timeout_seconds
@@ -220,7 +223,11 @@ def _extract_in_child(file_path, page_limit=MAX_PDF_PAGES, mode="normal"):
     return text
 
 
+_OCR_USED = ContextVar("ocr_used", default=False)
+
+
 def _ocr_page(file_path, number):
+    _OCR_USED.set(True)
     if os.name == "nt" and (PROJECT_ROOT / "runtime/tessdata").is_dir():
         from app.windows.ocr import extract_page
 
@@ -263,10 +270,25 @@ def _terminate(process):
     process.communicate()
 
 
+def _read_result(stdout, mode):
+    try:
+        result = json.loads(stdout)
+    except (ValueError, UnicodeError) as exc:
+        raise PDFProcessingError("PDF işleminden geçerli yanıt alınamadı.") from exc
+    if mode != "ocr" and result.get("ocr"):
+        event("ocr")
+    if "error" in result:
+        raise PDFProcessingError(result["error"])
+    event("pdf")
+    return result["text"]
+
+
 def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
     from app.core.account_settings import pdf_page_limit
     from app.jobs.queue import JobCancelledError
 
+    if mode == "ocr":
+        event("ocr")
     process = subprocess.Popen(
         [
             sys.executable,
@@ -298,13 +320,10 @@ def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
                 pass
         if process.returncode:
             raise PDFProcessingError("PDF işlenemedi veya kaynak sınırı aşıldı.")
-        try:
-            result = json.loads(stdout)
-        except (ValueError, UnicodeError) as exc:
-            raise PDFProcessingError("PDF işleminden geçerli yanıt alınamadı.") from exc
-        if "error" in result:
-            raise PDFProcessingError(result["error"])
-        return result["text"]
+        return _read_result(stdout, mode)
+    except (PDFProcessingError, OSError) as exc:
+        event("pdf_error", logging.ERROR, exc=exc, operation="OCR" if mode == "ocr" else "PDF")
+        raise
     finally:
         _terminate(process)
 
@@ -318,4 +337,5 @@ if __name__ == "__main__":
         }
     except Exception as exc:  # noqa: BLE001 - Alt süreç beklenmeyen hataları da güvenli JSON olarak döndürür.
         result = {"error": str(exc) if isinstance(exc, PDFProcessingError) else "PDF okunamadı."}
+    result["ocr"] = _OCR_USED.get()
     print(json.dumps(result, ensure_ascii=True))

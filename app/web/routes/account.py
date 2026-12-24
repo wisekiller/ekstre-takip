@@ -1,3 +1,4 @@
+import logging
 import secrets
 from typing import Annotated
 
@@ -8,6 +9,7 @@ from app.core.account_scope import account_scope, current_account
 from app.core.auth import authenticate_user, update_password
 from app.core.config import MIN_PASSWORD_LENGTH
 from app.core.locking import file_lock
+from app.core.system_log import event
 from app.persistence.activity import get_client_ip
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.database import engine
@@ -78,6 +80,13 @@ def login_submit(
         "remember_selected": remember,
     }
     if not reserve_login(ip, username):
+        event(
+            "login_failed",
+            logging.WARNING,
+            operation="login",
+            reason="login_limit",
+            http_status=429,
+        )
         return templates.TemplateResponse(
             request,
             "login.html",
@@ -92,8 +101,8 @@ def login_submit(
     if user:
         with account_scope(user):
             write_activity_log(
-                "Giriş yapıldı",
-                f"'{username}' kullanıcısı başarıyla giriş yaptı.",
+                "login.ok",
+                "",
                 request,
                 username=username,
             )
@@ -104,6 +113,7 @@ def login_submit(
         request.session["login_arrival"] = True
         return RedirectResponse(url="/", status_code=303)
 
+    event("login_failed", logging.WARNING, operation="login", reason="auth", http_status=401)
     return templates.TemplateResponse(
         request,
         "login.html",
@@ -114,9 +124,7 @@ def login_submit(
 
 @router.post("/logout")
 def logout(request: Request, _: PageLogin, csrf: CsrfCheck):
-    write_activity_log(
-        "Çıkış yapıldı", f"'{current_account.get().username}' kullanıcısı oturumu kapattı.", request
-    )
+    write_activity_log("login.logout", "", request)
     close_session(request.session)
     return RedirectResponse(url="/login", status_code=303)
 
@@ -141,9 +149,7 @@ def change_password(
         or len(current_password) > 1024
         or new_password != confirm_password
     ):
-        write_activity_log(
-            "Şifre değişikliği reddedildi", "Yeni şifre doğrulaması başarısız.", request
-        )
+        write_activity_log("password.rejected", "Yeni şifre doğrulaması başarısız.", request)
         if wants_json:
             return JSONResponse(
                 {
@@ -156,12 +162,12 @@ def change_password(
 
     user = update_password(engine, current_account.get().username, current_password, new_password)
     if not user:
-        write_activity_log("Şifre değişikliği reddedildi", "Mevcut şifre hatalı.", request)
+        write_activity_log("password.rejected", "Mevcut şifre hatalı.", request)
         if wants_json:
             return JSONResponse({"ok": False, "detail": "Mevcut şifre hatalı."}, status_code=400)
         return RedirectResponse(url="/?password_error=2", status_code=303)
 
-    write_activity_log("Şifre değiştirildi", "Kullanıcı şifresini değiştirdi.", request)
+    write_activity_log("password.saved", "", request)
     request.session.clear()
     if wants_json:
         return {"ok": True, "message": "Şifreniz başarıyla güncellendi.", "redirect": "/login"}

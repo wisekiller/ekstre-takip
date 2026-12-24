@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from sqlmodel import select
 
 from app.persistence.activity import log_application_activity
+from app.persistence.activity_events import changes, statement_detail
 from app.persistence.models import CardClosure, Statement
 from app.statements.banks import bank_key, selectable_bank
 from app.statements.card_status import closed_card_statuses
@@ -147,7 +148,7 @@ def review_statement_locked(
         amount,
         payment_edit=edit,
     )
-    log_application_activity("Ekstre kontrol edildi", f"Ekstre #{statement_id} onaylandı.", request)
+    log_application_activity("statement.review", statement_detail(row), request)
 
 
 def _snapshot(session, statement, target):
@@ -257,7 +258,8 @@ def edit_statement_locked(session, sid, request, fields):
         fields.total_debt,
     )
     manual = None if fields.manual_payment is None else _manual_payment(fields.manual_payment)
-    if (bank, card, cut, due, next_cut, amount, manual) == (
+    updated = (bank, card, cut, due, next_cut, amount, manual)
+    previous = (
         old_bank,
         row.card_last_4,
         row.statement_date,
@@ -265,8 +267,21 @@ def edit_statement_locked(session, sid, request, fields):
         row.next_statement_date,
         row.total_debt,
         row.manual_payment_total_kurus,
-    ):
+    )
+    if updated == previous:
         raise InvalidStatementReviewError("Kaydedilecek değişiklik yok.")
+    labels = (
+        "Banka",
+        "Kart",
+        "Kesim tarihi",
+        "Son ödeme tarihi",
+        "Sonraki kesim",
+        "Dönem borcu",
+        "Ödenen tutar",
+    )
+    edited = changes(
+        [label for label, old, new in zip(labels, previous, updated, strict=True) if old != new]
+    )
     check_duplicate(session, sid, card, bank, cut)
     check_card_change(session, row, bank, card, cut)
     new_target = target
@@ -285,5 +300,5 @@ def edit_statement_locked(session, sid, request, fields):
         "after": _payment_text(manual, automatic_payment_kurus(row, new_target)),
     }
     save_statement_fields(session, row, bank, card, cut, due, next_cut, amount, payment_edit=edit)
-    log_application_activity("Ekstre düzenlendi", f"Ekstre #{sid} güncellendi.", request)
+    log_application_activity("statement.edit", statement_detail(row, edited), request)
     return None

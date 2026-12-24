@@ -23,6 +23,7 @@ from app.core.locking import file_lock
 from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
 from app.integrations.telegram import ensure_telegram_webhook, telegram_is_configured
 from app.persistence.activity import log_application_activity
+from app.persistence.activity_events import setting_detail, summary
 from app.persistence.database import account_session, engine
 from app.persistence.models import AppUser, AuthSession, CardBankName
 from app.statements.banks import bank_names
@@ -54,6 +55,24 @@ class UserPermissions(BaseModel):
 def _invalidate_sessions(db, user):
     user.session_version += 1
     db.exec(delete(AuthSession).where(AuthSession.user_id == user.id))
+
+
+def _role(role):
+    return "Yönetici" if role == "admin" else "Standart kullanıcı"
+
+
+def _log_user(code, before, after):
+    details = []
+    if before["active"] != after["active"]:
+        details.append("Pasif → Aktif" if after["active"] else "Aktif → Pasif")
+    if before["role"] != after["role"]:
+        details.append(f"{_role(before['role'])} → {_role(after['role'])}")
+    for feature, label in FEATURE_LABELS.items():
+        disabled = feature.value in after["disabled_features"]
+        if disabled != (feature.value in before["disabled_features"]):
+            details.append(f"{label} {'kapatıldı' if disabled else 'açıldı'}")
+    if details:
+        log_application_activity(code, summary(after["username"], *details))
 
 
 def _summary(user):
@@ -101,7 +120,7 @@ def create_user(body: UserCreate):
         db.commit()
         db.refresh(user)
         result = _summary(user)
-    log_application_activity("Kullanıcı oluşturuldu", body.username)
+    log_application_activity("user.created", summary(result["username"], _role(result["role"])))
     return result
 
 
@@ -113,6 +132,7 @@ def change_user_status(user_id: int, change: UserChange):
         user = db.get(AppUser, user_id)
         if not user:
             raise HTTPException(404, "Kullanıcı bulunamadı.")
+        before = _summary(user)
         role = change.role or user.role
         if (not change.active or role != "admin") and (
             user.id == current_account.get().id or user.username == APP_USER
@@ -125,10 +145,7 @@ def change_user_status(user_id: int, change: UserChange):
             db.commit()
             db.refresh(user)
         result = _summary(user)
-    log_application_activity(
-        "Kullanıcı durumu güncellendi",
-        f"{result['username']} · {result['role']} · {'aktif' if change.active else 'pasif'}",
-    )
+    _log_user("user.status", before, result)
     return result
 
 
@@ -142,7 +159,8 @@ def change_user_permissions(user_id: int, change: UserPermissions):
         user = db.get(AppUser, user_id)
         if not user:
             raise HTTPException(404, "Kullanıcı bulunamadı.")
-        if _summary(user)["protected"]:
+        before = _summary(user)
+        if before["protected"]:
             raise HTTPException(409, "Bu yönetici hesabının izinleri değiştirilemez.")
         if change.role is not None and change.role != user.role:
             user.role = change.role
@@ -154,9 +172,7 @@ def change_user_permissions(user_id: int, change: UserPermissions):
         db.commit()
         db.refresh(user)
         result = _summary(user)
-    log_application_activity(
-        "Kullanıcı izinleri güncellendi", f"{result['username']} · {result['role']}"
-    )
+    _log_user("user.permissions", before, result)
     return result
 
 
@@ -250,6 +266,16 @@ def _integration_value(key, value, values):
     return value
 
 
+def _check_bot_owner(bot_id):
+    if bot_id:
+        actor_id = current_account.get().id
+        with Session(engine) as db:
+            for user in db.exec(select(AppUser).where(AppUser.id != actor_id)).all():
+                with account_scope(user):
+                    if integration_settings()["telegram_bot_token"].partition(":")[0] == bot_id:
+                        raise HTTPException(409, "Bu Telegram botu başka bir hesaba bağlı.")
+
+
 @router.post("/integrations", dependencies=[Depends(require_api_login), Depends(require_csrf)])
 def update_integrations(changes: dict):
     with file_lock("auth-users"):
@@ -258,17 +284,17 @@ def update_integrations(changes: dict):
             raise HTTPException(403, "Bu ayar yönetici yetkisi gerektirir.")
         if set(changes) - (values.keys() | {"app_name"}):
             raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
+        before = values.copy()
+        if "app_name" in changes:
+            before["app_name"] = shared_panel_name()
         for key, value in changes.items():
             values[key] = _integration_value(key, value, values)
         bot_id = values["telegram_bot_token"].partition(":")[0]
-        if bot_id:
-            actor_id = current_account.get().id
-            with Session(engine) as db:
-                for user in db.exec(select(AppUser).where(AppUser.id != actor_id)).all():
-                    with account_scope(user):
-                        if integration_settings()["telegram_bot_token"].partition(":")[0] == bot_id:
-                            raise HTTPException(409, "Bu Telegram botu başka bir hesaba bağlı.")
+        _check_bot_owner(bot_id)
         panel_name = values.pop("app_name").strip() if "app_name" in changes else None
+        detail = setting_detail(
+            before, {key: panel_name if key == "app_name" else values[key] for key in changes}
+        )
         save_integration_settings(values, panel_name=panel_name)
     if {"card_owners", "card_owners_enabled"} & changes.keys():
         from app.persistence.database import account_session
@@ -279,7 +305,6 @@ def update_integrations(changes: dict):
             db.commit()
     if {"telegram_bot_token", "telegram_chat_id"} & changes.keys() and bot_id:
         ensure_telegram_webhook(force=True)
-    log_application_activity(
-        "Entegrasyon ayarları güncellendi", "Kişisel entegrasyon ayarları kaydedildi."
-    )
+    if detail:
+        log_application_activity("settings.integrations", detail)
     return get_integrations()

@@ -1,0 +1,59 @@
+{% from "partials/filter_menu.html" import filter_menu %}
+<div class="modal fade" id="activityLogModal" data-activity-url="{{ log_activity_url }}"
+     {% if is_admin %}data-system-url="{{ log_system_url }}"{% endif %} tabindex="-1" aria-hidden="true" aria-labelledby="logTitle">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6" id="logTitle"><i class="bi bi-journal-text me-2"></i>Log Kayıtları</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
+            </div>
+            <div class="modal-body">
+                <div class="log-tabs">
+                    <button data-view="activity" class="on" aria-pressed="true"><i class="bi bi-clock-history"></i>İşlem Geçmişi</button>
+                    {% if is_admin %}
+                    <button data-view="system" aria-pressed="false"><i class="bi bi-terminal"></i>Sistem Logları</button>
+                    <div class="log-live-controls" hidden>
+                        <span class="live"><span></span>Canlı takip</span>
+                        <button class="tool" data-live><i class="bi bi-pause-fill"></i>Duraklat</button>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="log-tools filter-toolbar">
+                    <div class="field-group top-search-box">
+                        <i class="bi bi-search field-icon" aria-hidden="true"></i>
+                        <input type="search" class="form-control" autocomplete="off" aria-label="Kayıtlarda ara" placeholder="İşlem geçmişinde ara..." maxlength="120">
+                        <button type="button" class="btn btn-sm clear-search" aria-label="Aramayı temizle">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    {{ filter_menu("category", "İşlem türü", "funnel", activity_categories|default([("all","Tüm işlemler")])) }}
+                    {% if is_admin %}
+                    {{ filter_menu("level", "Seviye", "funnel", [("", "Tüm seviyeler")] + log_levels|default([])|list, true) }}
+                    {{ filter_menu("module", "Modül", "boxes", [("", "Tüm modüller")] + log_modules|default([])|list, true) }}
+                    {% endif %}
+                    {{ filter_menu("period", "Tarih aralığı", "calendar3", [
+                        ("all","Tüm tarihler"), ("today","Bugün"), ("yesterday","Dün"), ("week","Son 7 gün"), ("month","Son 30 gün"),
+                        ("year","Son 1 yıl"), ("custom","Özel aralık")]) }}
+                </div>
+                <div class="log-tools filter-toolbar" data-dates hidden>
+                    {% for name, label in [("start","Başlangıç"),("end","Bitiş")] %}
+                    <div class="review-control">
+                        <label for="log-{{ name }}">{{ label }}</label>
+                        <input class="form-control" type="text" name="{{ name }}" id="log-{{ name }}" inputmode="numeric"
+                               maxlength="10" placeholder="gg.aa.yyyy" data-bs-toggle="dropdown" data-bs-reference="parent"
+                               data-bs-auto-close="outside" data-bs-offset="0,5" aria-expanded="false">
+                        <div class="dropdown-menu review-calendar" role="group" aria-label="{{ label }}"></div>
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="line title act"><span>Saat</span><span>İşlem</span><span>Kullanıcı</span><span>Ayrıntı</span></div>
+                <div class="line title" hidden><span>Saat</span><span>Seviye</span><span>Modül</span><span>Mesaj</span></div>
+                <div id="activityLogList"></div>
+                <div class="foot">
+                    <span role="status"></span>
+                    <button class="pager" hidden>Daha fazla göster <i class="bi bi-chevron-down"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

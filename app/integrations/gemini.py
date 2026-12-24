@@ -1,4 +1,5 @@
 import json
+import logging
 import time
 from decimal import Decimal
 
@@ -6,6 +7,7 @@ import requests
 
 from app.core.account_settings import gemini_service_key
 from app.core.config import SETTINGS
+from app.core.system_log import event
 from app.statements.validation import extract_labeled_total_debt_details
 
 GEMINI_MODEL = SETTINGS.gemini_model
@@ -281,18 +283,27 @@ def _parse_response(response):
     return result
 
 
-def _request(payload, max_retries, cancel_event):
+def _api_key():
     api_key = gemini_service_key()
     if not api_key:
+        event(
+            "permanent", logging.ERROR, operation="generateContent", reason="api_key", state="error"
+        )
         raise GeminiPermanentError(
             "Gemini anahtarı kayıtlı değil. Yönetici Entegrasyonlar bölümünde bir anahtar tanımlamalı."
         )
 
+    return api_key
+
+
+def _request(payload, max_retries, cancel_event):
+    api_key = _api_key()
     last_error = None
     last_failure_kind = "response"
     for attempt in range(1, max_retries + 1):
         if cancel_event and cancel_event.is_set():
             raise GeminiCancelledError("İşlem kullanıcı tarafından iptal edildi.")
+        response = None
         try:
             response = requests.post(
                 GEMINI_URL,
@@ -309,22 +320,55 @@ def _request(payload, max_retries, cancel_event):
 
             retry = _retry_reason(response, attempt, max_retries)
             if not retry:
-                return _parse_response(response)
+                result = _parse_response(response)
+                event("analysis", attempt=attempt, maximum=max_retries)
+                return result
             last_failure_kind, last_error = retry
+            _retry_event(last_failure_kind, attempt, max_retries, response)
             if attempt < max_retries:
                 _wait_before_retry(cancel_event, 3 * attempt)
             continue
 
+        except GeminiPermanentError as exc:
+            event(
+                "permanent",
+                logging.ERROR,
+                exc=exc,
+                attempt=attempt,
+                maximum=max_retries,
+                operation="generateContent",
+                http_status=getattr(response, "status_code", None),
+                state="error",
+            )
+            raise
         except requests.exceptions.RequestException as e:
+            _retry_event("transient", attempt, max_retries, response, e)
             last_failure_kind = "transient"
             last_error = type(e).__name__
         except (IndexError, KeyError, TypeError, ValueError, AttributeError) as e:
+            _retry_event("response", attempt, max_retries, response, e)
             last_failure_kind = "response"
             last_error = type(e).__name__
         if attempt < max_retries:
             _wait_before_retry(cancel_event, 2 * attempt)
 
     raise _request_error(last_failure_kind, last_error, max_retries)
+
+
+def _retry_event(kind, attempt, maximum, response, exc=None):
+    retry = attempt < maximum
+    event(
+        kind,
+        logging.WARNING if retry else logging.ERROR,
+        operation="generateContent",
+        http_status=getattr(response, "status_code", None),
+        reason="quota" if kind == "quota" else None,
+        retry_after_seconds=(2 if exc else 3) * attempt if retry else None,
+        attempt=attempt,
+        maximum=maximum,
+        state="deferred" if retry else "error",
+        exc=exc,
+    )
 
 
 def _request_error(last_failure_kind, last_error, max_retries):

@@ -1,6 +1,7 @@
 import { initializeReviewForms } from './dashboard/review.js?v=6';
 import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
-import { initializeHistory } from './dashboard/history.js?v=1.1.3';
+import { initializeHistory } from './dashboard/history.js?v=1.2.2';
+import { initializeLogs, renderLogUsage } from './dashboard/logs.js?v=3';
 import { apiRequest } from './api.js';
 import { initializeAccountSettings } from './dashboard/account_settings.js?v=1.1.3';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
@@ -11,7 +12,7 @@ import {
 } from './dashboard/jobs.js?v=1.1.3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
 import { initializeSettings } from './dashboard/settings.js?v=20261222-1';
-import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261222-3';
+import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261224-1';
 import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.1';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
 
@@ -206,6 +207,7 @@ document.addEventListener("DOMContentLoaded",()=>{
             document.getElementById("databaseSize").textContent=formatBytes(data.database_size);
             document.getElementById("uploadsSize").textContent=formatBytes(data.uploads_size);
             document.getElementById("uploadsPdfCount").textContent=Number(data.uploads_pdf_count||0).toLocaleString("tr-TR");
+            renderLogUsage(data.logs,formatBytes);
             const logoSize=data.accounts.reduce((total,account)=>total+account.logo_size,0);
             document.getElementById("diskLogoSize").textContent=formatBytes(logoSize);
             const accountRows=document.getElementById("diskAccountRows");
@@ -372,6 +374,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         }else if(form.method.toLowerCase()==="post"&&!form.dataset.confirm)saveScrollPosition();
     });
     initializeHistory();
+    initializeLogs();
     const uploadForm=document.getElementById("uploadForm");
     const uploadFileInput=document.getElementById("fileInput");
     const uploadFileName=document.getElementById("uploadFileName");

@@ -1,13 +1,18 @@
 import logging
+import re
+import unicodedata
+from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import or_
+from sqlalchemy import delete, func, or_
 from sqlmodel import select
 
 from app.core.account_scope import current_account
-from app.core.config import SETTINGS
+from app.core.config import SETTINGS, TURKEY_TIMEZONE
+from app.core.log_store import cutoff
+from app.persistence.activity_events import CATEGORIES, EVENTS, LEGACY, summary
 from app.persistence.database import Session
 from app.persistence.database import engine as application_engine
-from app.persistence.models import ActivityLog
+from app.persistence.models import ActivityLog, AppSetting
 from app.statements.validation import format_datetime_display
 
 
@@ -18,68 +23,95 @@ def get_client_ip(request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def write_activity_log(
-    engine,
-    action: str,
-    details: str,
-    *,
-    default_username: str | None,
-    request=None,
-    username: str | None = None,
-) -> bool:
-    try:
-        with Session(engine) as session:
-            session.add(
-                ActivityLog(
-                    action=action,
-                    details=details,
-                    username=(username or default_username or "-")[:100],
-                    client_ip=get_client_ip(request) if request else None,
-                )
-            )
-            session.commit()
-        return True
-    except Exception:
-        logging.getLogger(__name__).exception("Aktivite kaydı yazılamadı: %s", action)
-        return False
-
-
-def log_application_activity(
-    action: str, details: str, request=None, username: str | None = None
-) -> None:
-    actor = current_account.get()
-    write_activity_log(
-        application_engine,
-        action,
-        details,
-        default_username=actor.username if actor else SETTINGS.app_user,
-        request=request,
-        username=username,
+def log_entry(code, details="", *, username=None, request=None):
+    return ActivityLog(
+        event_code=code,
+        action=EVENTS[code][1],
+        details=summary(details),
+        username=(username or "Sistem")[:100],
+        client_ip=get_client_ip(request) if request else None,
     )
 
 
-def activity_log_page(engine, offset: int, category: str, limit: int = 10):
-    category_prefixes = {
-        "all": (),
-        "login": ("Giriş", "Başarısız giriş", "Çıkış", "Şifre"),
-        "telegram": ("Telegram",),
-        "mail": ("Mail",),
-        "statement": ("Ekstre", "PDF", "Ödeme"),
-        "system": ("Bildirim",),
-    }
-    if category not in category_prefixes:
+def log_application_activity(code, details="", request=None, username=None):
+    actor = current_account.get()
+    try:
+        user = username or (actor.username if actor else SETTINGS.app_user)
+        with Session(application_engine) as session:
+            session.add(log_entry(code, details, username=user, request=request))
+            session.commit()
+        return True
+    except Exception:
+        logging.getLogger(__name__).exception("Aktivite kaydı yazılamadı: %s", code)
+        return False
+
+
+def login_failure():
+    return or_(
+        ActivityLog.event_code == "login.failed",
+        ActivityLog.event_code.is_(None) & (ActivityLog.action == "Başarısız giriş"),
+    )
+
+
+def _category_filter(category):
+    codes = [code for code, (group, _) in EVENTS.items() if group == category]
+    legacy = or_(*(ActivityLog.action.startswith(prefix) for prefix in LEGACY[category]))
+    if category == "statement":
+        legacy = legacy & ~ActivityLog.action.startswith("Ekstre takibi")
+    return or_(ActivityLog.event_code.in_(codes), ActivityLog.event_code.is_(None) & legacy)
+
+
+def _day_start(day):
+    return datetime.combine(day, time.min, TURKEY_TIMEZONE).astimezone(UTC)
+
+
+def search_text(value):
+    text = unicodedata.normalize("NFD", value.lower().replace("ı", "i"))
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
+
+
+def search_terms(value):
+    return re.findall(r"[^\W_]+", search_text(value))
+
+
+def _search_activity(query, search):
+    terms = search_terms(search)
+    if not terms:
+        return query.where(False)
+    fields = (ActivityLog.action, ActivityLog.details, ActivityLog.username, ActivityLog.client_ip)
+    text = func.coalesce(fields[0], "")
+    for field in fields[1:]:
+        text = text + " " + func.coalesce(field, "")
+    for char in "ÇĞİÖŞÜıçğöşü":
+        text = func.replace(text, char, search_text(char))
+    return query.where(*(func.instr(func.lower(text), term) > 0 for term in terms))
+
+
+def activity_log_page(
+    engine, offset: int, category: str, limit: int = 10, *, search="", start=None, end=None
+):
+    if category not in CATEGORIES:
         raise ValueError("Geçersiz log kategorisi.")
-    filters = [ActivityLog.action.startswith(prefix) for prefix in category_prefixes[category]]
     with Session(engine) as session:
         records_query = select(ActivityLog)
-        if filters:
-            records_query = records_query.where(or_(*filters))
+        if category != "all":
+            records_query = records_query.where(_category_filter(category))
+        if start:
+            records_query = records_query.where(ActivityLog.created_at >= _day_start(start))
+        if end:
+            records_query = records_query.where(
+                ActivityLog.created_at < _day_start(end + timedelta(days=1))
+            )
+        if search:
+            records_query = _search_activity(records_query, search)
+        total = session.exec(select(func.count()).select_from(records_query.subquery())).one()
         records = session.exec(
             records_query.order_by(ActivityLog.created_at.desc(), ActivityLog.id.desc())
             .offset(offset)
             .limit(limit + 1)
         ).all()
     return {
+        "total": total,
         "logs": [
             {
                 "action": record.action,
@@ -87,8 +119,33 @@ def activity_log_page(engine, offset: int, category: str, limit: int = 10):
                 "username": record.username or "-",
                 "client_ip": record.client_ip or "-",
                 "created_at": format_datetime_display(record.created_at),
+                "time": record.created_at.replace(tzinfo=UTC)
+                .astimezone(TURKEY_TIMEZONE)
+                .strftime("%H:%M:%S"),
             }
             for record in records[:limit]
         ],
         "has_more": len(records) > limit,
     }
+
+
+def purge_activity(now):
+    boundary = _day_start(cutoff(now.date()))
+    expired = ActivityLog.created_at < boundary
+    removed = 0
+    with Session(application_engine) as db:
+        last = db.exec(
+            select(ActivityLog.created_at)
+            .where(expired, login_failure())
+            .order_by(ActivityLog.created_at.desc())
+        ).first()
+        if last:
+            db.merge(AppSetting(key="last_expired_login", value=format_datetime_display(last)))
+        while True:
+            ids = db.exec(select(ActivityLog.id).where(expired).limit(500)).all()
+            if not ids:
+                break
+            db.exec(delete(ActivityLog).where(ActivityLog.id.in_(ids)))
+            db.commit()
+            removed += len(ids)
+    return removed

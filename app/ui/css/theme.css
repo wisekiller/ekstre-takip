@@ -147,7 +147,6 @@
     .review-modal .modal-body,
     .review-source-bar,
     .review-details,
-    .log-filter-tabs,
     .settings-pagination,
     .login-toast,
     .settings-toast
@@ -284,7 +283,6 @@
     .btn-modal-submit,
     .btn-login,
     .status-btn.btn-review,
-    .log-filter.active,
     .telegram-chat-toggle,
     .telegram-chat-form button,
     .telegram-message.outgoing

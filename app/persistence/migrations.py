@@ -69,6 +69,8 @@ def _upgrade(connection):
     if 27 not in applied:
         _migrate_27(connection)
     _upgrade_bank_catalog(connection, applied)
+    if 32 not in applied:
+        _migrate_32(connection)
     if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
         raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
     connection.commit()
@@ -834,3 +836,11 @@ def _migrate_31(connection):
     sql("ALTER TABLE banks ADD COLUMN revision TEXT NOT NULL DEFAULT ''")
     sql("UPDATE banks SET revision=lower(hex(randomblob(16)))")
     sql("INSERT INTO schema_migration(version, applied_at) VALUES (31, CURRENT_TIMESTAMP)")
+
+
+def _migrate_32(connection):
+    sql = connection.exec_driver_sql
+    if "event_code" not in {row[1] for row in sql("PRAGMA table_info(activitylog)")}:
+        sql("ALTER TABLE activitylog ADD COLUMN event_code VARCHAR")
+    sql("CREATE INDEX IF NOT EXISTS ix_activitylog_code_time ON activitylog(event_code,created_at)")
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (32,CURRENT_TIMESTAMP)")

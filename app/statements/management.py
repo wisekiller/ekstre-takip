@@ -26,6 +26,7 @@ from app.notifications.messages import (
 from app.notifications.outbox import enqueue_notification_in_session
 from app.notifications.reminders import notify_unreadable_statement
 from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.activity_events import deletion_detail, file_detail
 from app.persistence.database import engine
 from app.persistence.models import Statement
 from app.persistence.statement_files import (
@@ -70,8 +71,8 @@ def persist_uploaded_pdf(content: bytes, original_name: str, request=None) -> st
         delete_uploaded_file(account_uploads_dir(), file_path)
         raise
     write_activity_log(
-        "PDF yüklendi",
-        f"Dosya yüklendi ve işleme alındı: {original_name}; Boyut: {len(content) / (1024 * 1024):.2f} MB.",
+        "pdf.upload",
+        file_detail("Manuel yükleme", len(content)),
         request,
     )
     return job_id
@@ -109,7 +110,7 @@ def _statement_processing_dependencies(
         write_activity_log=(
             lambda action, details: (
                 None
-                if defer_statement_notifications and action == "Ekstre oluşturuldu"
+                if defer_statement_notifications and action == "statement.created"
                 else write_activity_log(action, details)
             )
         ),
@@ -296,6 +297,7 @@ def delete_statements_locked(ids, request, session):
     rows = session.exec(select(Statement).where(Statement.id.in_(ids))).all()
     if len(rows) != len(set(ids)):
         return False
+    detail = deletion_detail(rows)
     reopen_deleted_sources(session, [(row.mail_uid, row.file_hash) for row in rows])
     directory = account_uploads_dir()
     for row in rows:
@@ -303,7 +305,8 @@ def delete_statements_locked(ids, request, session):
         session.delete(row)
     queue_archive_refresh(session)
     session.commit()
-    write_activity_log(
-        "Ekstre silindi", f"{len(rows)} ekstre silindi. ID: {','.join(map(str, ids))}", request
-    )
+    if rows:
+        write_activity_log(
+            "statement.deleted" if len(rows) == 1 else "statement.bulk", detail, request
+        )
     return True

@@ -4,14 +4,14 @@ const pad = value => String(value).padStart(2,"0");
 const display = date => [pad(date.getDate()),pad(date.getMonth()+1),date.getFullYear()].join(".");
 
 // Yerel takvim gününü UTC'ye çevirmeden doğrula. JS geçersiz günleri sonraki aya taşır.
-function parseDate(value) {
+export function parseDate(value) {
     const parts = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(value);
     if (!parts) return null;
     const date = new Date(+parts[3], +parts[2]-1, +parts[1]);
     return display(date) === value ? date : null;
 }
 
-function setupCalendar(input, form) {
+export function setupCalendar(input, form) {
     const control = input.closest(".review-control");
     const panel = control.querySelector(".review-calendar");
     // Açılır takvim modalın kaydırma alanından bağımsız olarak ekrana sığar.
@@ -69,8 +69,8 @@ function setupCalendar(input, form) {
                 '<div class="calendar-days"></div>' +
                 '<div class="calendar-actions"><button type="button" data-clear>Temizle</button><button type="button" data-today>Bugün</button></div>';
         }
-        cursor = parseDate(input.value) || parseDate(form.elements.statement_date.value) || new Date();
-        if (!input.value && input.name === "next_statement_date" && parseDate(form.elements.statement_date.value)) {
+        cursor = parseDate(input.value) || parseDate(form?.elements.statement_date?.value) || new Date();
+        if (!input.value && input.name === "next_statement_date" && parseDate(form?.elements.statement_date?.value)) {
             cursor = new Date(cursor.getFullYear(),cursor.getMonth()+1,1);
         }
         panel.scrollTop = 0;

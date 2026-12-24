@@ -1,4 +1,3 @@
-import logging
 import secrets
 from datetime import datetime
 from pathlib import Path
@@ -7,7 +6,6 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 from starlette.concurrency import run_in_threadpool
 
@@ -29,7 +27,8 @@ from app.notifications.admin import (
     retry_dead_notifications,
 )
 from app.notifications.history import store_outgoing_message, telegram_result_datetime
-from app.persistence.activity import write_activity_log
+from app.persistence.activity import log_application_activity
+from app.persistence.activity_events import file_detail
 from app.persistence.database import GlobalSession, Session, engine
 from app.persistence.models import AppUser, TelegramMessage
 from app.statements.validation import format_datetime_display
@@ -46,16 +45,7 @@ MAX_TELEGRAM_FILE_SIZE = SETTINGS.max_telegram_file_bytes
 
 
 def _write_activity_log(action: str, details: str, request: Request | None = None):
-    try:
-        write_activity_log(
-            engine,
-            action,
-            details,
-            default_username=SETTINGS.app_user,
-            request=request,
-        )
-    except SQLAlchemyError:
-        logging.getLogger(__name__).exception("Telegram aktivite kaydı yazılamadı.")
+    log_application_activity(action, details, request, username=None if request else "Telegram")
 
 
 @settings_router.get("/telegram/failed-notifications")
@@ -99,11 +89,12 @@ async def retry_failed_notifications(
         count = await run_in_threadpool(retry_dead_notifications, engine, keys)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    _write_activity_log(
-        "Telegram bildirimleri yeniden kuyruğa alındı",
-        f"{count} başarısız bildirim yeniden kuyruğa alındı.",
-        request,
-    )
+    if count:
+        _write_activity_log(
+            "tg.retry",
+            f"{count} bildirim",
+            request,
+        )
     return {"ok": True, "count": count, "message": f"{count} bildirim yeniden kuyruğa alındı."}
 
 
@@ -115,9 +106,8 @@ async def confirm_failed_notifications(
 ):
     keys = await _validated_outbox_keys(request)
     count = await run_in_threadpool(confirm_uncertain_notifications, engine, keys)
-    _write_activity_log(
-        "Telegram teslimi doğrulandı", f"{count} bildirim elle doğrulandı.", request
-    )
+    if count:
+        _write_activity_log("tg.confirm", f"{count} bildirim · Elle doğrulandı", request)
     return {
         "ok": True,
         "count": count,
@@ -133,9 +123,8 @@ async def delete_failed_notifications(
 ):
     keys = await _validated_outbox_keys(request)
     count = await run_in_threadpool(delete_dead_notifications, engine, keys)
-    _write_activity_log(
-        "Başarısız Telegram bildirimleri silindi", f"{count} başarısız bildirim silindi.", request
-    )
+    if count:
+        _write_activity_log("tg.cleared", f"{count} bildirim", request)
     return {"ok": True, "count": count, "message": f"{count} başarısız bildirim silindi."}
 
 
@@ -217,14 +206,14 @@ async def telegram_messages_delete(
         session.commit()
     if deleted_ids:
         _write_activity_log(
-            "Telegram mesajları silindi",
-            f"Telegram ve dashboard sohbetinden {len(deleted_ids)} mesaj silindi.",
+            "tg.deleted",
+            f"{len(deleted_ids)} mesaj · Telegram ve panel",
             request,
         )
     if failures:
         _write_activity_log(
-            "Telegram mesajı silinemedi",
-            f"{len(failures)} mesaj Telegram tarafından silinemedi: {failures[0]['reason'][:300]}",
+            "tg.delete_failed",
+            f"{len(failures)} mesaj · Telegram silme işlemini doğrulamadı",
             request,
         )
         return JSONResponse(
@@ -261,9 +250,7 @@ async def telegram_send(
             detail=error or "Telegram mesajı gönderilemedi.",
         )
     store_outgoing_message(telegram_result, message_text)
-    _write_activity_log(
-        "Telegram mesajı gönderildi", "Dashboard üzerinden Telegram mesajı gönderildi.", request
-    )
+    _write_activity_log("tg.message", "Panel üzerinden", request)
     return {"ok": True}
 
 
@@ -296,8 +283,15 @@ async def telegram_send_file_endpoint(
     history_text = f"📎 {filename}" + (f"\n{caption.strip()[:1024]}" if caption.strip() else "")
     store_outgoing_message(telegram_result, history_text)
     _write_activity_log(
-        "Telegram dosyası gönderildi",
-        f"Dashboard üzerinden dosya gönderildi: {filename}; Boyut: {len(content) / (1024 * 1024):.2f} MB.",
+        "tg.file",
+        file_detail(
+            "PDF"
+            if content_type == "application/pdf"
+            else "Görsel"
+            if content_type.startswith("image/")
+            else "Dosya",
+            len(content),
+        ),
         request,
     )
     return {"ok": True}
@@ -381,7 +375,5 @@ async def _receive_webhook(request: Request):
                 )
             )
             session.commit()
-            _write_activity_log(
-                "Telegram mesajı alındı", "Yapılandırılmış Telegram sohbetinden yeni mesaj alındı."
-            )
+            _write_activity_log("tg.received", "Bağlı sohbet")
     return {"ok": True}

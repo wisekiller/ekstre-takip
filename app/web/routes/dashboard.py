@@ -6,10 +6,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from sqlmodel import select
 
+from app.core import log_store
 from app.core.account_scope import current_account, feature_allowed
 from app.core.account_settings import gemini_service_key, integration_settings, pdf_page_limit
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
 from app.core.permissions import Feature
+from app.core.system_log import LEVELS, MODULES
 from app.integrations.telegram import telegram_notifications_enabled
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
 from app.notifications.history import (
@@ -20,8 +22,10 @@ from app.notifications.history import (
 from app.notifications.messages import REMINDER_DAYS, reminder_days
 from app.persistence.activity import activity_log_page
 from app.persistence.activity import log_application_activity as write_activity_log
+from app.persistence.activity_events import CATEGORIES
 from app.persistence.database import Session, dashboard_revision, engine
 from app.persistence.disk_usage import disk_usage_summary
+from app.persistence.log_maintenance import last_run
 from app.persistence.models import (
     AppSetting,
     DashboardNotification,
@@ -141,6 +145,11 @@ def dashboard(
             "notification_csrf_token": notification_csrf_token,
             "current_username": current_user.username if current_user else APP_USER,
             "is_admin": is_admin,
+            "log_activity_url": request.url_for("activities").path,
+            "log_system_url": request.url_for("system_logs").path if is_admin else None,
+            "activity_categories": list(CATEGORIES.items()),
+            "log_levels": LEVELS if is_admin else (),
+            "log_modules": sorted(MODULES) if is_admin else (),
             "needs_gemini_key": (is_admin or not statements) and not gemini_service_key(),
             "can_upload_pdf": feature_allowed(Feature.MANUAL_PDF),
             "can_scan_mail": feature_allowed(Feature.MAIL_PDF),
@@ -230,6 +239,10 @@ def disk_usage(_: Annotated[None, Depends(require_admin)]):
     summary = disk_usage_summary(engine, PROJECT_ROOT, UPLOADS_DIR)
     if summary is None:
         raise HTTPException(status_code=503, detail="Sunucu disk yolu okunamadı.")
+    try:
+        summary["logs"] = {**log_store.summary(), "last_run": format_datetime_display(last_run())}
+    except OSError:
+        summary["logs"] = None
     return summary
 
 
@@ -300,10 +313,12 @@ def mark_notifications_read(
         ).all()
         if len(records) != len(set(keys)):
             raise HTTPException(status_code=400, detail="Bildirime ait olmayan anahtar gönderildi.")
+        unread = sum(record.read_at is None for record in records)
         now = datetime.now(UTC)
         for record in records:
             record.read_at = now
             session.add(record)
         session.commit()
-    write_activity_log("Bildirimler okundu", f"{len(set(keys))} bildirim okundu.", request)
+    if unread:
+        write_activity_log("notice.read", f"{unread} bildirim", request)
     return {"ok": True}
