@@ -3,7 +3,7 @@ import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
 import { initializeHistory } from './dashboard/history.js?v=1.2.2';
 import { initializeLogs } from './dashboard/logs.js?v=6';
 import { apiRequest } from './api.js';
-import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261225-3';
+import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261225-4';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
 import {
     ACTIVE_JOB_STORAGE_KEY, appendElapsedTime, createCompletionButton, forgetActiveJob,
@@ -11,7 +11,7 @@ import {
     renderResultItems, startAndWait, waitForJob,
 } from './dashboard/jobs.js?v=1.1.3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261225-7';
+import { initializeSettings } from './dashboard/settings.js?v=20261225-8';
 import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261225-3';
 import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.3';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
@@ -81,6 +81,7 @@ document.addEventListener("DOMContentLoaded",()=>{
         const content=element.querySelector(".month-payment-tooltip-template")?.content.firstElementChild;
         // Satır yeniden çizildiğinde Bootstrap, kaldırılmış ipucunda geçiş bitişi beklememeli.
         const options={trigger:"hover focus",container:"body",customClass:"app-tooltip",animation:root===document};
+        if(element.closest(".owner-cell"))options.trigger="hover";
         if(element.id==="privacyToggle"){
             options.title=()=>element.getAttribute("aria-pressed")==="true"?"Hassas bilgileri göster":"Hassas bilgileri gizle";
             options.customClass+=" privacy-tooltip";

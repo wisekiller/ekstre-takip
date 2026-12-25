@@ -7,7 +7,7 @@ import requests
 
 from app.core.account_scope import current_account
 from app.core.account_settings import integration_settings
-from app.core.config import SETTINGS
+from app.core.config import DEFAULTS, SETTINGS
 from app.core.locking import file_lock
 from app.core.system_log import event
 from app.persistence.database import Session, engine
@@ -19,7 +19,16 @@ NOTIFICATIONS_DISABLED = "Bu hesap için Telegram bildirimleri kapalı."
 
 def telegram_notifications_enabled(db) -> bool:
     setting = db.get(AppSetting, "telegram_notifications_enabled")
-    return setting is None or setting.value == "true"
+    return (
+        DEFAULTS["TELEGRAM_NOTIFICATIONS_ENABLED"] if setting is None else setting.value == "true"
+    )
+
+
+def telegram_chat_enabled(db) -> bool:
+    setting = db.get(AppSetting, "telegram_chat_enabled")
+    if setting is None:
+        return DEFAULTS["TELEGRAM_CHAT_ENABLED"]
+    return setting.value.strip().casefold() in {"1", "true", "yes", "on"}
 
 
 def _parse_telegram_payload(data, status_code: int = 200):
@@ -32,15 +41,16 @@ def _parse_telegram_payload(data, status_code: int = 200):
     return True, None, data.get("result")
 
 
-def _telegram_credentials() -> tuple[str, str]:
-    settings = integration_settings()
+def _telegram_credentials(settings=None) -> tuple[str, str]:
+    if settings is None:
+        settings = integration_settings()
     if not settings["telegram_enabled"]:
         return "", ""
     return settings["telegram_bot_token"], settings["telegram_chat_id"]
 
 
-def telegram_is_configured() -> bool:
-    token, chat_id = _telegram_credentials()
+def telegram_is_configured(settings=None) -> bool:
+    token, chat_id = _telegram_credentials(settings)
     return bool(token and chat_id)
 
 

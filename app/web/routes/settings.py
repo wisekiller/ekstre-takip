@@ -7,7 +7,7 @@ from sqlalchemy import delete
 from sqlmodel import func, select
 from starlette.concurrency import run_in_threadpool
 
-from app.core.account_scope import current_account
+from app.core.account_scope import current_account, feature_allowed
 from app.core.account_settings import (
     integration_settings,
     save_integration_settings,
@@ -18,7 +18,8 @@ from app.core.config import (
     ConfigurationError,
 )
 from app.core.locking import file_lock
-from app.integrations.telegram import telegram_notifications_enabled
+from app.core.permissions import Feature
+from app.integrations.telegram import telegram_chat_enabled, telegram_notifications_enabled
 from app.notifications.messages import reminder_days
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import setting_detail, summary
@@ -42,7 +43,7 @@ from app.statements.validation import (
     format_datetime_display,
 )
 from app.web.dashboard_data import year_statistics
-from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin
+from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin, feature_state
 from app.web.schemas import (
     AccountSettingsRequest,
     CardBankDeleteRequest,
@@ -291,10 +292,8 @@ def _save_telegram_preferences(body, request):
         file_lock("notification-outbox"),
         Session(engine) as session,
     ):
-        chat = session.get(AppSetting, "telegram_chat_enabled")
         before = {
-            "telegram_chat_enabled": chat is None
-            or chat.value.strip().casefold() in {"1", "true", "yes", "on"},
+            "telegram_chat_enabled": telegram_chat_enabled(session),
             "telegram_notifications_enabled": telegram_notifications_enabled(session),
             "telegram_reminder_days": reminder_days(session),
         }
@@ -312,9 +311,10 @@ def _save_telegram_preferences(body, request):
         session.commit()
         preferences["telegram_notifications_enabled"] = telegram_notifications_enabled(session)
         preferences["telegram_reminder_days"] = reminder_days(session)
+        features = feature_state(session)
     if detail := setting_detail(before, preferences):
         write_activity_log("settings.account", detail, request)
-    return {"ok": True, **preferences}
+    return {"ok": True, "features": features, **preferences}
 
 
 def _parameter_settings_payload():
@@ -337,6 +337,8 @@ def _parameter_settings_payload():
             "description": "Beklenen mail gelmediğinde günlük bildirim saati.",
         },
     ]
+    if not feature_allowed(Feature.MAIL_PDF):
+        editable = [item for item in editable if item["key"] != "MAIL_SCAN_TIME"]
     for item in editable:
         defaults = EDITABLE_PARAMETER_DEFAULTS
         item["value"] = env_values.get(item["key"], defaults[item["key"]])
@@ -382,16 +384,15 @@ async def save_parameter_settings(
 
 
 def _save_times(body, request):
-    values = {
-        "MAIL_SCAN_TIME": body.mail_scan_time,
-        "DUE_REMINDER_TIME": body.due_reminder_time,
-        "DELAYED_MAIL_NOTIFICATION_TIME": body.delayed_mail_notification_time,
-    }
+    updated = body.model_dump(exclude_none=True)
+    if "mail_scan_time" in updated and not feature_allowed(Feature.MAIL_PDF):
+        raise HTTPException(403, "Mail tarama yetkiniz yok.")
+    if not updated:
+        raise HTTPException(400, "En az bir saat seçin.")
     try:
         with file_lock("auth-users"):
             personal = integration_settings()
             before = personal.copy()
-            updated = {key.lower(): value for key, value in values.items()}
             personal.update(updated)
             save_integration_settings(personal)
     except (ConfigurationError, OSError, TimeoutError) as exc:

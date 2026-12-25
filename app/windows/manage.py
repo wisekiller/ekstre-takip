@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 if __package__:
     from app.core.console_style import ERROR, OK, WARN, paint
@@ -26,7 +26,7 @@ ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "EkstreTakip"
 STORE = ROOT.with_name("EkstreTakip-Backups")
 MAGIC = "wisekiller/ekstre-takip:windows:1"
 ASSET = "Ekstre-Takip-Kurulum.exe"
-API = "https://api.github.com/repos/wisekiller/esktre-takip"
+API = "https://api.github.com/repos/wisekiller/ekstre-takip"
 CODE = ("app", "runtime", "EkstreTakip.exe")
 FILES = (*CODE, ".env", "data", ".ekstre")
 VERSION = r"\d+\.\d+\.\d+"
@@ -66,12 +66,16 @@ def identify(root):
     require(launcher.is_file() and plain(launcher), "Başlatıcı doğrulanamadı.")
 
 
-def owned(root):
+def owned(root, *, allow_repair=False):
     identify(root)
     for name in FILES:
         path = root / name
+        if allow_repair and name == "runtime" and not os.path.lexists(path):
+            continue
         require(path.exists() and plain(path), "Kurulum eksik veya bağlantı içeriyor: " + name)
-    require((root / "runtime/python.exe").is_file(), "Python çalışma ortamı bulunamadı.")
+    if not allow_repair:
+        require((root / "runtime/python.exe").is_file(), "Python çalışma ortamı bulunamadı.")
+    require(plain(root / "app/version.py"), "Sürüm dosyası doğrulanamadı.")
     version(root)
 
 
@@ -87,7 +91,8 @@ def walk(path):
 
 def inventory(root):
     for name in FILES:
-        yield from walk(root / name)
+        if os.path.lexists(root / name):
+            yield from walk(root / name)
 
 
 def digest(path):
@@ -114,10 +119,11 @@ def backups():
 
 
 def backup():
-    owned(ROOT)
+    owned(ROOT, allow_repair=True)
     STORE.mkdir(exist_ok=True)
     require(plain(STORE), "Yedek dizini doğrulanamadı.")
-    name = f"auto_{datetime.now().astimezone():%Y%m%d_%H%M%S%f}_v{version(ROOT)}.zip"
+    prefix = "auto" if (ROOT / "runtime/python.exe").is_file() else "partial"
+    name = f"{prefix}_{datetime.now().astimezone():%Y%m%d_%H%M%S%f}_v{version(ROOT)}.zip"
     path = STORE / name
     with tempfile.TemporaryDirectory(dir=STORE) as folder:
         tmp = Path(folder) / "backup.zip"
@@ -193,7 +199,7 @@ def validate(root):
 
 def swap(candidate, check):
     """Aday ayrı klasörde açılır. Doğrulama hatasında eski dizin geri taşınır."""
-    owned(ROOT)
+    owned(ROOT, allow_repair=True)
     owned(candidate)
     previous = ROOT.with_name("EkstreTakip.previous")
     require(not previous.exists(), "Önceki bakım tamamlanmamış. Eski klasör korunuyor.")
@@ -235,7 +241,7 @@ def stopped(*, removing=False):
     if removing:
         identify(ROOT)
     else:
-        owned(ROOT)
+        owned(ROOT, allow_repair=True)
     marker = ROOT / ".maintenance"
     require(
         not os.path.lexists(marker) or (plain(marker) and marker.is_file()), "Bakım yolu geçersiz."
@@ -262,20 +268,108 @@ def stopped(*, removing=False):
                 start()
 
 
+def code_hashes(root):
+    return {
+        path.relative_to(root).as_posix(): digest(path)
+        for name in CODE
+        if os.path.lexists(root / name)
+        for path in walk(root / name)
+        if "__pycache__" not in path.relative_to(root).parts
+    }
+
+
+def original_hashes(current):
+    # Önceki kurucuyu çalıştırmadan, gömülü ZIP içeriğini doğrula.
+    tag = "v" + current
+    print("Kurulu sürümün orijinal dosyaları kontrol ediliyor…")
+    with installer(release_info(tag)) as path, ZipFile(path) as archive:
+        require(
+            archive.read("app/version.py").decode().strip() == f'VERSION = "{current}"',
+            "Orijinal paketin sürümü uyuşmuyor.",
+        )
+        original = {}
+        for item in archive.infolist():
+            if not item.is_dir() and item.filename.split("/")[0] in CODE:
+                with archive.open(item) as stream:
+                    original[item.filename] = hashlib.file_digest(stream, "sha256").hexdigest()
+        require(
+            "EkstreTakip.exe" in original and "runtime/python.exe" in original,
+            "Orijinal Windows paketi eksik.",
+        )
+        return original
+
+
+def confirm_files(repair, missing, changed, extra):
+    if repair and not (missing or changed):
+        print(paint("Onarım gerekmiyor.", OK))
+        return None
+    print(paint("İşlem öncesinde otomatik yedek alınacak. Yerel ek dosyalar korunacak."))
+    if repair:
+        if missing:
+            print(paint("1  Eksik dosyaları geri getir • Değişiklikleri koru", OK))
+        if changed:
+            print(paint("2  Tüm uygulama dosyalarını orijinal haline getir", WARN))
+        print("0  İptal")
+        choice = input(paint("Seçiminiz > ", WARN)).strip()
+        if choice == "1" and missing:
+            return extra | changed
+        if choice != "2" or not changed:
+            return None
+    if changed:
+        print(paint("DİKKAT • Değiştirilmiş dosyalardaki kişisel düzenlemeler kaybolacak.", ERROR))
+        if input(paint("Devam etmek için ONAYLA yazın > ", WARN)).strip() != "ONAYLA":
+            return None
+    elif input(paint("Güncelleme başlatılsın mı? [e/H] ", WARN)).strip().casefold() != "e":
+        return None
+    return extra
+
+
+def plan_files(source, local=None):
+    current = version(ROOT)
+    repair = current == version(source)
+    original = code_hashes(source) if repair else original_hashes(current)
+    if local is None:
+        local = code_hashes(ROOT)
+    missing = original.keys() - local.keys()
+    changed = {name for name in original.keys() & local.keys() if local[name] != original[name]}
+    extra = local.keys() - original.keys()
+    print(paint("Dosya bütünlüğü • SHA-256"))
+    print("Kontrol edilen :", len(original))
+    print(paint(f"Sağlam         : {len(original) - len(changed) - len(missing)}", OK))
+    for label, files, color in (
+        ("Eksik", missing, ERROR),
+        ("Değiştirilmiş", changed, WARN),
+        ("Yerel ek dosyalar", extra, 36),
+    ):
+        print(paint(f"{label}: {len(files)}", color if files else OK))
+        for name in sorted(files)[:10]:
+            print("  ", repr(name))
+    for name in extra:
+        dest = source / name
+        require(
+            not dest.exists() and not any(parent.is_file() for parent in dest.parents),
+            f"Yerel dosya yeni sürümle çakışıyor: {name!r}. Dosyayı taşıyıp tekrar deneyin.",
+        )
+    return confirm_files(repair, missing, changed, extra)
+
+
 def install(source):
     require(sys.platform == "win32" and sys.maxsize > 2**32, "64 bit Windows gerekiyor.")
     old = ROOT.with_name("EkstreTakip.previous")
     require(not old.exists(), "Önceki kurulum klasörü mevcut. Veriler korunuyor: " + str(old))
     upgrading = ROOT.exists()
     if upgrading:
-        owned(ROOT)
+        owned(ROOT, allow_repair=True)
         require(
             tuple(map(int, version(source).split(".")))
             >= tuple(map(int, version(ROOT).split("."))),
             "Eski sürümün kurulması engellendi. Yedekten geri yüklemeyi kullanın.",
         )
         print("Mevcut sürüm:", paint("v" + version(ROOT)))
-        if input(paint("Yedek alıp kurmak için ONAYLA yazın > ", WARN)).strip() != "ONAYLA":
+        local = code_hashes(ROOT)
+        repair = version(source) == version(ROOT)
+        keep = plan_files(source, local)
+        if keep is None:
             return
     with tempfile.TemporaryDirectory(dir=ROOT.parent) as tmp:
         stage = Path(tmp) / "new"
@@ -289,7 +383,15 @@ def install(source):
         if upgrading:
             run(stage, "app.core.defaults")
             with stopped():
+                require(
+                    code_hashes(ROOT) == local,
+                    "Dosyalar kontrol sonrasında değişti. Lütfen yeniden deneyin.",
+                )
                 backup()
+                for name in sorted(keep):
+                    destination = stage / name
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(ROOT / name, destination)
                 shutil.copytree(ROOT / "data", stage / "data")
                 shutil.copy2(ROOT / ".env", stage / ".env")
                 swap(stage, validate)
@@ -310,7 +412,7 @@ def install(source):
                 ROOT.rename(stage)
                 raise
             start()
-    action = "Güncelleme" if upgrading else "Kurulum"
+    action = "Kurulum" if not upgrading else "Onarım" if repair else "Güncelleme"
     print(paint(f"\n{action} tamamlandı. Tarayıcınız açılıyor.", OK))
 
 
@@ -405,22 +507,24 @@ def github(endpoint, binary=False):
     token = os.getenv("EKSTRE_GITHUB_TOKEN")
     if token:
         req.add_unredirected_header("Authorization", "Bearer " + token)
-    return urlopen(req, timeout=60)
+    return urlopen(req, timeout=60 if binary else 5)
 
 
-def update(download):
-    with github("/releases/latest") as result:
+def release_info(expected=None):
+    endpoint = "/releases/tags/" + expected if expected else "/releases/latest"
+    with github(endpoint) as result:
         release = json.loads(result.read(1024**2))
     tag = release["tag_name"]
     require(
         re.fullmatch("v" + VERSION, tag) and not release["draft"] and not release["prerelease"],
         "Kararlı sürüm bilgisi alınamadı.",
     )
-    current = version(ROOT)
-    print("Mevcut sürüm  :", paint("v" + current))
-    print("Güncel sürüm  :", paint(tag, OK))
-    if not download or tuple(map(int, tag[1:].split("."))) <= tuple(map(int, current.split("."))):
-        return
+    require(not expected or tag == expected, "Kurulu sürüme ait paket bulunamadı.")
+    return release
+
+
+@contextmanager
+def installer(release):
     asset = next((item for item in release["assets"] if item["name"] == ASSET), None)
     require(
         asset
@@ -443,7 +547,7 @@ def update(download):
             and "sha256:" + digest(target) == asset["digest"],
             "Kurulum dosyası doğrulanamadı.",
         )
-        subprocess.run([target], cwd=tmp, check=True)
+        yield target
 
 
 def _restore_menu():
@@ -473,47 +577,97 @@ def _version_label():
     return label
 
 
+def version_status():
+    current = _version_label()
+    print("Mevcut sürüm  :", paint(current))
+    try:
+        release = release_info()
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        message = (
+            f"GitHub HTTP {exc.code}"
+            if isinstance(exc, HTTPError)
+            else "GitHub’a erişim veya sürüm bilgisi doğrulanamadı"
+        )
+        print("Güncel sürüm  :", paint("Bilinmiyor", ERROR))
+        print(paint(message + ". Bağlantınızı ve erişiminizi kontrol edin.", ERROR))
+        return None, "Yeniden dene"
+    tag = release["tag_name"]
+    print("Güncel sürüm  :", paint(tag, OK))
+    if current == "Bilinmiyor":
+        print(paint("Kurulu sürüm doğrulanamadı.", WARN))
+        return None, "Sürümü yeniden kontrol et"
+    if current == tag:
+        print(paint("Uygulama güncel", OK))
+        return release, "Uygulamayı onar"
+    if tuple(map(int, current[1:].split("."))) > tuple(map(int, tag[1:].split("."))):
+        print(paint("Kurulu sürüm daha yeni", WARN))
+        return None, "Sürümü yeniden kontrol et"
+    print(paint("Yeni güncelleme mevcut", WARN))
+    return release, "GitHub'dan güncelle"
+
+
+def menu_action(choice, release):
+    if choice == "1":
+        if release:
+            owned(ROOT, allow_repair=True)
+            with installer(release) as target:
+                subprocess.run([target], cwd=target.parent, check=True)
+    elif choice == "2":
+        _restore_menu()
+    elif choice == "3":
+        owned(ROOT)
+        run(ROOT, "app.windows.server", "health")
+    elif choice == "4":
+        with exclusive():
+            return uninstall()
+    else:
+        print(paint("Geçersiz seçim. 0 ile 4 arasında bir numara girin.", WARN))
+    return False
+
+
 def menu():
     while True:
-        label = _version_label()
-        print(paint("\nEkstre Takip • Bakım   " + label))
+        print(paint("\nEkstre Takip • Bakım"))
         print("-" * 44)
-        for number, title in enumerate(
-            (
-                "Güncellemeleri kontrol et",
-                "GitHub'dan güncelle",
-                "Yedekten geri yükle",
-                "Sistem kontrolü",
-            ),
-            1,
-        ):
-            print(paint(number), title, sep="  ")
+        release, action = version_status()
+        items = backups()
+        print("Son yedek     :", items[0].name if items else "Yok")
         print("-" * 44)
-        print(paint("5  Uygulamayı kaldır", ERROR))
-        print(paint(0), "Çıkış", sep="  ")
+        print(paint("1  " + action, 36 if release else WARN))
+        print(paint(2), " Yedekten geri yükle")
+        print(paint(3), " Sistem kontrolü")
         print("-" * 44)
+        print(paint("4  Uygulamayı kaldır", ERROR))
+        print("0  Çıkış")
         choice = input(paint("Seçiminiz > ", WARN)).strip()
         if choice == "0":
             return
-        print("-" * 44)
-        if choice in ("1", "2", "3", "4"):
-            owned(ROOT)
-        if choice in ("1", "2"):
-            update(choice == "2")
-        elif choice == "3":
-            _restore_menu()
-        elif choice == "4":
-            run(ROOT, "app.windows.server", "health")
-        elif choice == "5":
-            with exclusive():
-                if uninstall():
-                    return
-        else:
-            print(paint("Geçersiz seçim. 0 ile 5 arasında bir numara girin.", WARN))
+        try:
+            if menu_action(choice, release):
+                return
+        except RuntimeError as exc:
+            print(paint(str(exc), ERROR))
+        except (OSError, subprocess.CalledProcessError, BadZipFile, KeyError, ValueError) as exc:
+            print(
+                paint(
+                    f"İşlem tamamlanamadı ({type(exc).__name__}). Paket, bağlantı ve dosya izinlerini kontrol edin.",
+                    ERROR,
+                )
+            )
 
 
 def _run_mode(mode):
     if mode == "verify":
+        with ZipFile("EkstreTakip.exe") as embedded:
+            for name, path in (
+                ("manage.py", "app/windows/manage.py"),
+                ("console_style.py", "app/core/console_style.py"),
+            ):
+                require(
+                    embedded.read(name) == Path(path).read_bytes(), "Gömülü bakım paketi uyuşmuyor."
+                )
+            require(embedded.testzip() is None, "Gömülü bakım paketi bozuk.")
+        print(paint("Gömülü bakım paketi doğrulandı.", OK))
         run(Path.cwd(), "app.windows.server", "dependencies")
     elif mode == "install":
         with exclusive():
@@ -522,8 +676,8 @@ def _run_mode(mode):
         identify(ROOT)
         menu()
     elif mode == "check":
-        owned(ROOT)
-        update(False)
+        owned(ROOT, allow_repair=True)
+        version_status()
     elif mode == "uninstall":
         with exclusive():
             uninstall()

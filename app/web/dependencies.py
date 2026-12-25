@@ -4,11 +4,51 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from app.core.account_scope import current_account
-from app.core.account_settings import gemini_service_key
+from app.core.account_scope import current_account, feature_allowed
+from app.core.account_settings import gemini_service_key, integration_settings
+from app.core.config import DEFAULTS
+from app.core.permissions import Feature
 from app.core.system_log import event
-from app.persistence.database import Session, get_session
+from app.integrations.telegram import (
+    telegram_chat_enabled,
+    telegram_is_configured,
+    telegram_notifications_enabled,
+)
+from app.notifications.admin import count_dead_notifications
+from app.notifications.messages import reminder_days
+from app.persistence.database import Session, engine, get_session
 from app.web.security import active_session
+
+
+def feature_state(session, values=None):
+    """Yapılandırmayı değerlendirir. Harici servislere istek göndermez."""
+    if values is None:
+        values = integration_settings()
+    gemini = bool(gemini_service_key())
+    mail = feature_allowed(Feature.MAIL_PDF) and bool(
+        values["email_user"].strip() and values["email_password"].strip()
+    )
+    telegram = telegram_is_configured(values)
+    send = telegram and telegram_notifications_enabled(session)
+    clocks = []
+    if mail and gemini:
+        clocks.append("MAIL_SCAN_TIME")
+    if send:
+        if reminder_days(session):
+            clocks.append("DUE_REMINDER_TIME")
+        clocks.append("DELAYED_MAIL_NOTIFICATION_TIME")
+    return {
+        "default_tab": DEFAULTS["DEFAULT_SETTINGS_TAB"],
+        "gemini_ready": gemini,
+        "mail_ready": mail,
+        "can_scan": mail and gemini,
+        "can_upload": feature_allowed(Feature.MANUAL_PDF) and gemini,
+        "telegram_ready": telegram,
+        "chat_visible": telegram and telegram_chat_enabled(session),
+        "can_send": send,
+        "show_failed": telegram or count_dead_notifications(engine) > 0,
+        "clocks": clocks,
+    }
 
 
 def require_gemini():

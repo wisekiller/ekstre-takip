@@ -15,20 +15,26 @@
                 <div class="modal-body">
                     <div class="settings-layout">
                         <nav class="settings-nav" aria-label="Ayar kategorileri">
-                            <button type="button" class="btn settings-nav-item active" data-settings-tab="telegram" aria-selected="true"><i class="bi bi-telegram"></i><span>Telegram Ayarları</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="integrations" aria-selected="false"><i class="bi bi-plug"></i><span>Entegrasyonlar</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="telegram" aria-selected="false"><i class="bi bi-telegram"></i><span>Telegram Ayarları</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Çalışma Tercihleri</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-collection"></i><span>Kayıt Yönetimi</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="statistics" aria-selected="false"><i class="bi bi-bar-chart-line"></i><span>İstatistikler</span></button>
+                            <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
                             {% if is_admin %}
                             <button type="button" class="btn settings-nav-item" data-settings-tab="users" aria-selected="false"><i class="bi bi-people"></i><span>Kullanıcı Yönetimi</span></button>
                             <button type="button" class="btn settings-nav-item" data-settings-tab="storage" aria-selected="false"><i class="bi bi-device-ssd"></i><span>Disk Kullanımı</span></button>
                             {% endif %}
                         </nav>
-                        <section class="settings-section settings-section-compact" data-settings-panel="telegram">
+                        <section class="settings-section settings-section-compact" data-settings-panel="telegram" hidden>
                             <div class="settings-section-heading"><span><i class="bi bi-telegram"></i></span><div><strong>Telegram ayarları</strong><small>Bu tercihler yalnızca hesabınıza uygulanır.</small></div></div>
                             <div class="settings-section-content">
+                                <div id="telegramSetup" class="settings-option-row flex-wrap">
+                                    <i class="bi bi-telegram settings-entry-icon" aria-hidden="true"></i>
+                                    <div class="settings-entry-copy"><strong>Telegram’ı bağlayın</strong><small>Bildirimleri, ödeme hatırlatmalarını ve sohbeti kullanmak için Entegrasyonlar bölümünde Telegram’ı etkinleştirin.</small></div>
+                                    <button type="button" class="btn btn-modal-submit btn-sm" id="connectTelegram">Entegrasyonlara Git <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
+                                </div>
+                                <div id="telegramPreferences" hidden>
                                 <div class="settings-option-row settings-preference-row mb-3">
                                     <i class="bi bi-bell settings-entry-icon" aria-hidden="true"></i>
                                     <div class="settings-entry-copy"><strong>Telegram gönderimlerine izin ver</strong><small id="telegramNotificationsHelp">Kapattığınızda bekleyen bildirimler iptal edilir. Tekrar açana kadar bildirim, mesaj ve dosya gönderimi durur.</small></div>
@@ -57,6 +63,7 @@
                                             {% endfor %}
                                         </fieldset>
                                     </div>
+                                </div>
                                 </div>
                                 <button type="button" id="failedNotificationsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-exclamation-octagon"></i><span class="settings-entry-copy"><strong>Başarısız Bildirimler</strong><small>Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
                             </div>

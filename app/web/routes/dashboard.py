@@ -8,11 +8,10 @@ from sqlmodel import select
 
 from app.core import log_store
 from app.core.account_scope import current_account, feature_allowed
-from app.core.account_settings import gemini_service_key, integration_settings
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
 from app.core.permissions import Feature
 from app.core.system_log import LEVELS, MODULES
-from app.integrations.telegram import telegram_notifications_enabled
+from app.integrations.telegram import telegram_chat_enabled, telegram_notifications_enabled
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
 from app.notifications.history import (
     notification_page,
@@ -27,7 +26,6 @@ from app.persistence.database import Session, dashboard_revision, engine
 from app.persistence.disk_usage import disk_usage_summary
 from app.persistence.log_maintenance import last_run
 from app.persistence.models import (
-    AppSetting,
     DashboardNotification,
     MonthPanel,
     NotificationRead,
@@ -40,7 +38,14 @@ from app.web.dashboard_data import (
     dashboard_statements,
     group_statements_by_month,
 )
-from app.web.dependencies import CsrfCheck, DbSession, PageLogin, require_admin, require_api_login
+from app.web.dependencies import (
+    CsrfCheck,
+    DbSession,
+    PageLogin,
+    feature_state,
+    require_admin,
+    require_api_login,
+)
 from app.web.templates import templates
 
 router = APIRouter()
@@ -112,13 +117,8 @@ def dashboard(
     ).first()
     current_user = current_account.get()
     is_admin = bool(current_user and current_user.role == "admin")
-    mail = integration_settings() if not statements and feature_allowed(Feature.MAIL_PDF) else {}
+    features = feature_state(session)
     unread_count = unread_notification_total(session)
-    telegram_chat_setting = session.get(AppSetting, "telegram_chat_enabled")
-    telegram_chat_enabled = (
-        telegram_chat_setting is None
-        or telegram_chat_setting.value.strip().casefold() in {"1", "true", "yes", "on"}
-    )
     notification_csrf_token = request.session.get("notification_csrf_token")
     if not notification_csrf_token:
         notification_csrf_token = secrets.token_urlsafe(32)
@@ -150,19 +150,18 @@ def dashboard(
             "activity_categories": list(CATEGORIES.items()),
             "log_levels": LEVELS if is_admin else (),
             "log_modules": sorted(MODULES) if is_admin else (),
-            "needs_gemini_key": (is_admin or not statements) and not gemini_service_key(),
+            "needs_gemini_key": not features["gemini_ready"],
+            "features": features,
             "can_upload_pdf": feature_allowed(Feature.MANUAL_PDF),
             "can_scan_mail": feature_allowed(Feature.MAIL_PDF),
             "unread_notification_count": unread_count,
             "visible_delayed_mail_warnings": visible_delayed_mail_warnings,
             "unread_delayed_mail_warnings": unread_delayed_mail_warnings,
-            "telegram_chat_enabled": telegram_chat_enabled,
+            "telegram_chat_enabled": telegram_chat_enabled(session),
             "reminder_options": REMINDER_DAYS,
             "telegram_reminder_days": reminder_days(session),
             "first_use": not statements,
-            "mail_ready": bool(
-                mail.get("email_user", "").strip() and mail.get("email_password", "").strip()
-            ),
+            "mail_ready": features["mail_ready"],
             "telegram_notifications_enabled": telegram_notifications_enabled(session),
             "dashboard_state": revision,
             "login_arrival": request.session.pop("login_arrival", False),

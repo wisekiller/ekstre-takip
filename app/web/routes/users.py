@@ -9,10 +9,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
-from app.core.account_scope import account_scope, current_account
+from app.core.account_scope import account_scope, current_account, feature_allowed
 from app.core.account_settings import (
     SECRET_FIELDS,
-    gemini_service_key,
     integration_settings,
     save_integration_settings,
     shared_panel_name,
@@ -21,19 +20,23 @@ from app.core.auth import USERNAME_PATTERN, hash_password, validate_new_password
 from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
 from app.core.locking import file_lock
 from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
-from app.integrations.telegram import ensure_telegram_webhook, telegram_is_configured
+from app.integrations.telegram import ensure_telegram_webhook
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import setting_detail, summary
+from app.persistence.database import Session as AccountSession
 from app.persistence.database import engine
 from app.persistence.models import AppUser, AuthSession
-from app.web.dependencies import require_admin, require_api_login, require_csrf
+from app.web.dependencies import feature_state, require_admin, require_api_login, require_csrf
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 ADMIN_INTEGRATION_FIELDS = {"app_name", "gemini_api_key"}
 
 
 def _hidden_integration_fields():
-    return ADMIN_INTEGRATION_FIELDS if current_account.get().role != "admin" else set()
+    hidden = ADMIN_INTEGRATION_FIELDS.copy() if current_account.get().role != "admin" else set()
+    if not feature_allowed(Feature.MAIL_PDF):
+        hidden.update({"email_user", "email_password", "mail_folder", "mail_scan_time"})
+    return hidden
 
 
 class UserChange(BaseModel):
@@ -178,6 +181,8 @@ def change_user_permissions(user_id: int, change: UserPermissions):
 @router.get("/integrations", dependencies=[Depends(require_api_login)])
 def get_integrations():
     values = integration_settings()
+    with AccountSession(engine) as db:
+        features = feature_state(db, values)
     hidden = _hidden_integration_fields() | {"card_owners", "card_owners_enabled"}
     if "app_name" not in hidden:
         values["app_name"] = shared_panel_name()
@@ -187,8 +192,9 @@ def get_integrations():
         },
         "configured": {key: bool(values[key]) for key in SECRET_FIELDS - hidden},
         "gemini_model": SETTINGS.gemini_model,
-        "gemini_ready": "gemini_api_key" not in hidden and bool(gemini_service_key()),
-        "telegram_configured": telegram_is_configured(),
+        "gemini_ready": "gemini_api_key" not in hidden and features["gemini_ready"],
+        "telegram_configured": features["telegram_ready"],
+        "features": features,
     }
 
 
@@ -250,7 +256,7 @@ def update_integrations(changes: dict):
     with file_lock("auth-users"):
         values = integration_settings()
         if changes.keys() & _hidden_integration_fields():
-            raise HTTPException(403, "Bu ayar yönetici yetkisi gerektirir.")
+            raise HTTPException(403, "Bu ayarı değiştirme yetkiniz yok.")
         if {"card_owners", "card_owners_enabled"} & changes.keys() or set(changes) - (
             values.keys() | {"app_name"}
         ):

@@ -4,6 +4,13 @@
         "APP_TIMEZONE": "Europe/Istanbul",
         "HTTPS": true
     },
+    "preferences": {
+        "TELEGRAM_ENABLED": false,
+        "TELEGRAM_NOTIFICATIONS_ENABLED": true,
+        "TELEGRAM_CHAT_ENABLED": true,
+        "TELEGRAM_REMINDER_DAYS": [0],
+        "DEFAULT_SETTINGS_TAB": "integrations"
+    },
     "session": {
         "SESSION_IDLE_MINUTES": 30,
         "SESSION_MAX_DAYS": 7,

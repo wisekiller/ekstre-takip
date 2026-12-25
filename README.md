@@ -20,13 +20,13 @@ Ekstre analizi için bir Gemini API anahtarı gerekir. Gmail ve Telegram bağlan
 
 **Veri gizliliği.** PDF arşivi ve veritabanları kurulumun yapıldığı cihazda tutulur. Analiz sırasında kişisel ve finansal bilgiler içerebilen ekstre metni Gemini API'ye gönderilir. Telegram bildirimlerini açarsan bildirim içeriği de Telegram'a iletilir.
 
-Kurulum dosyalarını [GitHub Releases](https://github.com/wisekiller/esktre-takip/releases) sayfasından veya aşağıdaki bağlantılardan indirebilirsin.
+Kurulum dosyalarını [GitHub Releases](https://github.com/wisekiller/ekstre-takip/releases) sayfasından veya aşağıdaki bağlantılardan indirebilirsin.
 
 <a id="windows"></a>
 
 ## Windows kurulumu
 
-1. Windows 10/11 x64 için [Ekstre-Takip-Kurulum.exe](https://github.com/wisekiller/esktre-takip/releases/latest/download/Ekstre-Takip-Kurulum.exe) dosyasını indir ve çift tıkla.
+1. Windows 10/11 x64 için [Ekstre-Takip-Kurulum.exe](https://github.com/wisekiller/ekstre-takip/releases/latest/download/Ekstre-Takip-Kurulum.exe) dosyasını indir ve çift tıkla.
 2. Açılan pencerede yönetici adını ve en az 10 karakterlik parolanı belirle.
 3. Kurulum tamamlandığında tarayıcı otomatik açılır. Daha sonra masaüstündeki **Ekstre Takip** kısayoluyla veya Başlat menüsünden panele dönebilirsin.
 
@@ -40,7 +40,7 @@ Uygulamaya yalnızca bu bilgisayardan erişebilirsin. Saatin yanındaki simgeye 
 Debian 12 veya üzeri gerekir. Kurulum ve uygulama servisi `root` hesabıyla çalışır. Farklı bir hesap kullanacaksan servis ve dosya izinlerini buna göre düzenle.
 
 ```bash
-curl -fL https://github.com/wisekiller/esktre-takip/releases/latest/download/install.sh -o install.sh
+curl -fL https://github.com/wisekiller/ekstre-takip/releases/latest/download/install.sh -o install.sh
 bash install.sh
 ```
 
@@ -89,9 +89,9 @@ cd /opt/ekstre-takip
 bash update.sh
 ```
 
-Linux bakım menüsü açıldığında GitHub’daki son kararlı sürümü kontrol eder. Güncelleme kendiliğinden kurulmaz. GitHub’a erişilemese de diğer menü seçenekleri çalışır.
+Windows ve Linux bakım menüsü açıldığında GitHub’daki son kararlı sürümü kontrol eder. Güncelleme kendiliğinden kurulmaz. GitHub’a erişilemese de diğer menü seçenekleri çalışır.
 
-| Linux | İşlem |
+| Seçim | İşlem |
 | --- | --- |
 | 1 | GitHub’dan güncelle, aynı sürümde uygulamayı onar veya bağlantıyı yeniden dene |
 | 2 | Yedekten geri yükle |
@@ -99,9 +99,9 @@ Linux bakım menüsü açıldığında GitHub’daki son kararlı sürümü kont
 | 4 | Uygulamayı kaldır (`KALDIR` onayı gerekir) |
 | 0 | Çıkış |
 
-**Onarım ve yerel değişiklikler.** İlk seçenek kurulu sürümün GitHub paketini indirir. `app/` ve `update.sh` dosyalarını SHA-256 ile karşılaştırır ve Python paketlerini kontrol eder. Onarımda eksikleri tamamlayıp değişikliklerini koruyabilirsin. Paket farkı varsa Python ortamı da yenilenir. Değiştirilmiş dosyaların üzerine yazılabilmesi için güncellemede ve onarımda `ONAYLA` yazman gerekir. Eklediğin dosyalar korunur. Yeni sürümle yol çakışırsa işlem durur. Kurulu sürüm doğrulanamazsa veya orijinal paketi indirilemezse dosyalar değiştirilmez.
+**Onarım ve yerel değişiklikler.** İlk seçenek kurulu sürümün GitHub paketini indirir. Windows’ta `app/`, `runtime/` ve `EkstreTakip.exe` dosyalarını SHA-256 ile karşılaştırır. Linux’ta `app/` ve `update.sh` dosyalarını karşılaştırır ve Python paketlerini kontrol eder. Onarımda eksikleri tamamlayıp değişikliklerini koruyabilirsin. Paket farkı varsa Python ortamı da yenilenir. Değiştirilmiş dosyaların üzerine yazılabilmesi için güncellemede ve onarımda `ONAYLA` yazman gerekir. Eklediğin dosyalar korunur. Yeni sürümle yol çakışırsa işlem durur. Kurulu sürüm doğrulanamazsa veya orijinal paketi indirilemezse dosyalar değiştirilmez.
 
-**Kurtarma.** Yarım kalan işlem uyarısı alırsan kurulum dizininde `bash update.sh --recover` çalıştır. Temel dosyaları eksik bir kurulumun `partial_` arşivi ayrı saklanır. Menüden geri yüklenemez ve son iki otomatik yedeğin yerini almaz.
+**Linux’ta kurtarma.** Yarım kalan işlem uyarısı alırsan kurulum dizininde `bash update.sh --recover` çalıştır. Temel dosyaları eksik bir kurulumun `partial_` arşivi ayrı saklanır. Menüden geri yüklenemez ve son iki otomatik yedeğin yerini almaz.
 
 Güncelleme öncesinde otomatik yedek alınır. Son iki yedek Windows’ta `%LOCALAPPDATA%\EkstreTakip-Backups`, Linux’ta `/opt/ekstre-takip-backups/` dizininde saklanır.
 
@@ -142,13 +142,13 @@ You need a Gemini API key to analyze statements. Gmail and Telegram integrations
 
 **Data privacy.** The PDF archive and databases stay on the device where you install Ekstre Takip. During analysis, the app sends statement text to the Gemini API. This text may contain personal and financial information. If you enable Telegram notifications, the app also sends the notification content to Telegram.
 
-Download the installers from [GitHub Releases](https://github.com/wisekiller/esktre-takip/releases) or use the links below.
+Download the installers from [GitHub Releases](https://github.com/wisekiller/ekstre-takip/releases) or use the links below.
 
 <a id="windows-en"></a>
 
 ### Windows setup
 
-1. Download [Ekstre-Takip-Kurulum.exe](https://github.com/wisekiller/esktre-takip/releases/latest/download/Ekstre-Takip-Kurulum.exe) for 64-bit Windows 10 or 11 and double-click it.
+1. Download [Ekstre-Takip-Kurulum.exe](https://github.com/wisekiller/ekstre-takip/releases/latest/download/Ekstre-Takip-Kurulum.exe) for 64-bit Windows 10 or 11 and double-click it.
 2. Choose an administrator username and a password of at least 10 characters.
 3. Your browser opens automatically when installation finishes. To return to the dashboard later, use the **Ekstre Takip** desktop shortcut or the Start menu.
 
@@ -161,7 +161,7 @@ You can access the app only from this computer. Right-click the system tray icon
 You need Debian 12 or later. The installer and the application service run as `root`. To use a different service account, adjust the systemd unit and file permissions accordingly.
 
 ```bash
-curl -fL https://github.com/wisekiller/esktre-takip/releases/latest/download/install.sh -o install.sh
+curl -fL https://github.com/wisekiller/ekstre-takip/releases/latest/download/install.sh -o install.sh
 bash install.sh
 ```
 
@@ -210,9 +210,9 @@ cd /opt/ekstre-takip
 bash update.sh
 ```
 
-The Linux maintenance menu checks GitHub for the latest stable release when it opens. Updates require confirmation. Other menu options remain available offline.
+The maintenance menu on Windows and Linux checks GitHub for the latest stable release when it opens. Updates require confirmation. Other menu options remain available offline.
 
-| Linux | Action |
+| Option | Action |
 | --- | --- |
 | 1 | Update from GitHub, repair the current version or retry the connection |
 | 2 | Restore from a backup |
@@ -220,7 +220,7 @@ The Linux maintenance menu checks GitHub for the latest stable release when it o
 | 4 | Uninstall the app (requires `KALDIR`) |
 | 0 | Exit |
 
-**Repair and local changes.** Option 1 downloads the installed release, compares `app/` and `update.sh` against it using SHA-256 and checks Python dependencies. You can restore missing files while keeping edits. The Python environment is rebuilt if dependencies differ. Both updates and repairs require typing `ONAYLA` to overwrite edits. Added files are preserved. Conflicting paths, an unknown installed version or an unavailable original package stop the operation.
+**Repair and local changes.** Option 1 downloads the installed release, then checks file integrity using SHA-256. Windows checks `app/`, `runtime/` and `EkstreTakip.exe`. Linux checks `app/`, `update.sh` and Python dependencies. You can restore missing files while keeping edits. The Python environment is rebuilt if dependencies differ. Both updates and repairs require typing `ONAYLA` to overwrite edits. Added files are preserved. Conflicting paths, an unknown installed version or an unavailable original package stop the operation.
 
 **Recovery.** If maintenance was interrupted, run `bash update.sh --recover` from the installation directory. Archives of incomplete installations marked `partial_` are stored separately, cannot be restored from the menu and do not replace the two latest automatic backups.
 

@@ -23,14 +23,14 @@ class AccountSettingsRequest(BaseModel):
 class ParameterSettingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mail_scan_time: str
-    due_reminder_time: str
-    delayed_mail_notification_time: str
+    mail_scan_time: str | None = None
+    due_reminder_time: str | None = None
+    delayed_mail_notification_time: str | None = None
 
     @field_validator("mail_scan_time", "due_reminder_time", "delayed_mail_notification_time")
     @classmethod
     def validate_clock(cls, value):
-        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+        if value is None or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
             raise ValueError("Saat HH:MM biçiminde olmalı.")
         return value
 

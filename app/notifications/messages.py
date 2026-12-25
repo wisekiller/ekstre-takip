@@ -4,6 +4,7 @@ from datetime import timedelta
 from sqlalchemy.orm import object_session
 from sqlmodel import select
 
+from app.core.config import DEFAULTS
 from app.persistence.card_owners import active_card_owners
 from app.persistence.models import AppSetting, Statement
 from app.statements.validation import (
@@ -89,7 +90,7 @@ def reminder_days(session):
                 return [n for n in REMINDER_DAYS if n in days]
         except (TypeError, ValueError):
             pass
-    return [0]
+    return list(DEFAULTS["TELEGRAM_REMINDER_DAYS"])
 
 
 def due_reminder_message(session, day):

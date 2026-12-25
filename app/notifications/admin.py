@@ -1,7 +1,11 @@
 from sqlmodel import func, select
 
 from app.core.locking import file_lock
-from app.integrations.telegram import NOTIFICATIONS_DISABLED, telegram_notifications_enabled
+from app.integrations.telegram import (
+    NOTIFICATIONS_DISABLED,
+    telegram_is_configured,
+    telegram_notifications_enabled,
+)
 from app.persistence.database import Session
 from app.persistence.models import NotificationOutbox, TelegramNotification
 
@@ -44,6 +48,8 @@ def retry_dead_notifications(engine, keys: list[str]) -> int:
     with file_lock("notification-outbox"), Session(engine) as session:
         if not telegram_notifications_enabled(session):
             raise ValueError(NOTIFICATIONS_DISABLED)
+        if not telegram_is_configured():
+            raise ValueError("Önce Telegram entegrasyonunu yapılandırın.")
         records = session.exec(
             select(NotificationOutbox).where(
                 NotificationOutbox.notification_key.in_(keys),

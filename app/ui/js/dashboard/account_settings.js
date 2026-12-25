@@ -91,7 +91,7 @@ export function initializeAccountSettings(){
         botKey.required = enabled && (!configuredSecrets.has(botKey.name) || clearedSecrets.has(botKey.name));
         const incomplete = enabled && (!chatId.value.trim() ||
             ((botKey.required || botKey.value) && !botKey.value.trim()));
-        mailFolder.setCustomValidity(mailFolder.value.trim() ? '' : 'Mail klasörünü boş bırakmayın.');
+        mailFolder?.setCustomValidity(mailFolder.value.trim() ? '' : 'Mail klasörünü boş bırakmayın.');
         const {values, secrets} = readSettings();
         const dirty = JSON.stringify(values) !== JSON.stringify(saved) || Object.keys(secrets).length > 0;
         save.disabled = saving || incomplete || !dirty;
@@ -112,6 +112,7 @@ export function initializeAccountSettings(){
         }
         for(const [name, configured] of Object.entries(data.configured)){
             const field = integrationForm.elements.namedItem(name);
+            if(!field) continue;
             if(configured) configuredSecrets.add(name);
             field.value = '';
             field.placeholder = configured ? 'Kayıtlı' : 'Tanımlı değil';

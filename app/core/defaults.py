@@ -9,6 +9,13 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 _FILE = Path(__file__).resolve().parents[1] / "defaults/settings.json"
 _GROUPS = {
     "application": {"APP_NAME", "APP_TIMEZONE", "HTTPS"},
+    "preferences": {
+        "TELEGRAM_ENABLED",
+        "TELEGRAM_NOTIFICATIONS_ENABLED",
+        "TELEGRAM_CHAT_ENABLED",
+        "TELEGRAM_REMINDER_DAYS",
+        "DEFAULT_SETTINGS_TAB",
+    },
     "session": {"SESSION_IDLE_MINUTES", "SESSION_MAX_DAYS", "MIN_PASSWORD_LENGTH"},
     "gemini": {"GEMINI_TIMEOUT_SECONDS", "GEMINI_MAX_RETRIES", "GEMINI_MAX_INPUT_CHARS"},
     "mail": {"MAIL_FOLDER", "IMAP_SERVER", "IMAP_PORT", "MAIL_SCAN_TIME"},
@@ -78,10 +85,31 @@ def _check_keys(data, keys, group):
         raise DefaultsError(f"içinde {min(missing)} eksik.")
 
 
+def _validate_preference(name, value):
+    if name == "DEFAULT_SETTINGS_TAB":
+        if value not in (
+            "integrations",
+            "telegram",
+            "parameters",
+            "database",
+            "statistics",
+            "security",
+        ):
+            raise DefaultsError("içinde DEFAULT_SETTINGS_TAB geçersiz.")
+    elif name == "TELEGRAM_REMINDER_DAYS":
+        if (
+            not isinstance(value, list)
+            or any(type(n) is not int or n not in (7, 3, 1, 0, -1) for n in value)
+            or len(set(value)) != len(value)
+        ):
+            raise DefaultsError("içinde TELEGRAM_REMINDER_DAYS geçersiz.")
+    elif type(value) is not bool:
+        raise DefaultsError(f"içinde {name} true veya false olmalı.")
+
+
 def _validate(name, value):
-    if name == "HTTPS":
-        if type(value) is not bool:
-            raise DefaultsError("içinde HTTPS true veya false olmalı.")
+    if name in _GROUPS["preferences"] or name == "HTTPS":
+        _validate_preference(name, value)
     elif name in CLOCK_KEYS:
         if not isinstance(value, str) or not re.fullmatch(
             r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", value

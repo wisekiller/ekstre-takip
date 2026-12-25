@@ -23,6 +23,7 @@
 <link rel="stylesheet" href="/static/css/logs.css?v=5">
 </head>
 <body
+    data-features='{{ features|default({})|tojson }}'
     data-first-year="{{ available_years[0] if available_years else '' }}"
     data-selected-year="{{ selected_year or '' }}"
     data-selected-year-invalid="{{ 'true' if available_years and selected_year and selected_year not in available_years else 'false' }}"
@@ -75,14 +76,15 @@
                     <ul class="dropdown-menu dropdown-menu-end">
                         {% if can_scan_mail %}
                         <li>
-                            <form id="scanForm" action="/fetch-mails-now" method="post" class="m-0" data-confirm="Mailleri manuel olarak taramak istiyor musunuz?" data-confirm-title="Mail Taraması" data-confirm-btn="Taramayı Başlat" data-show-loading="true">
+                            <button type="button" class="dropdown-item" id="menuConnectMail" data-bs-toggle="modal" data-bs-target="#settingsModal" {% if mail_ready %}hidden{% endif %}><i class="bi bi-envelope-plus me-2"></i>Gmail’i Bağla</button>
+                            <form id="scanForm" {% if not mail_ready or needs_gemini_key %}hidden{% endif %} action="/fetch-mails-now" method="post" class="m-0" data-confirm="Mailleri manuel olarak taramak istiyor musunuz?" data-confirm-title="Mail Taraması" data-confirm-btn="Taramayı Başlat" data-show-loading="true">
                     <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
                                 <button type="submit" class="dropdown-item" id="mailScanButton"><i class="bi bi-envelope-check me-2"></i>Mailleri Tara</button>
                             </form>
                         </li>
                         {% endif %}
                         {% if can_upload_pdf %}
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="bi bi-upload me-2"></i>Ekstre Yükle</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#uploadModal" {% if needs_gemini_key %}hidden{% endif %}><i class="bi bi-upload me-2"></i>Ekstre Yükle</button></li>
                         {% endif %}
                         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#activityLogModal"><i class="bi bi-journal-text me-2"></i>Log Yönetimi</button></li>
                         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#settingsModal"><i class="bi bi-gear me-2"></i>Ayarlar</button></li>
@@ -248,7 +250,7 @@
         <h2 class="fs-5 fw-semibold mt-2">İlk ekstrenizi ekleyin</h2>
         <p class="text-muted mb-3">{% if can_upload_pdf and can_scan_mail %}Bankanızdan aldığınız PDF’yi yükleyin veya ekstrelerinizi Gmail’den alın.{% elif can_upload_pdf %}Bankanızdan aldığınız PDF ekstresini yükleyin.{% else %}Ekstrelerinizi Gmail hesabınızdan alın.{% endif %}</p>
         <div class="d-flex flex-wrap justify-content-center gap-2">
-            {% if can_upload_pdf %}<button type="button" class="btn btn-modal-submit" data-bs-toggle="modal" data-bs-target="#uploadModal"><i class="bi bi-upload me-2"></i>PDF Ekstre Yükle</button>{% endif %}
+            {% if can_upload_pdf %}<button type="button" class="btn btn-modal-submit" data-bs-toggle="modal" data-bs-target="#uploadModal" {% if needs_gemini_key %}hidden{% endif %}><i class="bi bi-upload me-2"></i>PDF Ekstre Yükle</button>{% endif %}
             {% if can_scan_mail %}
             <button type="button" class="btn btn-modal-cancel" id="connectMail" data-bs-toggle="modal" data-bs-target="#settingsModal" {% if mail_ready %}hidden{% endif %}><i class="bi bi-envelope-plus me-2"></i>Gmail’i Bağla</button>
             <button type="submit" class="btn btn-modal-cancel" form="scanForm" id="firstScan" {% if not mail_ready %}hidden{% endif %}><i class="bi bi-envelope-check me-2"></i>İlk Taramayı Başlat</button>
@@ -300,13 +302,13 @@
         </div>
     {% endfor %}
     <div id="noFilterResults" class="no-filter-results"><i class="bi bi-search me-1"></i>Görüntülenen kayıtlarda eşleşme bulunamadı.{% if available_years|length > 1 %} Diğer yılları da kontrol edebilirsiniz.{% endif %}</div>
-    <div class="last-mail-scan text-center text-muted small py-3">
+    <div data-scan-history="{{ 'yes' if last_mail_scan else 'no' }}" {% if not can_scan_mail or not (last_mail_scan or mail_ready) %}hidden{% endif %} class="last-mail-scan text-center text-muted small py-3">
         <i class="bi bi-clock-history me-1"></i>
         {% if last_mail_scan %}Son mail taraması: {{ last_mail_scan_display }} ({{ last_mail_scan.scan_type }}){% if last_mail_scan.status != "success" %} — {{ "İptal edildi" if last_mail_scan.status == "cancelled" else "Hata / eksik tarama" }}{% endif %}{% else %}Henüz mail taraması yapılmadı.{% endif %}
         <a href="#scanHistoryModal" class="history-link" data-bs-toggle="modal">Mail tarama geçmişi</a>
     </div>
 </div>
-<button type="button" id="telegramChatToggle" class="telegram-chat-toggle" aria-label="Telegram sohbetini aç" aria-expanded="false" {% if not telegram_chat_enabled %}hidden{% endif %}>
+<button type="button" id="telegramChatToggle" class="telegram-chat-toggle" aria-label="Telegram sohbetini aç" aria-expanded="false" {% if not features or not features.chat_visible %}hidden{% endif %}>
     <i class="bi bi-telegram"></i>
 </button>
 <section id="telegramChatPanel" class="telegram-chat-panel" aria-label="Telegram sohbeti" hidden>
@@ -347,7 +349,7 @@
 </section>
 <script src="/static/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js"></script>
 {% include "partials/card_history.html" %}
-<script type="module" src="/static/js/dashboard.js?v=1.2.5"></script>
+<script type="module" src="/static/js/dashboard.js?v=1.2.6"></script>
 {% include "partials/statement_edit.html" %}
 </body>
 </html>

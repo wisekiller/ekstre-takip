@@ -68,7 +68,8 @@ def _account_preferences(settings):
     # Eski hesaplarda açık bir tercih yoksa mevcut bağlantıyı koru.
     settings.setdefault(
         "telegram_enabled",
-        bool(settings.get("telegram_bot_token") and settings.get("telegram_chat_id")),
+        bool(settings.get("telegram_bot_token") and settings.get("telegram_chat_id"))
+        or DEFAULTS["TELEGRAM_ENABLED"],
     )
     return settings
 
