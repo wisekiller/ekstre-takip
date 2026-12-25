@@ -18,13 +18,15 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import signal
+import socket
+import ssl
 import sqlite3
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 from uuid import uuid4
 
@@ -35,6 +37,7 @@ UNIT = Path("/etc/systemd/system/ekstre.service")
 PY = ROOT / ".venv/bin/python"
 ENVIRONMENTS = {"ekstre.service": ".venv", "kredi-ekstre.service": "venv"}
 API = "https://api.github.com/repositories/1502371158"
+RELEASE_TIMEOUT = 10
 NGINX_SITE = Path("/etc/nginx/conf.d/ekstre-takip.conf")
 MOUNTINFO = Path("/proc/self/mountinfo") if sys.platform=="linux" else None
 CODE = ("app", "requirements.txt", "update.sh")
@@ -874,7 +877,7 @@ class GitHubRedirect(HTTPRedirectHandler):
 def github(endpoint, destination=None):
     request=Request(API+endpoint,headers={"Accept":"application/vnd.github+json","User-Agent":"ekstre-takip"})
     try:
-        with build_opener(GitHubRedirect()).open(request,timeout=5 if destination is None else 30) as response:
+        with build_opener(GitHubRedirect()).open(request,timeout=RELEASE_TIMEOUT if destination is None else 30) as response:
             if destination is None:
                 return json.loads(response.read(1024**2))
             with destination.open("xb") as output:
@@ -883,6 +886,8 @@ def github(endpoint, destination=None):
                     space(destination.parent,len(chunk))
                     output.write(chunk)
     except HTTPError as error:
+        if destination is None:
+            raise
         raise RuntimeError(f"GitHub HTTP {error.code}. Depo erişimini ve API sınırını kontrol edin.") from None
 
 
@@ -900,35 +905,69 @@ def version_key(value):
     return tuple(map(int, value.split(".")))
 
 
-def latest():
+def release_http_error(error):
+    if error.code == 429 or (error.code == 403 and (error.headers or {}).get("X-RateLimit-Remaining") == "0"):
+        return "GitHub API istek sınırına ulaşıldı. Daha sonra tekrar deneyin.", False
+    if error.code in (401, 403):
+        return f"GitHub sürüm bilgisine erişim reddedildi (HTTP {error.code}).", False
+    if error.code == 404:
+        return "GitHub sürüm kaydı bulunamadı (HTTP 404).", False
+    if error.code in (408, 500, 502, 503, 504):
+        return f"GitHub geçici olarak yanıt veremiyor (HTTP {error.code}).", True
+    return f"GitHub sürüm sorgusu başarısız oldu (HTTP {error.code}).", False
+
+
+def release_error(error):
+    if isinstance(error, HTTPError):
+        return release_http_error(error)
+    cause = error.reason if isinstance(error, URLError) else error
+    if isinstance(cause, TimeoutError):
+        return f"GitHub sorgusu zaman aşımına uğradı ({RELEASE_TIMEOUT} saniye).", True
+    if isinstance(cause, socket.gaierror):
+        return "GitHub adresi çözülemedi. DNS ayarlarını kontrol edin.", True
+    if isinstance(cause, ssl.SSLCertVerificationError):
+        return "GitHub TLS sertifikası doğrulanamadı. Sistem saatini ve sertifikaları kontrol edin.", False
+    if isinstance(cause, ssl.SSLError):
+        return "GitHub ile güvenli TLS bağlantısı kurulamadı.", False
+    if isinstance(cause, (ConnectionError, HTTPException)):
+        return "GitHub bağlantısı kurulamadı veya kesildi.", True
+    return "GitHub'a ulaşılamadı. Ağ bağlantısını kontrol edin.", True
+
+
+def fetch_latest():
     def timeout(*_):
         raise TimeoutError()
 
-    print(paint("Güncellemeler kontrol ediliyor…"), flush=True)
+    if not hasattr(signal, "SIGALRM"):
+        return github("/releases/latest")
+    # DNS dahil her denemeye ayrı süre tanı.
+    previous = signal.signal(signal.SIGALRM, timeout)
     try:
-        # DNS çözümlemesi dahil toplam beklemeyi Linux'ta sınırla.
-        if hasattr(signal, "SIGALRM"):
-            previous=signal.signal(signal.SIGALRM,timeout)
-            try:
-                signal.alarm(5)
-                release=github("/releases/latest")
-            finally:
-                signal.alarm(0)
-                signal.signal(signal.SIGALRM,previous)
-        else:
-            release=github("/releases/latest")
-        tag=release["tag_name"]
-        require(not release["draft"] and not release["prerelease"] and re.fullmatch("v"+VERSION_RE,tag),
-                "Kararlı bir sürüm bulunamadı.")
-        return tag[1:], ""
-    except RuntimeError as error:
-        return None, str(error)
-    except TimeoutError:
-        return None, "GitHub sorgusu zaman aşımına uğradı"
-    except (OSError, HTTPException):
-        return None, "GitHub'a ulaşılamadı"
-    except (KeyError, ValueError, TypeError):
-        return None, "GitHub sürüm bilgisi geçersiz"
+        signal.alarm(RELEASE_TIMEOUT)
+        return github("/releases/latest")
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def latest():
+    print(paint("Güncellemeler kontrol ediliyor…"), flush=True)
+    for attempt in range(2):
+        try:
+            release = fetch_latest()
+            tag = release["tag_name"]
+            require(not release["draft"] and not release["prerelease"] and re.fullmatch("v"+VERSION_RE,tag),
+                    "Kararlı bir sürüm bulunamadı.")
+            return tag[1:], ""
+        except RuntimeError as error:
+            return None, str(error)
+        except (OSError, HTTPException) as error:
+            message, retry = release_error(error)
+            if attempt or not retry:
+                return None, message
+            print(paint(message + " Yeniden deneniyor (2/2)…", 33), flush=True)
+        except (KeyError, ValueError, TypeError):
+            return None, "GitHub sürüm bilgisi geçersiz"
 
 
 def menu_action(current, new, error):

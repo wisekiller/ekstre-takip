@@ -6,14 +6,19 @@ import json
 import os
 import re
 import shutil
+import socket
+import ssl
 import stat
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import Future
 from contextlib import contextmanager
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from urllib.error import HTTPError
+from threading import Thread
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
@@ -27,6 +32,7 @@ STORE = ROOT.with_name("EkstreTakip-Backups")
 MAGIC = "wisekiller/ekstre-takip:windows:1"
 ASSET = "Ekstre-Takip-Kurulum.exe"
 API = "https://api.github.com/repositories/1502371158"
+RELEASE_TIMEOUT = 10
 CODE = ("app", "runtime", "EkstreTakip.exe")
 FILES = (*CODE, ".env", "data", ".ekstre")
 VERSION = r"\d+\.\d+\.\d+"
@@ -507,13 +513,71 @@ def github(endpoint, binary=False):
     token = os.getenv("EKSTRE_GITHUB_TOKEN")
     if token:
         req.add_unredirected_header("Authorization", "Bearer " + token)
-    return urlopen(req, timeout=60 if binary else 5)
+    return urlopen(req, timeout=60 if binary else RELEASE_TIMEOUT)
+
+
+def release_http_error(error):
+    if error.code == 429 or (
+        error.code == 403 and (error.headers or {}).get("X-RateLimit-Remaining") == "0"
+    ):
+        return "GitHub API istek sınırına ulaşıldı. Daha sonra tekrar deneyin.", False
+    if error.code in (401, 403):
+        return f"GitHub sürüm bilgisine erişim reddedildi (HTTP {error.code}).", False
+    if error.code == 404:
+        return "GitHub sürüm kaydı bulunamadı (HTTP 404).", False
+    if error.code in (408, 500, 502, 503, 504):
+        return f"GitHub geçici olarak yanıt veremiyor (HTTP {error.code}).", True
+    return f"GitHub sürüm sorgusu başarısız oldu (HTTP {error.code}).", False
+
+
+def release_error(error):
+    if isinstance(error, HTTPError):
+        return release_http_error(error)
+    cause = error.reason if isinstance(error, URLError) else error
+    if isinstance(cause, TimeoutError):
+        return f"GitHub sorgusu zaman aşımına uğradı ({RELEASE_TIMEOUT} saniye).", True
+    if isinstance(cause, socket.gaierror):
+        return "GitHub adresi çözülemedi. DNS ayarlarını kontrol edin.", True
+    if isinstance(cause, ssl.SSLCertVerificationError):
+        return (
+            "GitHub TLS sertifikası doğrulanamadı. Sistem saatini ve sertifikaları kontrol edin.",
+            False,
+        )
+    if isinstance(cause, ssl.SSLError):
+        return "GitHub ile güvenli TLS bağlantısı kurulamadı.", False
+    if isinstance(cause, (ConnectionError, HTTPException)):
+        return "GitHub bağlantısı kurulamadı veya kesildi.", True
+    return "GitHub'a ulaşılamadı. Ağ bağlantısını kontrol edin.", True
+
+
+def fetch_release(endpoint):
+    # Windows'ta soket zaman aşımı DNS beklemesini sınırlamaz.
+    response = Future()
+
+    def read():
+        try:
+            with github(endpoint) as result:
+                data = result.read(1024**2)
+        except (OSError, HTTPException, ValueError, RuntimeError) as exc:
+            response.set_exception(exc)
+        else:
+            response.set_result(data)
+
+    Thread(target=read, daemon=True).start()
+    return response.result(timeout=RELEASE_TIMEOUT)
 
 
 def release_info(expected=None):
     endpoint = "/releases/tags/" + expected if expected else "/releases/latest"
-    with github(endpoint) as result:
-        release = json.loads(result.read(1024**2))
+    for attempt in range(2):
+        try:
+            release = json.loads(fetch_release(endpoint))
+            break
+        except (OSError, HTTPException) as error:
+            message, retry = release_error(error)
+            if attempt or not retry:
+                raise RuntimeError(message) from None
+            print(paint(message + " Yeniden deneniyor (2/2)…", WARN), flush=True)
     tag = release["tag_name"]
     require(
         re.fullmatch("v" + VERSION, tag) and not release["draft"] and not release["prerelease"],
@@ -583,13 +647,9 @@ def version_status():
     try:
         release = release_info()
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
-        message = (
-            f"GitHub HTTP {exc.code}"
-            if isinstance(exc, HTTPError)
-            else "GitHub’a erişim veya sürüm bilgisi doğrulanamadı"
-        )
+        message = str(exc) if isinstance(exc, RuntimeError) else "GitHub sürüm bilgisi geçersiz."
         print("Güncel sürüm  :", paint("Bilinmiyor", ERROR))
-        print(paint(message + ". Bağlantınızı ve erişiminizi kontrol edin.", ERROR))
+        print(paint(message, ERROR))
         return None, "Yeniden dene"
     tag = release["tag_name"]
     print("Güncel sürüm  :", paint(tag, OK))
