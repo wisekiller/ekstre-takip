@@ -101,3 +101,36 @@ def try_file_lock(name):
 def release_file_lock(context):
     if context is not None:
         context.__exit__(None, None, None)
+
+
+@contextmanager
+def account_access(user_id, *, exclusive=False):
+    """Normal işlemler birlikte çalışabilir. Silme için hesabın boş olması gerekir."""
+    directory = PROJECT_ROOT / SETTINGS.locks_dir / "global"
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / f"account-{int(user_id)}.lock").open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            # Okuyucular ayrı baytları, silme işlemi tüm aralığı kilitler.
+            for offset in range(1, 1025):
+                handle.seek(offset)
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1024 if exclusive else 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (13, 36):
+                        raise
+                    if exclusive:
+                        raise BlockingIOError("Hesap kullanımda.") from exc
+            else:
+                raise BlockingIOError("Hesap kullanımda.")
+        else:
+            import fcntl
+
+            mode = fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH
+            fcntl.flock(handle, mode | fcntl.LOCK_NB)
+        # Silmeden önce okunan kullanıcı nesneleri eski arşivi yeniden oluşturamaz.
+        if not exclusive and os.fstat(handle.fileno()).st_size:
+            raise FileNotFoundError("Hesap silindi.")
+        yield handle

@@ -1,5 +1,6 @@
 """Soğuk başlatmada, şema kilidi altında eski SQLite ve arşiv yollarını taşı."""
 
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -114,3 +115,47 @@ def prepare_layout(root, main, uploads, locks):
     for old, destination in moves:
         destination.parent.mkdir(parents=True, exist_ok=True)
         old.rename(destination)
+
+
+def account_removal_paths(main, uploads, scope):
+    """Silmeden önce güncel ve eski hesap yollarının tamamını doğrula."""
+    if scope.legacy or scope.id <= 0:
+        raise ValueError("Ana hesap silinemez.")
+    root = Path(uploads)
+    database = account_database_path(main, scope.id)
+    directories = (
+        root / scope.directory_name,
+        root / "users" / scope.previous_directory_name,
+        root / "accounts" / str(scope.id),
+    )
+    files = (database, *_sidecars(database))
+    for directory in directories:
+        _check_path(directory)
+        if (
+            directory.name in ("", ".", "..")
+            or directory.name.casefold() in {".incoming", ".moving"}
+            or not directory.resolve().is_relative_to(root.resolve())
+            or main.resolve().is_relative_to(directory.resolve())
+            or database.resolve().is_relative_to(directory.resolve())
+        ):
+            raise ValueError("Hesap dizini doğrulanamadı.")
+        if not directory.exists():
+            continue
+        if not directory.is_dir() or directory.is_mount():
+            raise ValueError("Hesap dizini geçersiz.")
+        for child in directory.rglob("*"):
+            if child.is_symlink() or (hasattr(child, "is_junction") and child.is_junction()) or child.is_mount():
+                raise ValueError("Bağlantılı hesap dizini silinemez.")
+    for path in files:
+        _check_path(path)
+        if path.resolve() == main.resolve() or (path.exists() and not path.is_file()):
+            raise ValueError("Hesap veritabanı geçersiz.")
+    return directories, files
+
+
+def remove_account_files(directories, files):
+    for directory in directories:
+        if directory.exists():
+            shutil.rmtree(directory)
+    for path in files:
+        path.unlink(missing_ok=True)

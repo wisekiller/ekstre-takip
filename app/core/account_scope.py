@@ -1,5 +1,5 @@
 import re
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,13 +48,15 @@ current_account: ContextVar[AccountScope | None] = ContextVar("current_account",
 
 @contextmanager
 def account_scope(user):
-    token = current_account.set(
-        AccountScope(user.id, user.username, user.role, disabled_features(user.disabled_features))
-    )
-    try:
-        yield
-    finally:
-        current_account.reset(token)
+    from app.core.locking import account_access
+
+    scope = AccountScope(user.id, user.username, user.role, disabled_features(user.disabled_features))
+    with nullcontext() if scope.legacy else account_access(scope.id):
+        token = current_account.set(scope)
+        try:
+            yield
+        finally:
+            current_account.reset(token)
 
 
 def feature_allowed(feature: Feature) -> bool:

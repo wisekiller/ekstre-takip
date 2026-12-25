@@ -3,6 +3,7 @@ from pathlib import Path
 
 from sqlalchemy import event
 from sqlalchemy.engine import make_url
+from sqlalchemy.pool import NullPool
 from sqlmodel import Session as GlobalSession
 from sqlmodel import create_engine
 
@@ -44,6 +45,7 @@ if engine.url.drivername.startswith("sqlite"):
 def _account_engine(database_path):
     account_engine = create_engine(
         make_url("sqlite:///unused").set(database=str(database_path)),
+        poolclass=NullPool,  # Windows üzerinde kapalı hesapların dosyalarını açık tutma.
         hide_parameters=True,
         connect_args={"timeout": 30, "check_same_thread": False},
     )

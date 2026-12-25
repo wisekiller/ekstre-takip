@@ -16,6 +16,12 @@ class AppUser(SQLModel, table=True):
     disabled_features: str = Field(default="[]")
 
 
+class DeletedAccount(SQLModel, table=True):
+    # Arşiv veritabanı numarayla, PDF dizini kullanıcı adıyla eşleşir.
+    id: int = Field(primary_key=True)
+    username: str = Field(unique=True)
+
+
 class AppSetting(SQLModel, table=True):
     key: str = Field(primary_key=True)
     value: str

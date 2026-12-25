@@ -583,14 +583,12 @@ th.sortable.sort-active .sort-icon {
 }
 .disk-totals {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.disk-totals {
+    grid-template-columns: 1fr 1fr 1fr 1.21fr;
     margin: 12px 0;
 }
 .disk-totals > div + div {
     border-left: 1px solid var(--border);
-    padding-left: 28px;
+    padding-left: 18px;
 }
 .disk-totals > div:nth-child(-n + 2)::before {
     content: "";
@@ -607,6 +605,9 @@ th.sortable.sort-active .sort-icon {
 #diskUsageContent .disk-totals strong {
     display: block;
     font-size: 20px;
+}
+#diskUsageContent #applicationSize {
+    color: var(--primary);
 }
 .disk-path {
     font-size: 11px;
@@ -665,6 +666,14 @@ th.sortable.sort-active .sort-icon {
     padding-block: 10px;
 }
 @container (max-width:680px) {
+    .disk-totals {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        row-gap: 12px;
+    }
+    .disk-totals > div:nth-child(3) {
+        border: 0;
+        padding-left: 0;
+    }
     .disk-overview {
         gap: 14px;
         padding: 14px;
@@ -3862,19 +3871,6 @@ summary:focus-visible,
 .settings-gmail-notice > i {
     color: #93c5fd;
 }
-.managed-user-form {
-    padding: 14px;
-    border: 1px solid var(--border-light);
-    border-radius: 10px;
-    background: #101827;
-}
-.managed-user-form h6 {
-    color: var(--text);
-    margin-bottom: 12px;
-}
-.managed-user-form .btn-modal-submit {
-    height: var(--control-height);
-}
 #managedUserActionsName {
     color: #a9cbea;
     overflow-wrap: anywhere;
@@ -3897,25 +3893,102 @@ summary:focus-visible,
     display: grid;
     gap: 8px;
 }
-.managed-user-list {
-    display: grid;
-    gap: 8px;
+[data-settings-panel="users"] {
+    container-type: inline-size;
+    align-self: start;
 }
-.managed-user-row {
-    display: flex;
-    flex-wrap: wrap;
+.managed-user-list {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+.managed-user-head,
+.managed-user-row:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) 1fr .7fr 32px;
     align-items: center;
     gap: 10px;
-    padding: 12px;
-    border: 1px solid var(--border-light);
-    border-radius: 10px;
-    background: #101827;
+    padding: 6px 14px;
 }
-.managed-user-row > .settings-option-copy {
+.managed-user-head {
+    min-height: 38px;
+    background: var(--table-head);
+    font-weight: 600;
+    border-radius: 9px 9px 0 0;
+}
+.managed-user-head,
+#managedUsersCount {
+    font-size: 12px;
+    color: var(--muted);
+}
+#managedUsersCount {
+    margin-top: 14px;
+}
+.managed-user-row {
+    min-height: 52px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    border-top: 1px solid var(--border-light);
+}
+.managed-user-row .settings-option-copy {
+    display: flex;
+    align-items: center;
+    gap: 10px;
     overflow-wrap: anywhere;
 }
-.managed-user-actions {
-    margin-inline-start: auto;
+.managed-user-row .settings-option-copy strong {
+    font-size: 13px;
+}
+.managed-user-row .settings-option-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+}
+.managed-self {
+    margin-left: 8px;
+    color: var(--primary);
+    font-size: 11px;
+}
+.managed-user-status {
+    justify-self: start;
+}
+.managed-lock {
+    justify-self: center;
+    color: var(--muted);
+}
+@container (max-width: 650px) {
+    [data-settings-panel="users"] .settings-section-heading {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    [data-settings-panel="users"] .settings-section-heading :is(small, span) {
+        display: none;
+    }
+    .managed-user-head {
+        display: none;
+    }
+    .managed-user-row:not([hidden]) {
+        grid-template-columns: minmax(0, 1fr) auto 32px;
+        padding: 10px;
+        gap: 4px 8px;
+    }
+    .managed-user-row:nth-child(1 of :not([hidden])) {
+        border-top: 0;
+    }
+    .managed-user-row .settings-option-copy {
+        gap: 7px;
+    }
+    .managed-user-row .settings-option-icon {
+        width: 24px;
+        height: 24px;
+        font-size: 14px;
+    }
+    .managed-role {
+        font-size: 11px;
+        grid-row: 2;
+        grid-column: 1 / -1;
+        margin-left: 31px;
+        color: var(--muted);
+    }
 }
 .settings-section:is([data-settings-panel="users"], [data-settings-panel="integrations"]) {
     overflow: visible;

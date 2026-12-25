@@ -215,29 +215,72 @@ export function initializeAccountSettings() {
         bootstrap.Modal.getOrCreateInstance(userActionsModal, { focus: false }).show(trigger);
     }
 
+    const addUser = document.getElementById("addManagedUser");
+    const overview = document.getElementById("managedOverview");
+    const search = document.getElementById("managedSearch");
+    const rowTemplate = document.getElementById("managedRowTemplate");
+    const rows = new Map();
+
+    function toggleUserForm(open) {
+        if (!userForm) return;
+        addUser.setAttribute("aria-expanded", String(open));
+        addUser.querySelector("i").className = open ? "bi bi-x-lg" : "bi bi-person-plus";
+        addUser.lastChild.textContent = open ? " Vazgeç" : " Kullanıcı ekle";
+        userForm.hidden = !open;
+        overview.hidden = open;
+        if (open) userForm.elements.username.focus();
+        else userForm.reset();
+    }
+
+    function filterUsers() {
+        const query = search.value.trim().toLowerCase();
+        let total = 0;
+        let active = 0;
+        for (const [user, row] of rows) {
+            row.hidden = !user.username.toLowerCase().includes(query);
+            if (row.hidden) continue;
+            total++;
+            if (user.active) active++;
+        }
+        document.getElementById("managedUsersEmpty").hidden = total > 0;
+        document.getElementById("managedUsersCount").textContent =
+            `${total} kullanıcı · ${active} aktif · ${total - active} pasif`;
+    }
+
+    if (userForm) {
+        search.addEventListener("input", filterUsers);
+        addUser.addEventListener("click", () => toggleUserForm(userForm.hidden));
+        document.querySelectorAll('[data-settings-tab]:not([data-settings-tab="users"])')
+            .forEach((tab) => tab.addEventListener("click", () => toggleUserForm(false)));
+    }
+
     async function loadUsers() {
         const { items, features } = await getData("/settings/users");
+        userList.querySelectorAll('[data-bs-toggle="dropdown"]').forEach((button) =>
+            bootstrap.Dropdown.getInstance(button)?.dispose(),
+        );
+        rows.clear();
         userList.replaceChildren();
-        document.getElementById("managedUsersCount").textContent = `${items.length} hesap`;
         for (const user of items) {
-            const row = document.createElement("div");
-            row.className = "managed-user-row";
-            const icon = document.createElement("span");
-            icon.className = "settings-option-icon";
-            icon.innerHTML = '<i class="bi bi-person" aria-hidden="true"></i>';
-            const identity = document.createElement("div");
-            identity.className = "settings-option-copy";
-            const label = document.createElement("strong");
+            const row = rowTemplate.content.firstElementChild.cloneNode(true);
+            rows.set(user, row);
+            const label = row.querySelector("strong");
             label.textContent = user.username;
-            const roleText = document.createElement("small");
-            identity.append(label, roleText);
-            const status = document.createElement("span");
+            if (user.username === userList.dataset.currentUser) {
+                const self = document.createElement("span");
+                self.className = "managed-self";
+                self.textContent = "Siz";
+                label.append(self);
+            }
+            const status = row.querySelector(".managed-user-status");
             const menu = user.protected
                 ? null
                 : userActionsTemplate.content.firstElementChild.cloneNode(true);
             const statusAction = menu?.querySelector("[data-user-status]");
             const syncRow = () => {
-                roleText.textContent = user.role === "admin" ? "Yönetici" : "Kullanıcı";
+                const admin = user.role === "admin";
+                row.querySelector(".settings-option-icon i").className = admin ? "bi bi-person-gear" : "bi bi-person";
+                row.querySelector(".managed-role").textContent = admin ? "Yönetici" : "Kullanıcı";
                 status.className = `managed-user-status ${user.active ? "is-active" : "is-inactive"}`;
                 status.textContent = user.active ? "Aktif" : "Pasif";
                 if (statusAction) {
@@ -246,14 +289,21 @@ export function initializeAccountSettings() {
                 }
             };
             syncRow();
-            row.append(icon, identity, status);
+            const refresh = () => {
+                syncRow();
+                filterUsers();
+            };
             if (menu) {
                 const trigger = menu.querySelector('[data-bs-toggle="dropdown"]');
                 const operations = menu.querySelector("[data-user-operations]");
                 trigger.setAttribute("aria-label", `${user.username} için kullanıcı işlemleri`);
+                menu.querySelector("[data-user-delete]").addEventListener("click", () => {
+                    bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
+                    requestApproval(user, trigger);
+                });
                 operations.addEventListener("click", () => {
                     bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
-                    openUserActions(user, features, trigger, syncRow);
+                    openUserActions(user, features, trigger, refresh);
                 });
                 statusAction.addEventListener("click", async () => {
                     bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
@@ -263,7 +313,7 @@ export function initializeAccountSettings() {
                             user,
                             await postData(`/settings/users/${user.id}/status`, { active: !user.active }),
                         );
-                        syncRow();
+                        refresh();
                         showSettingsToast(
                             user.active ? "Kullanıcı aktif edildi." : "Kullanıcı pasife alındı.",
                         );
@@ -271,13 +321,14 @@ export function initializeAccountSettings() {
                         showError(error);
                     } finally {
                         trigger.disabled = false;
-                        if (trigger.isConnected) trigger.focus();
+                        if (trigger.isConnected) (row.hidden ? search : trigger).focus();
                     }
                 });
-                row.append(menu);
+                row.querySelector(".managed-lock").replaceWith(menu);
             }
             userList.append(row);
         }
+        filterUsers();
     }
 
     document.querySelector('[data-settings-tab="integrations"]')?.addEventListener("click", () => {
@@ -330,6 +381,7 @@ export function initializeAccountSettings() {
     }
     document.getElementById("settingsModal")?.addEventListener("hidden.bs.modal", () => {
         hideSecrets();
+        toggleUserForm(false);
         if (save) updateIntegrationActions();
     });
     document
@@ -361,18 +413,68 @@ export function initializeAccountSettings() {
             updateIntegrationActions();
         }
     });
-    userForm?.addEventListener("submit", async (event) => {
+    if (!userForm) return;
+    const approval = document.getElementById("userApproval");
+    const modal = bootstrap.Modal.getOrCreateInstance(approval);
+    const confirm = document.getElementById("confirmUserAction");
+    const cancel = approval.querySelector("[data-bs-dismiss]");
+    let pendingDelete = null;
+    let returnFocus;
+
+    function requestApproval(user, trigger) {
+        pendingDelete = user;
+        returnFocus = trigger;
+        document.getElementById("userApprovalTitle").textContent = user
+            ? "Kullanıcı kalıcı olarak silinsin mi?"
+            : "Kullanıcı oluşturmak istiyor musunuz?";
+        document.getElementById("userApprovalHelp").textContent = user
+            ? `“${user.username}” hesabı, entegrasyon ayarları, tüm PDF dosyaları, banka logoları ve ekstre veritabanı kalıcı olarak silinecek. Tüm oturumları kapatılacak. Bu işlem geri alınamaz.`
+            : `“${userForm.elements.username.value}” adıyla standart bir kullanıcı oluşturulacak.`;
+        confirm.className = user ? "btn btn-modal-danger" : "btn btn-modal-submit";
+        confirm.textContent = user ? "Kalıcı olarak sil" : "Kullanıcı oluştur";
+        modal.show(trigger);
+    }
+
+    userForm.addEventListener("submit", (event) => {
+        if (event.defaultPrevented) return;
         event.preventDefault();
-        setButtonLoading(event.submitter, true, "Kaydediliyor...");
+        requestApproval(null, event.submitter);
+    });
+    approval.addEventListener("shown.bs.modal", () => cancel.focus());
+    approval.addEventListener("hide.bs.modal", (event) => {
+        if (confirm.disabled) event.preventDefault();
+    });
+    approval.addEventListener("hidden.bs.modal", () => {
+        returnFocus?.focus({ preventScroll: true });
+        pendingDelete = null;
+    });
+    confirm.addEventListener("click", async () => {
+        if (confirm.disabled || !approval.classList.contains("show")) return;
+        cancel.disabled = true;
+        setButtonLoading(confirm, true, pendingDelete ? "Siliniyor..." : "Oluşturuluyor...");
         try {
-            await postData("/settings/users", Object.fromEntries(new FormData(userForm)));
-            userForm.reset();
+            if (pendingDelete) {
+                await apiRequest(`/settings/users/${pendingDelete.id}`, { method: "DELETE" });
+                returnFocus = search;
+                showSettingsToast("Kullanıcı silindi.");
+            } else {
+                await postData("/settings/users", Object.fromEntries(new FormData(userForm)));
+                toggleUserForm(false);
+                search.value = "";
+                returnFocus = addUser;
+                showSettingsToast("Kullanıcı oluşturuldu.");
+            }
             await loadUsers();
-            showSettingsToast("Kullanıcı oluşturuldu.");
         } catch (error) {
             showError(error);
+            if (pendingDelete) {
+                returnFocus = search;
+                await loadUsers().catch(showError);
+            }
         } finally {
-            setButtonLoading(event.submitter, false);
+            cancel.disabled = false;
+            setButtonLoading(confirm, false);
+            modal.hide();
         }
     });
 }

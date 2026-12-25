@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import shutil
+import stat
 import time
 import uuid
 from dataclasses import dataclass
@@ -173,17 +174,54 @@ def get_valid_file_path(uploads_dir, source_path, legacy_index=None):
     return str(matches.pop()) if len(matches) == 1 else ""
 
 
-def _remove_path(path):
-    path.unlink()
-    if path.parent.parent.name == ".incoming":
+_YEAR = re.compile(r"[0-9]{4}")
+_MONTH = re.compile(r"0[1-9]|1[0-2]")
+
+
+def _period_directories(directory, pattern):
+    with contextlib.suppress(OSError), os.scandir(directory) as entries:
+        for entry in entries:
+            if not pattern.fullmatch(entry.name):
+                continue
+            with contextlib.suppress(OSError):
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode) and not (
+                    getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                ):
+                    yield Path(entry.path)
+
+
+def _remove_empty_periods(directory):
+    # Arşiv kökünde yalnızca YYYY ve YYYY/AA düzeylerini dene.
+    for year in _period_directories(directory, _YEAR):
+        for month in _period_directories(year, _MONTH):
+            with contextlib.suppress(OSError):
+                month.rmdir()
         with contextlib.suppress(OSError):
-            path.parent.rmdir()
+            year.rmdir()
+
+
+def _remove_path(directory, path):
+    parent = path.parent
+    year = parent.parent
+    is_period = (
+        year.parent == Path(directory).resolve()
+        and _YEAR.fullmatch(year.name)
+        and _MONTH.fullmatch(parent.name)
+    )
+    path.unlink()
+    if is_period or year.name == ".incoming":
+        # rmdir yalnızca boş dizinleri kaldırır. Arşiv köküne kadar çıkma.
+        with contextlib.suppress(OSError):
+            parent.rmdir()
+            if is_period:
+                year.rmdir()
 
 
 def delete_uploaded_file(uploads_dir: str, source_path: str) -> DeleteResult:
     try:
         path = _statement_path(uploads_dir, source_path)
-        _remove_path(path)
+        _remove_path(uploads_dir, path)
         return DeleteResult("deleted", path=str(path))
     except (FileNotFoundError, ValueError):
         return DeleteResult("not_found")
@@ -271,7 +309,7 @@ def _unlink_queued(session, directory):
                     raise ValueError("Korunan dosya")
                 candidates = (op.source, str(path), relative_source(directory, path))
                 if referenced.isdisjoint(name_key(candidate) for candidate in candidates):
-                    _remove_path(path)
+                    _remove_path(directory, path)
             session.delete(op)
         except (ValueError, OSError) as exc:
             logging.getLogger(__name__).warning(
@@ -410,10 +448,12 @@ def _reconcile(session, directory, owners):
     return staged
 
 
-def process_statement_file_operations(engine, uploads_dir, *, strict=False):
+def process_statement_file_operations(engine, uploads_dir, *, strict=False, startup=False):
     with file_lock("pdf-processing", blocking=strict) as acquired:
         if not acquired:
             return
+        if startup:
+            _remove_empty_periods(uploads_dir)
         with Session(engine) as session:
             _unlink_queued(session, uploads_dir)
             refresh = session.get(StatementFileOperation, "refresh")
@@ -486,7 +526,7 @@ def _prepare_account_data(engine, *, strict):
                 job.payload = json.dumps(payload, ensure_ascii=False)
         queue_archive_refresh(session)
         session.commit()
-    process_statement_file_operations(engine, directory, strict=strict)
+    process_statement_file_operations(engine, directory, strict=strict, startup=True)
 
 
 def missing_sources(uploads_dir, sources):

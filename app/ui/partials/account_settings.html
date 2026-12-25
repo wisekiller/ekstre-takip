@@ -58,26 +58,44 @@
 </section>
 {% if is_admin %}
 <section class="settings-section settings-section-compact" data-settings-panel="users" hidden>
-    <div class="settings-section-heading"><span><i class="bi bi-people"></i></span><div><strong>Kullanıcı Yönetimi</strong><small>Hesap oluşturun, rolünü ve erişim durumunu yönetin.</small></div></div>
-    <div class="settings-section-content">
-        <form id="managedUserForm" class="managed-user-form">
-            <h6><i class="bi bi-person-plus me-2" aria-hidden="true"></i>Yeni kullanıcı</h6>
-            <div class="row g-3 align-items-end">
-                <div class="col-sm">
-                    <label class="form-label" for="managedUsername">Kullanıcı adı</label>
-                    <div class="field-group"><span class="field-icon" aria-hidden="true"><i class="bi bi-person"></i></span><input id="managedUsername" name="username" class="form-control" required autocomplete="off"></div>
-                </div>
-                <div class="col-sm">
-                    <label class="form-label" for="managedPassword">Parola</label>
-                    <div class="field-group"><span class="field-icon" aria-hidden="true"><i class="bi bi-key"></i></span><input id="managedPassword" name="password" type="password" minlength="{{ settings.min_password_length }}" class="form-control" required autocomplete="new-password"></div>
-                </div>
-                <div class="col-12 col-sm-auto d-grid"><button type="submit" class="btn btn-modal-submit"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Kullanıcı ekle</button></div>
+    <div class="settings-section-heading">
+        <span><i class="bi bi-people" aria-hidden="true"></i></span>
+        <div><strong>Kullanıcı Yönetimi</strong><small>Kullanıcıların rollerini ve ekstre erişimlerini yönetin.</small></div>
+        <button type="button" class="btn ms-auto account-control" id="addManagedUser" aria-expanded="false" aria-controls="managedUserForm"><i class="bi bi-person-plus" aria-hidden="true"></i> Kullanıcı ekle</button>
+    </div>
+    <form id="managedUserForm" hidden>
+        <div class="settings-section-content">
+            <div class="mb-3">
+                <label class="form-label" for="managedUsername">Kullanıcı adı</label>
+                <div class="field-group"><span class="field-icon" aria-hidden="true"><i class="bi bi-person"></i></span><input id="managedUsername" name="username" class="form-control" required autocomplete="off"></div>
             </div>
-        </form>
-        <div class="d-flex align-items-center justify-content-between gap-2 mt-4 mb-2">
-            <h6 class="mb-0">Kayıtlı kullanıcılar</h6><span id="managedUsersCount" class="settings-selected-count"></span>
+            {{ password_pair("managedPassword", "managedConfirm", "password", none, "Şifre") }}
         </div>
-        <div id="managedUsersList" class="managed-user-list" aria-live="polite"></div>
+        <div class="settings-section-actions"><button type="submit" class="btn btn-modal-submit"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Kullanıcı oluştur</button></div>
+    </form>
+    <div class="settings-section-content" id="managedOverview">
+        <div class="field-group top-search-box mb-3">
+            <i class="bi bi-search field-icon" aria-hidden="true"></i>
+            <input type="search" id="managedSearch" class="form-control" autocomplete="off" placeholder="Kullanıcı ara" aria-label="Kullanıcı ara">
+            <button type="button" class="btn btn-sm clear-search" aria-label="Aramayı temizle"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div class="managed-user-list">
+            <div class="managed-user-head" aria-hidden="true"><span>Kullanıcı</span><span>Rol</span><span>Durum</span></div>
+            <div id="managedUsersList" data-current-user="{{ current_username }}"></div>
+            <div id="managedUsersEmpty" class="text-center small p-3" hidden>Kullanıcı bulunamadı.</div>
+        </div>
+        <div id="managedUsersCount" role="status"></div>
+        <template id="managedRowTemplate">
+            <div class="managed-user-row">
+                <div class="settings-option-copy">
+                    <span class="settings-option-icon" aria-hidden="true"><i></i></span>
+                    <strong></strong>
+                </div>
+                <span class="managed-role"></span>
+                <span class="managed-user-status"></span>
+                <i class="bi bi-lock managed-lock" role="img" aria-label="Korumalı hesap"></i>
+            </div>
+        </template>
         <template id="managedUserActionsTemplate">
             <div class="dropdown managed-user-actions statement-actions">
                 <button class="btn action-menu-button" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
@@ -86,6 +104,8 @@
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><button class="dropdown-item" type="button" data-user-status></button></li>
                     <li><button class="dropdown-item" type="button" data-user-operations aria-haspopup="dialog" aria-controls="managedUserActionsModal">Kullanıcı işlemleri</button></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><button class="dropdown-item text-danger" type="button" data-user-delete aria-haspopup="dialog" aria-controls="userApproval">Kullanıcıyı sil</button></li>
                 </ul>
             </div>
         </template>

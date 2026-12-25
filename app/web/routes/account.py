@@ -258,15 +258,15 @@ def _login_rows(status, offset, limit, username):
     with ExitStack() as stack:
         streams = []
         for user in users:
-            with account_scope(user):
-                db = stack.enter_context(account_session())
-                total += db.exec(
-                    select(func.count()).select_from(query.order_by(None).subquery())
-                ).one()
-                if len(users) == 1:
-                    rows = db.exec(query.offset(offset).limit(limit)).all()
-                    return rows, total, names
-                streams.append(db.exec(query.execution_options(yield_per=limit)))
+            stack.enter_context(account_scope(user))
+            db = stack.enter_context(account_session())
+            total += db.exec(
+                select(func.count()).select_from(query.order_by(None).subquery())
+            ).one()
+            if len(users) == 1:
+                rows = db.exec(query.offset(offset).limit(limit)).all()
+                return rows, total, names
+            streams.append(db.exec(query.execution_options(yield_per=limit)))
         rows = heapq.merge(*streams, key=lambda row: row.created_at, reverse=True)
         return list(islice(rows, offset, offset + limit)), total, names
 

@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import stat
 import time
 from pathlib import Path
 from threading import Lock
@@ -19,6 +20,11 @@ from app.persistence.models import AppUser
 
 _ARCHIVE_SUMMARY = {}
 _ARCHIVE_SUMMARY_LOCK = Lock()
+
+
+def clear_archive_summary():
+    with _ARCHIVE_SUMMARY_LOCK:
+        _ARCHIVE_SUMMARY.clear()
 
 
 def _archive_summary(uploads_dir, *, exclude_account_dirs=False):
@@ -47,6 +53,29 @@ def _archive_summary(uploads_dir, *, exclude_account_dirs=False):
         result = size, pdf_count
         _ARCHIVE_SUMMARY[cache_key] = time.monotonic() + 30, result
         return result
+
+
+def _directory_size(directory: str) -> int | None:
+    """İzlenen dizindeki dosyaların toplam boyutu. Bağlantı hedeflerine girme."""
+    total = 0
+    pending = [directory]
+    try:
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    try:
+                        info = entry.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue  # Tarama sırasında silinen geçici dosya.
+                    if stat.S_ISREG(info.st_mode):
+                        total += info.st_size
+                    elif stat.S_ISDIR(info.st_mode) and not (
+                        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                    ):
+                        pending.append(entry.path)
+    except OSError:
+        return None
+    return total
 
 
 def _database_size(path):
@@ -144,6 +173,7 @@ def disk_usage_summary(engine, project_root: str, uploads_dir: str):
         "free": usage.free,
         "used_percent": round((usage.used / usage.total) * 100, 1) if usage.total else 0,
         "path": disk_path,
+        "application_size": _directory_size(disk_path),
         "database_size": database_size,
         "uploads_size": uploads_size,
         "uploads_pdf_count": uploads_pdf_count,

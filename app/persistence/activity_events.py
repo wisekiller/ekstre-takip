@@ -73,6 +73,7 @@ EVENTS = {
     "settings.account": ("settings", "Hesap ayarları güncellendi"),
     "settings.parameters": ("settings", "Çalışma tercihleri güncellendi"),
     "settings.integrations": ("settings", "Entegrasyon ayarları güncellendi"),
+    "user.deleted": ("users", "Kullanıcı silindi"),
     "user.created": ("users", "Kullanıcı oluşturuldu"),
     "user.status": ("users", "Kullanıcı durumu güncellendi"),
     "user.permissions": ("users", "Kullanıcı izinleri güncellendi"),

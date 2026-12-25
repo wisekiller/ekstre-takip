@@ -1,5 +1,5 @@
 import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
-import { initializePasswordForm } from "./password.js?v=20261225-10";
+import { initializePasswordForm } from "./password.js?v=20261225-14";
 import { initializeSecurity } from "./security.js?v=20261225-10";
 import { initializeStatistics } from "./statistics.js?v=20261225-10";
 import { initializeBanks, bankImage } from "./banks.js?v=20261225-10";
@@ -788,6 +788,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     initializeBanks();
     [
         document.getElementById("passwordApproval"),
+        document.getElementById("userApproval"),
         document.getElementById("revokeModal"),
         settingsDeleteModalElement,
         statementDeleteModalElement,

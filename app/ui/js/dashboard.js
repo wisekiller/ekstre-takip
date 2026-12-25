@@ -3,7 +3,7 @@ import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=20261
 import { initializeHistory } from "./dashboard/history.js?v=20261225-10";
 import { initializeLogs } from "./dashboard/logs.js?v=20261225-10";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=20261225-10";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=20261225-15";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=20261225-10";
 import {
     ACTIVE_JOB_STORAGE_KEY,
@@ -18,7 +18,7 @@ import {
     waitForJob,
 } from "./dashboard/jobs.js?v=20261225-10";
 import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=20261225-10";
+import { initializeSettings } from "./dashboard/settings.js?v=20261225-14";
 import {
     initializeSearch,
     paymentTooltip,
@@ -290,6 +290,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("diskUsed").textContent = formatBytes(data.used);
                 document.getElementById("diskFree").textContent = formatBytes(data.free);
                 document.getElementById("diskTotal").textContent = formatBytes(data.total);
+                document.getElementById("applicationSize").textContent =
+                    data.application_size == null ? "Bilgi alınamadı" : formatBytes(data.application_size);
                 document.getElementById("databaseSize").textContent = formatBytes(data.database_size);
                 document.getElementById("uploadsSize").textContent = formatBytes(data.uploads_size);
                 document.getElementById("uploadsPdfCount").textContent = Number(

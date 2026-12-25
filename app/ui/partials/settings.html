@@ -1,3 +1,23 @@
+{% macro password_pair(first, second, name, repeat_name, label) %}
+    {% for id, field, text, hint in [
+        (first, name, label, "En az " ~ settings.min_password_length ~ " karakter"),
+        (second, repeat_name, label ~ " Tekrar", "Şifreyi tekrar girin")
+    ] %}
+    <div class="mb-3">
+        <label class="form-label" for="{{ id }}">{{ text }}</label>
+        <div class="field-group">
+            <span class="field-icon" aria-hidden="true"><i class="bi bi-fingerprint"></i></span>
+            <input class="form-control" type="password" id="{{ id }}" aria-keyshortcuts="Alt+V" {% if field %}name="{{ field }}"{% endif %}
+                   minlength="{{ settings.min_password_length }}" required autocomplete="new-password" placeholder="{{ hint }}" aria-describedby="{{ first }}Rules">
+            <button class="password-toggle" type="button" data-password-target="{{ id }}" aria-label="Şifreyi göster" aria-pressed="false"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+        </div>
+    </div>
+    {% endfor %}
+    <div class="password-rules" id="{{ first }}Rules">
+        <div class="password-rule-item" data-length-rule><i class="bi bi-dash-circle"></i><span>En az {{ settings.min_password_length }} karakter uzunluğunda olmalı</span></div>
+        <div class="password-rule-item" data-match-rule><i class="bi bi-dash-circle"></i><span>Şifreler birbiriyle eşleşmeli</span></div>
+    </div>
+{% endmacro %}
 {% from "partials/filter_menu.html" import filter_menu %}
     <div class="modal fade" id="settingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
@@ -128,9 +148,7 @@
                                     <input type="hidden" name="csrf_token" value="{{ password_csrf_token }}">
                                     {% if password_error %}<div class="alert alert-danger mb-3" role="alert"><i class="bi bi-exclamation-circle me-2"></i>{% if password_error == 1 %}Yeni şifreler aynı olmalı ve en az {{ settings.min_password_length }} karakter içermeli.{% else %}Mevcut şifre hatalı.{% endif %}</div>{% endif %}
                                     <div class="mb-3"><label class="form-label" for="currentPassword">Mevcut Şifre</label><div class="field-group"><span class="field-icon"><i class="bi bi-key"></i></span><input class="form-control" type="password" id="currentPassword" aria-keyshortcuts="Alt+V" name="current_password" required autocomplete="current-password" placeholder="••••••••"><button class="password-toggle" type="button" tabindex="-1" data-password-target="currentPassword" title="Şifreyi Göster/Gizle"><i class="bi bi-eye-slash"></i></button></div></div>
-                                    <div class="mb-3"><label class="form-label" for="newPassword">Yeni Şifre</label><div class="field-group"><span class="field-icon"><i class="bi bi-fingerprint"></i></span><input class="form-control" type="password" id="newPassword" aria-keyshortcuts="Alt+V" name="new_password" minlength="{{ settings.min_password_length }}" required autocomplete="new-password" placeholder="En az {{ settings.min_password_length }} karakter"><button class="password-toggle" type="button" tabindex="-1" data-password-target="newPassword" aria-label="Şifreyi göster" title="Şifreyi göster"><i class="bi bi-eye-slash"></i></button></div></div>
-                                    <div class="mb-3"><label class="form-label" for="confirmPassword">Yeni Şifre Tekrar</label><div class="field-group"><span class="field-icon"><i class="bi bi-fingerprint"></i></span><input class="form-control" type="password" id="confirmPassword" aria-keyshortcuts="Alt+V" name="confirm_password" minlength="{{ settings.min_password_length }}" required autocomplete="new-password" placeholder="Yeni şifrenizi doğrulayın"><button class="password-toggle" type="button" tabindex="-1" data-password-target="confirmPassword" aria-label="Şifreyi göster" title="Şifreyi göster"><i class="bi bi-eye-slash"></i></button></div></div>
-                                    <div class="password-rules"><div class="password-rule-item" id="ruleMinLength"><i class="bi bi-dash-circle" id="ruleMinLengthIcon"></i><span>En az {{ settings.min_password_length }} karakter uzunluğunda olmalı</span></div><div class="password-rule-item" id="ruleMatch"><i class="bi bi-dash-circle" id="ruleMatchIcon"></i><span>Şifreler birbiriyle eşleşmeli</span></div></div>
+                                    {{ password_pair("newPassword", "confirmPassword", "new_password", "confirm_password", "Yeni Şifre") }}
                                 </div>
                                 <div class="settings-section-actions"><button type="submit" class="btn btn-modal-submit" id="btnSavePassword"><i class="bi bi-check2-circle me-1"></i>Şifreyi Güncelle</button></div>
                             </form>
@@ -162,6 +180,7 @@
                                                 <div>Kullanılan<strong id="diskUsed"></strong></div>
                                                 <div>Boş alan<strong id="diskFree"></strong></div>
                                                 <div>Toplam<strong id="diskTotal"></strong></div>
+                                                <div>Uygulama boyutu<strong id="applicationSize"></strong></div>
                                             </div>
                                             <div class="disk-path"><i class="bi bi-folder2-open me-1" aria-hidden="true"></i> İzlenen disk yolu <span id="diskPath"></span></div>
                                         </div>
@@ -191,6 +210,16 @@
         </div>
     </div>
     {% if is_admin %}
+    <div class="modal fade settings-confirm-modal" id="userApproval" aria-labelledby="userApprovalTitle" aria-describedby="userApprovalHelp" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6" id="userApprovalTitle"></h5></div>
+            <div class="modal-body" id="userApprovalHelp"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="button" class="btn btn-modal-submit" id="confirmUserAction"></button>
+            </div>
+        </div></div>
+    </div>
     <div class="modal fade settings-submodal" id="managedUserActionsModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
