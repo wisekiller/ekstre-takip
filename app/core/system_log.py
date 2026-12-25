@@ -22,6 +22,7 @@ EVENTS = {
     "stop": ("Uygulama", "Uygulama kapatılıyor."),
     "ready": ("Uygulama", "Arka plan servisleri hazır."),
     "database": ("Veritabanı", "Veritabanı hazır."),
+    "account_prepare_failed": ("Veritabanı", "Hesap verileri hazırlanamadı. Hesap atlandı."),
     "maintenance": ("Bakım", "Log bakımı tamamlandı."),
     "maintenance_error": ("Bakım", "Log bakımı tamamlanamadı. Yeniden denenecek."),
     "archive": ("Bakım", "Aylık ZIP arşivi oluşturuldu."),
@@ -74,6 +75,7 @@ PREFIXES = {
     "sqlalchemy": "Veritabanı",
 }
 ERRORS = {
+    "InvalidToken",
     "MailScanError",
     "PermanentMailError",
     "RetryableJobError",
@@ -168,6 +170,8 @@ def _checked(row):
 
 
 def _diagnostics(row, result):
+    if row.get("code") == "account_prepare_failed" and type(row.get("account_id")) is int:
+        result["account_id"] = row["account_id"]
     for key, allowed in (
         ("operation", OPERATIONS),
         ("reason", REASONS),

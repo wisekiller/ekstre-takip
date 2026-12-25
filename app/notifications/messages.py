@@ -1,17 +1,25 @@
 import json
 from datetime import timedelta
 
+from sqlalchemy.orm import object_session
 from sqlmodel import select
 
+from app.persistence.card_owners import active_card_owners
 from app.persistence.models import AppSetting, Statement
 from app.statements.validation import (
     bank_name_is_unknown,
+    card_label,
     format_date_display,
     format_money,
-    normalize_bank_name,
     statement_needs_review,
     statement_warning_list,
 )
+
+
+def _statement_label(statement):
+    # Bildirim ekstreyle birlikte kaydedilir. Yeni eşleme henüz commit edilmemiş olabilir.
+    owners = active_card_owners(object_session(statement))
+    return card_label(statement.bank_name, statement.card_last_4, owners)
 
 
 def _review_notice(statement):
@@ -19,7 +27,7 @@ def _review_notice(statement):
     name = (
         f"UID {uid}"
         if bank_name_is_unknown(statement.bank_name) and uid.isdigit()
-        else normalize_bank_name(statement.bank_name)
+        else _statement_label(statement)
     )
     if statement.total_debt is not None and statement.total_debt < 0:
         return f"💳 {name}\n⚠️ Kontrol Gerekli"
@@ -36,7 +44,7 @@ def new_statement_notification(
         message = _review_notice(statement)
     else:
         message = (
-            f"💳 Yeni ekstre eklendi\n\n{normalize_bank_name(statement.bank_name)}\n"
+            f"💳 Yeni ekstre eklendi\n\n{_statement_label(statement)}\n"
             f"Hesap kesim tarihi: {format_date_display(statement.statement_date)}\n"
             f"Son ödeme tarihi: {format_date_display(statement.due_date)}\n"
             f"Toplam borç: {format_money(statement.total_debt)}"
@@ -56,7 +64,7 @@ def scan_notification_entry(statement, needs_review):
     if needs_review:
         return _review_notice(statement)
     return (
-        f"💳 {normalize_bank_name(statement.bank_name)}\n"
+        f"💳 {_statement_label(statement)}\n"
         f"Hesap kesim tarihi: {format_date_display(statement.statement_date)}\n"
         f"Son ödeme tarihi: {format_date_display(statement.due_date)}\n"
         f"Toplam borç: {format_money(statement.total_debt)}"
@@ -102,8 +110,9 @@ def due_reminder_message(session, day):
     eligible = [row for row in statements if not statement_needs_review(row)]
     if not eligible:
         return None
+    owners = active_card_owners()
     entries = [
-        f"{normalize_bank_name(statement.bank_name)}\nSon ödeme tarihi: {format_date_display(statement.due_date)} ({dates[statement.due_date]})\n"
+        f"{card_label(statement.bank_name, statement.card_last_4, owners)}\nSon ödeme tarihi: {format_date_display(statement.due_date)} ({dates[statement.due_date]})\n"
         f"Toplam borç: {format_money(statement.total_debt)}"
         for statement in eligible
     ]

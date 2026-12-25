@@ -10,11 +10,10 @@ from fastapi.responses import Response
 from sqlalchemy import text
 from sqlmodel import select
 
-from app.core.account_settings import integration_settings
 from app.core.locking import file_lock
 from app.persistence.bank_catalog import read_catalog, store_bank
 from app.persistence.database import account_session
-from app.persistence.models import CardBankName, CardClosure, Statement
+from app.persistence.models import CardBankName, CardClosure, CardOwner, Statement
 from app.persistence.statement_files import queue_archive_refresh
 from app.statements.bank_logos import (
     MAX_LOGO_BYTES,
@@ -86,7 +85,7 @@ def _references(db):
     keys.update(db.exec(select(CardClosure.bank_key)))
     keys.update(db.exec(select(CardClosure.replacement_bank_key)))
     keys.update(bank_key(name) for name in db.exec(select(Statement.bank_name).distinct()))
-    keys.update(k.partition(":")[0] for k in integration_settings().get("card_owners", {}))
+    keys.update(db.exec(select(CardOwner.bank_key)))
     return keys
 
 

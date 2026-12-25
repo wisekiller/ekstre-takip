@@ -14,7 +14,7 @@
 #activityLogModal .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:14px;color:var(--muted);font-size:12px}
 #activityLogModal .pager{font-size:12px;color:var(--primary)}
 #activityLogModal .line{display:grid;grid-template-columns:94px 114px 135px 1fr 16px;align-items:center;min-height:49px;border-bottom:1px solid var(--border-light);padding:0 12px;font-size:12.5px;color:var(--text-secondary)}
-#activityLogModal .line.title{font-weight:600;min-height:36px;background:var(--table-head);border-radius:8px 8px 0 0;color:var(--muted);font-size:12px}
+#activityLogModal .line.title,.login-grid.login-head{font-weight:600;min-height:36px;background:var(--table-head);border-radius:8px 8px 0 0;color:var(--muted);font-size:12px}
 #activityLogModal .line time{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
 #activityLogModal .line .lev{display:inline-flex;align-items:center;gap:5px;width:max-content;line-height:22px;font-size:11px;font-weight:650;border-radius:6px;padding:0 8px}
 #activityLogModal .line .lev:before{content:'';background:currentColor;width:5px;height:5px;border-radius:50%}
@@ -30,6 +30,7 @@
 #activityLogModal .log-live-controls, #activityLogModal .log-tools{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 #activityLogModal .log-live-controls{margin-left:auto;gap:16px}
 #activityLogModal .log-tools{margin-bottom:16px}
+#activityLogModal .filter-reset i{font-size:18px;line-height:1}
 #activityLogModal .log-tools .top-search-box{flex:1 1 210px}
 #activityLogModal .filter-menu{--field-font-size:13px}
 #activityLogModal .detail .reason{margin-bottom:12px;overflow-wrap:anywhere}

@@ -56,6 +56,21 @@ def _upgrade(connection):
     for version, migrate in migrations:
         if version not in applied:
             migrate(connection)
+    _upgrade_legacy_catalog(connection, applied)
+    for version, migrate in ((26, _migrate_26), (27, _migrate_27)):
+        if version not in applied:
+            migrate(connection)
+    _upgrade_bank_catalog(connection, applied)
+    for version, migrate in ((32, _migrate_32), (33, _migrate_33), (34, _migrate_34)):
+        if version not in applied:
+            migrate(connection)
+    if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
+        raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
+    connection.commit()
+    connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+
+
+def _upgrade_legacy_catalog(connection, applied):
     if 24 not in applied or 25 not in applied:
         from app.statements.banks import migration_bank_catalog
 
@@ -64,17 +79,6 @@ def _upgrade(connection):
                 _migrate_24(connection)
             if 25 not in applied:
                 _migrate_25(connection)
-    if 26 not in applied:
-        _migrate_26(connection)
-    if 27 not in applied:
-        _migrate_27(connection)
-    _upgrade_bank_catalog(connection, applied)
-    if 32 not in applied:
-        _migrate_32(connection)
-    if connection.exec_driver_sql("PRAGMA foreign_key_check").first():
-        raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
-    connection.commit()
-    connection.exec_driver_sql("PRAGMA foreign_keys=ON")
 
 
 def _migrate_1(connection):
@@ -844,3 +848,26 @@ def _migrate_32(connection):
         sql("ALTER TABLE activitylog ADD COLUMN event_code VARCHAR")
     sql("CREATE INDEX IF NOT EXISTS ix_activitylog_code_time ON activitylog(event_code,created_at)")
     sql("INSERT INTO schema_migration(version, applied_at) VALUES (32,CURRENT_TIMESTAMP)")
+
+
+def _migrate_33(connection):
+    sql = connection.exec_driver_sql
+    existing = {row[1] for row in sql("PRAGMA table_info(authsession)")}
+    for field in ("public_id", "client_ip", "device"):
+        if field not in existing:
+            sql(f"ALTER TABLE authsession ADD COLUMN {field} VARCHAR")
+    sql("UPDATE authsession SET public_id=lower(hex(randomblob(16))) WHERE public_id IS NULL")
+    sql("CREATE UNIQUE INDEX IF NOT EXISTS ix_authsession_public_id ON authsession(public_id)")
+    if "device" not in {row[1] for row in sql("PRAGMA table_info(activitylog)")}:
+        sql("ALTER TABLE activitylog ADD COLUMN device VARCHAR")
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (33,CURRENT_TIMESTAMP)")
+
+
+def _migrate_34(connection):
+    # Hesap anahtarı gerektiren veri aktarımı hesap dizini hazırlandıktan sonra yapılır.
+    connection.exec_driver_sql("""CREATE TABLE IF NOT EXISTS cardowner (
+        bank_key VARCHAR NOT NULL, card_last_4 VARCHAR NOT NULL,
+        owner_name_encrypted VARCHAR NOT NULL, PRIMARY KEY (bank_key, card_last_4))""")
+    connection.exec_driver_sql(
+        "INSERT INTO schema_migration(version, applied_at) VALUES (34,CURRENT_TIMESTAMP)"
+    )

@@ -43,7 +43,7 @@ def active_session(cookie):
         return record
 
 
-def open_session(cookie, user, remember=False):
+def open_session(cookie, user, remember=False, *, client_ip=None, device=None):
     token = secrets.token_urlsafe(32)
     now = time.time()
     with Session(engine) as db:
@@ -55,6 +55,8 @@ def open_session(cookie, user, remember=False):
             AuthSession(
                 token_hash=session_hash(token),
                 user_id=user.id,
+                device=device,
+                client_ip=client_ip,
                 session_version=current.session_version,
                 last_activity=now,
                 expires_at=now + ABSOLUTE_SECONDS,

@@ -17,9 +17,9 @@ SECRET_FIELDS = {"gemini_api_key", "email_password", "telegram_bot_token"}
 PANEL_NAME_KEY = "global_panel_name"
 
 
-def _cipher(user_id: int):
+def account_cipher(user_id: int, purpose: str = "hesap"):
     secret = os.environ.get("INTEGRATION_ENCRYPTION_KEY") or SETTINGS.secret_key
-    key = hmac.new(secret.encode(), f"ekstre:hesap:{user_id}".encode(), hashlib.sha256).digest()
+    key = hmac.new(secret.encode(), f"ekstre:{purpose}:{user_id}".encode(), hashlib.sha256).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 
 
@@ -29,8 +29,9 @@ def integration_settings():
         with Session(engine) as db:
             record = db.get(AccountIntegration, actor.id)
             if record:
-                settings = json.loads(_cipher(actor.id).decrypt(record.encrypted_settings.encode()))
-                settings.setdefault("card_owners_enabled", bool(settings.get("card_owners")))
+                settings = json.loads(
+                    account_cipher(actor.id).decrypt(record.encrypted_settings.encode())
+                )
                 return _account_preferences(settings)
     result = {
         "gemini_api_key": "",
@@ -40,8 +41,6 @@ def integration_settings():
         "telegram_bot_token": "",
         "telegram_chat_id": "",
         "app_name": SETTINGS.app_name,
-        "card_owners": {},
-        "card_owners_enabled": False,
         **{key.lower(): value for key, value in EDITABLE_PARAMETER_DEFAULTS.items()},
     }
     if actor is None or actor.legacy:
@@ -53,8 +52,6 @@ def integration_settings():
             "telegram_chat_id",
         ):
             result[key] = getattr(SETTINGS, key)
-        result["card_owners"] = dict(SETTINGS.card_owners)
-        result["card_owners_enabled"] = bool(result["card_owners"])
         result["mail_folder"] = SETTINGS.mail_folder
         result.update(
             {
@@ -66,30 +63,13 @@ def integration_settings():
 
 
 def _account_preferences(settings):
+    if not isinstance(settings, dict):
+        raise TypeError("Geçersiz hesap ayarları.")
     # Eski hesaplarda açık bir tercih yoksa mevcut bağlantıyı koru.
     settings.setdefault(
         "telegram_enabled",
         bool(settings.get("telegram_bot_token") and settings.get("telegram_chat_id")),
     )
-    owners = settings.get("card_owners", {})
-    legacy = [card for card in owners if card.isdigit()]
-    if legacy:
-        from app.persistence.database import account_session
-        from app.persistence.models import Statement
-        from app.statements.banks import bank_key
-
-        if current_account.get() is None:
-            return settings
-        with account_session() as db:
-            pairs = db.exec(
-                select(Statement.card_last_4, Statement.bank_name)
-                .where(Statement.card_last_4.in_(legacy))
-                .distinct()
-            ).all()
-        for card in legacy:
-            keys = {bank_key(name) for suffix, name in pairs if suffix == card and bank_key(name)}
-            if len(keys) == 1:
-                owners.setdefault(f"{keys.pop()}:{card}", owners.pop(card))
     return settings
 
 
@@ -112,7 +92,7 @@ def save_integration_settings(values, *, panel_name: str | None = None):
     if not account:
         raise RuntimeError("Hesap oturumu gerekli.")
     encrypted = (
-        _cipher(account.id).encrypt(json.dumps(values, ensure_ascii=False).encode()).decode()
+        account_cipher(account.id).encrypt(json.dumps(values, ensure_ascii=False).encode()).decode()
     )
     with Session(engine) as db:
         record = db.get(AccountIntegration, account.id)
@@ -131,11 +111,6 @@ def save_integration_settings(values, *, panel_name: str | None = None):
 
 def account_clock(key: str):
     return time.fromisoformat(integration_settings()[key.lower()])
-
-
-def active_card_owners():
-    settings = integration_settings()
-    return settings["card_owners"] if settings["card_owners_enabled"] else {}
 
 
 def gemini_service_key():

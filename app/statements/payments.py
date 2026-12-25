@@ -5,7 +5,6 @@ from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from app.statements.banks import owner_key
 from app.statements.validation import bank_identity, format_money, is_valid_iso_date
 
 _NON_PAYMENT = re.compile(
@@ -91,9 +90,7 @@ def payments_for_cycle(previous, source, *, transferred=False, targets=None):
     return Decimal(cents) / 100 if cents is not None else None
 
 
-def month_payment_summary(
-    items, payments_by_object, card_owners, card_statuses, transferred_sources
-):
+def month_payment_summary(items, payments_by_object, card_statuses, transferred_sources):
     total = Decimal(0)
     paid, waiting, unknown = [], [], []
     statements = sorted(
@@ -107,32 +104,30 @@ def month_payment_summary(
     for item in statements:
         bank, bank_slug = bank_identity(item.bank_name)
         card = item.card_last_4
-        label = bank
-        if card:
-            saved_owner = item.bank_name.partition(f" (*{card} ")[2].removesuffix(")")
-            owner = card_owners.get(owner_key(item.bank_name, card)) or saved_owner
-            label = f"{bank} (*{card}{' ' + owner if owner else ''})"
+        suffix = ""
         item_key = id(item)
         amount = payments_by_object.get(item_key)
         card_status = card_statuses.get((bank_slug, card))
         source = transferred_sources.get(item_key)
         if source:
-            label += f" → {bank_identity(source.bank_name)[0]} (*{source.card_last_4})"
+            suffix = f" → {bank_identity(source.bank_name)[0]} (*{source.card_last_4})"
         if amount is not None and (amount or source):
             total += amount
-            paid.append((item.id, f"{label} · {format_money(amount)}"))
+            paid.append((item.id, bank, card, f"{suffix} · {format_money(amount)}"))
         elif amount is None:
             if item_key in payments_by_object:
-                unknown.append((item.id, label))
+                unknown.append((item.id, bank, card, suffix))
             elif card_status and card_status.status == "awaiting_replacement":
                 transfer = card_status.transfer
                 if (
                     bank_slug == transfer.bank_key
                     and (item.statement_date or "") >= transfer.previous_date
                 ):
-                    waiting.append((item.id, f"{label} → {bank} (*{transfer.target_last_4})"))
+                    waiting.append(
+                        (item.id, bank, card, f"{suffix} → {bank} (*{transfer.target_last_4})")
+                    )
             elif card_status is None or card_status.status == "awaiting_final_statement":
-                waiting.append((item.id, label))
+                waiting.append((item.id, bank, card, suffix))
 
     sections = [("Ödenen", paid), ("Ekstre bekleniyor", waiting), ("Ödeme bilgisi eksik", unknown)]
     return total, [(heading, rows) for heading, rows in sections if rows]

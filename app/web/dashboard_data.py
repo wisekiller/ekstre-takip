@@ -8,11 +8,11 @@ from sqlalchemy.orm import load_only
 from sqlmodel import func, select
 
 from app.core.account_scope import account_uploads_dir
-from app.core.account_settings import active_card_owners
+from app.persistence.card_owners import active_card_owners
 from app.persistence.models import Statement, StatementChange
 from app.persistence.statement_files import missing_sources
 from app.statements.bank_logos import bank_icon
-from app.statements.banks import bank_settings, owner_key, selectable_bank
+from app.statements.banks import bank_settings, selectable_bank
 from app.statements.card_status import closed_card_statuses
 from app.statements.money import as_tl
 from app.statements.payments import (
@@ -25,6 +25,7 @@ from app.statements.validation import (
     CREDIT_WARNING,
     MONTH_NAMES,
     bank_name_is_unknown,
+    card_owner_name,
     format_date_display,
     format_date_long,
     format_datetime_display,
@@ -58,6 +59,72 @@ def dashboard_statements(session):
             )
         )
     ).all()
+
+
+def year_statistics(session, year, today):
+    rows = [
+        row
+        for row in dashboard_statements(session)
+        if not statement_needs_review(row)
+        and is_valid_iso_date(row.statement_date)
+        and row.statement_date <= today.isoformat()
+    ]
+    years = sorted({int(row.statement_date[:4]) for row in rows}, reverse=True)
+    selected = year if year in years else (years[0] if years else today.year)
+    # Ödemeler sonraki yılın ilk ekstresinde de yer alabilir.
+    _, payments, _ = cycle_payments(rows, set(), closed_card_statuses(session))
+    months = [None] * 12
+    owners = active_card_owners(session)
+    banks = {}
+    missing = 0
+    for row in rows:
+        if int(row.statement_date[:4]) != selected:
+            continue
+        name, key = _bank_identity(row.bank_name)
+        owner = card_owner_name(row.bank_name, row.card_last_4, owners)
+        group = (key, owner)
+        if group not in banks:
+            banks[group] = {
+                "owner": owner,
+                "name": name,
+                "logo": bank_icon(key),
+                "count": 0,
+                "paid": None,
+                "missing": 0,
+                "cards": {},
+            }
+        bank = banks[group]
+        bank["count"] += 1
+        card = bank["cards"].setdefault(
+            row.card_last_4,
+            {
+                "number": row.card_last_4,
+                "owner": owner,
+                "missing": [],
+            },
+        )
+        amount = payments.get(id(row))
+        if amount is None:
+            missing += 1
+            bank["missing"] += 1
+            card["missing"].append(row.statement_date)
+            continue
+        cents = int(amount * 100)
+        index = int(row.statement_date[5:7]) - 1
+        months[index] = (months[index] or 0) + cents
+        bank["paid"] = (bank["paid"] or 0) + cents
+    for bank in banks.values():
+        bank["cards"] = list(bank["cards"].values())
+    known = [amount for amount in months if amount is not None]
+    return {
+        "years": years,
+        "year": selected,
+        "months": months,
+        "missing": missing,
+        "paid": sum(known) if known else None,
+        "total": sum(b["count"] for b in banks.values()),
+        "banks": sorted(banks.values(), key=lambda b: (-b["count"], b["name"], b["owner"])),
+    }
 
 
 def card_year_history(session, statement_id, today, last=None, count=12):
@@ -330,7 +397,7 @@ def _display_item(
         "replacement_card_last_4": card_status.transfer.target_last_4
         if card_status and card_status.transfer
         else None,
-        "card_owner": card_owners.get(owner_key(statement.bank_name, statement.card_last_4), ""),
+        "card_owner": card_owner_name(statement.bank_name, statement.card_last_4, card_owners),
         "raw_text": getattr(statement, "raw_text", None) or "",
         "file_missing": statement.source in missing,
         "review_date_message": review_date_message(statement)
@@ -447,7 +514,6 @@ def group_statements_by_month(
         payment_total, payment_sections = month_payment_summary(
             [item for item in items if id(item) not in review_items],
             payments_by_object,
-            card_owners,
             card_statuses,
             transferred_sources,
         )

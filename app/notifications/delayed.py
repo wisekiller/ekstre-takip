@@ -5,14 +5,16 @@ from datetime import date, datetime, timedelta
 from sqlmodel import select
 
 from app.core.config import TURKEY_TIMEZONE
+from app.persistence.card_owners import active_card_owners
 from app.persistence.models import Statement
+from app.statements.banks import delayed_key
 from app.statements.card_status import closed_card_statuses
 from app.statements.validation import (
     bank_identity,
     bank_name_is_unknown,
+    card_label,
     format_date_display,
     is_valid_iso_date,
-    normalize_bank_name,
     statement_warning_list,
 )
 
@@ -64,6 +66,7 @@ def get_delayed_mail_warnings(statements, *, now=None, card_statuses=None):
     cycles_by_card = _card_cycles(statements)
 
     warnings = {}
+    owners = active_card_owners()
     for (bank_key, card), cycles in cycles_by_card.items():
         received = sorted({cut for cut, _ in cycles})
         card_status = (card_statuses or {}).get((bank_key, card))
@@ -89,11 +92,10 @@ def get_delayed_mail_warnings(statements, *, now=None, card_statuses=None):
                 continue
 
             bank_name = statement.bank_name
-            if transfer:
-                bank_name = f"{bank_identity(bank_name)[0]} (*{transfer.target_last_4})"
-            key = f"delayed-mail:{bank_name}:{next_cut}"
+            target = transfer.target_last_4 if transfer else card
+            key = delayed_key(bank_name, target, next_cut)
             warnings[key] = {
-                "bank_name": normalize_bank_name(bank_name),
+                "bank_name": card_label(bank_name, target, owners),
                 "next_statement_date": format_date_display(next_cut),
                 "notification_key": key,
                 "target_month_key": next_cut[:7],

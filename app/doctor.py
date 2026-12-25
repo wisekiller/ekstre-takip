@@ -108,7 +108,7 @@ def mail_pdf():
 def database_checks(settings):
     from cryptography.fernet import InvalidToken
 
-    from app.core.account_settings import _cipher
+    from app.core.account_settings import account_cipher
     from app.persistence.database import engine, main_database_path
 
     path = main_database_path(engine)
@@ -127,7 +127,7 @@ def database_checks(settings):
         return False
     if row[1]:
         try:
-            integration = json.loads(_cipher(row[0]).decrypt(row[1].encode()))
+            integration = json.loads(account_cipher(row[0]).decrypt(row[1].encode()))
             if not isinstance(integration, dict) or not isinstance(
                 integration.get("gemini_api_key", ""), str
             ):

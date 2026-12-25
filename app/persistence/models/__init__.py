@@ -12,6 +12,7 @@ from app.persistence.models.job import BackgroundJob, ProcessedMail, ScheduledRu
 from app.persistence.models.statement import (
     CardBankName,
     CardClosure,
+    CardOwner,
     DashboardNotification,
     MonthPanel,
     ScanHistory,
@@ -34,6 +35,7 @@ __all__ = [
     "BackgroundJob",
     "CardBankName",
     "CardClosure",
+    "CardOwner",
     "DashboardNotification",
     "DelayedMailIgnore",
     "LoginAttempt",

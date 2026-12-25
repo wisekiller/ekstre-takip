@@ -1,9 +1,9 @@
 import { initializeReviewForms } from './dashboard/review.js?v=6';
 import { initializeStatementEditor } from './dashboard/statement_edit.js?v=5';
 import { initializeHistory } from './dashboard/history.js?v=1.2.2';
-import { initializeLogs } from './dashboard/logs.js?v=4';
+import { initializeLogs } from './dashboard/logs.js?v=6';
 import { apiRequest } from './api.js';
-import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261224-1';
+import { initializeAccountSettings } from './dashboard/account_settings.js?v=20261225-3';
 import { setButtonLoading, showAppFeedback, showSettingsToast } from './dashboard/feedback.js';
 import {
     ACTIVE_JOB_STORAGE_KEY, appendElapsedTime, createCompletionButton, forgetActiveJob,
@@ -11,9 +11,9 @@ import {
     renderResultItems, startAndWait, waitForJob,
 } from './dashboard/jobs.js?v=1.1.3';
 import { redirectWithFlash, saveScrollPosition } from './dashboard/navigation.js?v=20261211-6';
-import { initializeSettings } from './dashboard/settings.js?v=20261224-1';
-import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261224-1';
-import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.1';
+import { initializeSettings } from './dashboard/settings.js?v=20261225-7';
+import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from './dashboard/statements.js?v=20261225-3';
+import { initializeCardHistory } from './dashboard/card_history.js?v=1.2.3';
 import { initializeTelegramChat } from './dashboard/telegram.js?v=1.1.3';
 
 let pendingForm=null;
@@ -75,10 +75,12 @@ document.addEventListener("DOMContentLoaded",()=>{
         const backdrops=document.querySelectorAll(".modal-backdrop");
         if(backdrops.length)backdrops[backdrops.length-1].style.zIndex="1080";
     });
-    const setupTooltips=(root=document)=>root.querySelectorAll('[data-bs-toggle="tooltip"],[data-panel-tooltip]').forEach(element=>{
+    const hideTip=event=>bootstrap.Tooltip.getInstance(event.currentTarget)?.hide();
+    const setupTooltips=(root=document)=>(Array.isArray(root)?root:root.querySelectorAll('[data-bs-toggle="tooltip"],[data-panel-tooltip]')).forEach(element=>{
         bootstrap.Tooltip.getInstance(element)?.dispose();
         const content=element.querySelector(".month-payment-tooltip-template")?.content.firstElementChild;
-        const options={trigger:"hover focus",container:"body",customClass:"app-tooltip"};
+        // Satır yeniden çizildiğinde Bootstrap, kaldırılmış ipucunda geçiş bitişi beklememeli.
+        const options={trigger:"hover focus",container:"body",customClass:"app-tooltip",animation:root===document};
         if(element.id==="privacyToggle"){
             options.title=()=>element.getAttribute("aria-pressed")==="true"?"Hassas bilgileri göster":"Hassas bilgileri gizle";
             options.customClass+=" privacy-tooltip";
@@ -87,8 +89,8 @@ document.addEventListener("DOMContentLoaded",()=>{
         if(content)Object.assign(options,{
             html:true, title:()=>paymentTooltip(element,content), customClass:"app-tooltip month-payment-tooltip"
         });
-        const tooltip=bootstrap.Tooltip.getOrCreateInstance(element,options);
-        element.addEventListener("click",()=>tooltip.hide());
+        bootstrap.Tooltip.getOrCreateInstance(element,options);
+        element.addEventListener("click",hideTip);
     });
     setupTooltips();
     document.querySelectorAll(".year-filter-wrap .dropdown-item").forEach(item=>item.addEventListener("click",saveScrollPosition));

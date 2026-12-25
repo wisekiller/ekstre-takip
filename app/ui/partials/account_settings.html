@@ -48,33 +48,6 @@
                 </div>
                 <p class="small text-secondary mt-2 mb-0">Bağlantıyı kapattığınızda kayıtlı bilgileriniz korunur.</p>
             </div>
-            <div class="settings-option-row mt-3">
-                <div class="settings-option-icon"><i class="bi bi-credit-card"></i></div>
-                <div class="settings-option-copy"><strong>Kart sahipleri</strong><small>Kartlara verdiğiniz adları ekstre listesinde gösterir. Varsayılan olarak kapalıdır.</small></div>
-                <div class="form-check form-switch settings-option-switch">
-                    <input type="checkbox" class="form-check-input" id="cardOwnersEnabled" role="switch" aria-controls="cardOwnerEditor">
-                    <label class="visually-hidden" for="cardOwnersEnabled">Kart sahiplerini göster</label>
-                </div>
-            </div>
-            <div id="cardOwnerEditor" class="settings-option-editor" hidden>
-                <p class="small text-secondary mb-2">Bankayı seçin, kartın son dört hanesini ve adını girip artıya basın.</p>
-                <div id="cardOwnerRows" class="d-grid gap-2"></div>
-                <p id="cardOwnerError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>
-            </div>
-            <template id="cardOwnerRowTemplate">
-                <div class="card-owner-row">
-                    <div class="owner-bank-field">
-                        <span class="field-label">Banka</span>
-                        {{ bank_picker(owner=true) }}
-                    </div>
-                    <label><span class="field-label">Son 4 hane</span><input type="text" class="form-control" data-card-last4 inputmode="numeric" maxlength="4" placeholder="1234"></label>
-                    <label><span class="field-label">Kart adı</span><input type="text" class="form-control" data-card-owner maxlength="100" placeholder="Örnek: Aile kartı"></label>
-                    <div class="card-owner-actions">
-                        <button type="button" class="settings-inline-action cancel" data-remove-card aria-label="Kartı kaldır" title="Kartı kaldır"><i class="bi bi-trash" aria-hidden="true"></i></button>
-                        <button type="button" class="settings-inline-action save" data-add-card aria-label="Kartı ekle" title="Kartı ekle" disabled><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
-                    </div>
-                </div>
-            </template>
         </div>
         <div class="settings-section-actions"><button type="submit" id="saveIntegrations" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
     </form>

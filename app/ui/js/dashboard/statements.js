@@ -14,11 +14,15 @@ function expand(card, open){
 
 export function paymentTooltip(element,content){
     const card=element.closest(".month-card");
-    const visible=new Set([...card.querySelectorAll(".statement-row:not([hidden])")].map(row=>row.dataset.statementId));
+    const visible=new Map([...card.querySelectorAll(".statement-row:not([hidden])")].map(row=>[row.dataset.statementId,row]));
     const copy=content.cloneNode(true);
     for(const section of copy.querySelectorAll(".month-payment-tooltip-section")){
         for(const line of section.querySelectorAll("[data-payment-for]")){
-            if(!visible.has(line.dataset.paymentFor))line.remove();
+            const row=visible.get(line.dataset.paymentFor);
+            if(!row){line.remove();continue}
+            const name=row.querySelector(".card-owner")?.textContent;
+            const owner=line.querySelector("[data-payment-owner]");
+            if(owner&&name)owner.textContent=" "+name;
         }
         const count=section.querySelectorAll("[data-payment-for]").length;
         if(count)section.querySelector("strong span").textContent=count;
@@ -81,7 +85,7 @@ export function initializeSearch(input){
             field.focus();
         });
     }
-    document.addEventListener("integrations:updated",()=>{if(input.value)filter()});
+    document.addEventListener("card-owner:updated",()=>{if(input.value)filter()});
 }
 
 export function initializePrivacy(closeChat){

@@ -1,3 +1,4 @@
+{% from "partials/filter_menu.html" import filter_menu %}
     <div class="modal fade" id="settingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content settings-modal">
@@ -68,12 +69,6 @@
                                 <div id="parameterSettingsContent" hidden>
                                     <div id="editableParameterList" class="parameter-list"></div>
                                     <div class="parameter-actions"><button type="button" id="saveParameterSettingsBtn" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1"></i>Kaydet</button></div>
-                                    {% if is_admin %}
-                                    <div class="parameter-accordion mt-3">
-                                        <button type="button" class="settings-entry-button parameter-accordion-toggle collapsed" data-bs-toggle="collapse" data-bs-target="#readonlyParametersCollapse" aria-expanded="false" aria-controls="readonlyParametersCollapse"><span><i class="bi bi-shield-lock" aria-hidden="true"></i><span class="settings-entry-copy"><strong>Salt okunur</strong><small>Güvenlik açısından hassas değerler bu listede gösterilmez</small></span></span><i class="bi bi-chevron-down settings-entry-chevron" aria-hidden="true"></i></button>
-                                        <div class="collapse" id="readonlyParametersCollapse"><div class="parameter-accordion-body"><div id="readonlyParameterList" class="parameter-list readonly"></div></div></div>
-                                    </div>
-                                    {% endif %}
                                 </div>
                                 <div id="parameterSettingsError" class="alert alert-danger mb-0" hidden><i class="bi bi-exclamation-circle me-2"></i><span>Tercihler yüklenemedi.</span></div>
                             </div>
@@ -81,13 +76,15 @@
                         <section class="settings-section" data-settings-panel="database" hidden>
                             <div class="settings-section-heading"><span><i class="bi bi-collection"></i></span><div><strong>Kayıt Yönetimi</strong><small>Kartlarınızı, bankalarınızı ve ekstrelerinizi yönetin.</small></div></div>
                             <div class="settings-section-content">
-                                <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kartların durumunu ve kapanış zamanını görüntüleyin, banka eşlemelerini silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                                <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kart sahiplerini düzenleyin, kart durumlarını görüntüleyin ve banka eşlemelerini silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
                                 <button type="button" id="openBanks" class="settings-entry-button mt-3"><span><i class="bi bi-bank2"></i><span class="settings-entry-copy"><strong>Banka Yönetimi</strong><small>Yeni banka ekleyin, logoları ve ekstre tanıma ayarlarını düzenleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
                                 <button type="button" id="statementSettingsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-receipt"></i><span class="settings-entry-copy"><strong>Ekstre Yönetimi</strong><small>Seçtiğiniz ekstreleri PDF dosyalarıyla birlikte silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
                             </div>
                         </section>
                         <section class="settings-section" data-settings-panel="statistics" hidden>
-                            <div class="settings-section-heading"><span><i class="bi bi-bar-chart-line"></i></span><div><strong>İstatistikler</strong><small>Ekstre kayıtlarının yıl bazlı dağılımını görüntüleyin.</small></div></div>
+                            <div class="settings-section-heading"><span><i class="bi bi-bar-chart-line"></i></span><div><strong>İstatistikler</strong><small>Aylık ödemeleriniz ve ekstrelerinizin bankalara göre dağılımı.</small></div>
+                                <div class="ms-auto filter-toolbar" hidden id="statisticsYears">{{ filter_menu("statsYear","Yıl","calendar3",[("", "Yıl")]) }}</div>
+                            </div>
                             <div class="settings-section-content">
                                 <div id="statisticsLoading" class="statistics-loading"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>İstatistikler hazırlanıyor...</span></div>
                                 <div id="statisticsContent" class="settings-statistics" hidden></div>
@@ -95,8 +92,28 @@
                             </div>
                         </section>
                         <section class="settings-section settings-section-compact" data-settings-panel="security" hidden>
-                            <div class="settings-section-heading"><span><i class="bi bi-shield-lock"></i></span><div><strong>Şifre ve güvenlik</strong><small>Hesap şifrenizi güvenli şekilde güncelleyin.</small></div></div>
-                            <form action="/change-password" method="post" id="changePasswordForm">
+                            <div class="settings-section-heading"><span><i class="bi bi-shield-lock"></i></span>
+                                <div><strong>Şifre ve Güvenlik</strong><small>Açık oturumlarınızı yönetin ve hesabınıza yapılan girişleri inceleyin.</small></div>
+                                <button type="button" class="btn ms-auto account-control" id="editPassword" aria-expanded="false" aria-controls="changePasswordForm"><i class="bi bi-key"></i> Şifreyi değiştir</button>
+                            </div>
+                            <div class="security-content" id="securityOverview">
+                                <div class="security-heading"><h6>Aktif oturumlar <span id="sessionCount"></span></h6>
+                                    <button class="btn account-link" id="revokeOthers" hidden><i class="bi bi-box-arrow-right"></i> Diğer tüm oturumları kapat</button>
+                                </div>
+                                <div id="activeSessions" aria-live="polite"></div>
+                                <div class="security-heading history-heading">
+                                    <h6>Giriş hareketleri</h6>
+                                    <div class="filter-toolbar ms-auto d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="btn filter-reset" id="resetLogins" data-bs-toggle="tooltip" data-bs-title="Filtreleri sıfırla" aria-label="Giriş filtrelerini sıfırla"><i class="bi bi-arrow-counterclockwise"></i></button>
+                                        {% if is_admin %}<div id="loginUserFilter" hidden>{{ filter_menu("loginUser","Kullanıcı","person",[("", "Herkes")]) }}</div>{% endif %}
+                                        {{ filter_menu("loginStatus","Giriş durumu","funnel",[("all","Tümü"),("ok","Başarılı girişler"),("failed","Başarısız girişler")]) }}</div>
+                                    <button class="btn account-link" id="expandLogins" hidden>Tümünü gör</button>
+                                </div>
+                                <div class="login-grid login-head"><span>Durum</span><span>Kullanıcı</span><span>Cihaz ve tarayıcı</span><span>IP adresi</span><span>Tarih ve saat</span></div>
+                                <div id="loginEvents" aria-live="polite"></div>
+                                <nav class="security-pages" aria-label="Giriş hareketleri sayfaları" hidden></nav>
+                            </div>
+                            <form hidden action="/change-password" method="post" id="changePasswordForm">
                                 <div class="settings-section-content">
                                     <input type="hidden" name="csrf_token" value="{{ password_csrf_token }}">
                                     {% if password_error %}<div class="alert alert-danger mb-3" role="alert"><i class="bi bi-exclamation-circle me-2"></i>{% if password_error == 1 %}Yeni şifreler aynı olmalı ve en az {{ settings.min_password_length }} karakter içermeli.{% else %}Mevcut şifre hatalı.{% endif %}</div>{% endif %}
@@ -190,6 +207,24 @@
         </fieldset>
     </template>
     {% endif %}
+    <div class="modal fade settings-confirm-modal" id="passwordApproval" aria-labelledby="passwordApprovalTitle" aria-describedby="passwordApprovalHelp" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6" id="passwordApprovalTitle"><i class="bi bi-shield-lock me-2"></i>Şifreniz güncellensin mi?</h5></div>
+            <div class="modal-body" id="passwordApprovalHelp">Bu cihaz dahil tüm aktif oturumlarınız sonlandırılacak. Yeni şifrenizle tekrar giriş yapmanız gerekecek.</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-modal-cancel" id="cancelPasswordChange" data-bs-dismiss="modal">Geri dön</button>
+                <button type="button" class="btn btn-modal-submit" id="confirmPasswordChange">Onayla ve güncelle</button>
+            </div>
+        </div></div>
+    </div>
+    <div class="modal fade settings-confirm-modal" id="revokeModal" aria-labelledby="revokeTitle" aria-describedby="revokeHelp" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-box-arrow-right me-2"></i><span id="revokeTitle"></span></h5></div>
+            <div class="modal-body"><div id="revokeTarget"></div><p class="mt-3 mb-0" id="revokeHelp"></p></div>
+            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
+                <button type="button" class="btn btn-modal-danger" id="confirmRevoke">Oturumu kapat</button></div>
+        </div></div>
+    </div>
     {% macro settings_confirmation(modal_id, title, summary_id, confirm_id) %}
     <div class="modal fade settings-confirm-modal" id="{{ modal_id }}" aria-labelledby="{{ modal_id }}Title" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
@@ -211,10 +246,20 @@
         </div></div>
     </div>
     {% include "partials/banks.html" %}
+    <template id="cardOwnerCell">
+        <form class="owner-cell">
+            <span class="owner-name"></span>
+            <button class="btn settings-inline-action owner-edit" type="button" data-bs-toggle="tooltip" data-bs-title="Kart sahibini düzenle"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+            <input class="form-control" maxlength="100" autocomplete="off" hidden>
+            <button class="btn settings-inline-action save" type="submit" aria-label="Kart sahibini kaydet" data-bs-toggle="tooltip" data-bs-title="Kaydet" hidden><i class="bi bi-check-lg" aria-hidden="true"></i></button>
+            <button class="btn settings-inline-action cancel" type="button" aria-label="Vazgeç" data-bs-toggle="tooltip" data-bs-title="Vazgeç" hidden><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </form>
+    </template>
     <div class="modal fade settings-submodal" id="cardBankSettingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-credit-card-2-front me-2"></i>Kart Yönetimi</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-            <div class="modal-body p-0"><div id="cardBankSettingsPanel" class="settings-submodal-content"><div class="settings-sort-panel settings-mapping-columns" aria-label="Kart eşlemesi sıralaması"><span></span><button type="button" class="settings-sort-option active" data-settings-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option card-status-heading" data-settings-sort="status" aria-selected="false">Durum <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option card-date-heading" data-settings-sort="closed_at" aria-selected="false">Kapanış zamanı <i class="bi bi-arrow-down-up sort-icon"></i></button></div><div id="cardBankNameList"><div class="scan-empty">Kart eşlemeleri yükleniyor...</div></div></div></div>
+            <div class="modal-body p-0"><div id="cardBankSettingsPanel" class="settings-submodal-content">
+                <div class="settings-sort-panel settings-mapping-columns" aria-label="Kart sıralaması"><span></span><button type="button" class="settings-sort-option active" data-settings-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-settings-sort="owner" aria-selected="false">Kart sahibi <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option card-status-heading" data-settings-sort="status" aria-selected="false">Durum <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option card-date-heading" data-settings-sort="closed_at" aria-selected="false">Kapanış zamanı <i class="bi bi-arrow-down-up sort-icon"></i></button></div><div id="cardBankNameList"><div class="scan-empty">Kartlar yükleniyor…</div></div></div></div>
             <div class="modal-footer settings-data-footer"><div id="cardBankPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="deleteCardBankNamesBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button></div></div>
         </div></div>
     </div>
@@ -245,7 +290,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Eşlemeleri Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-                <div class="modal-body"><p class="mb-2">Aşağıdaki kart-banka eşlemeleri silinecek. Onaylıyor musunuz?</p><div id="settingsDeleteSummary" class="settings-save-summary"></div></div>
+                <div class="modal-body"><p class="mb-2">Seçili banka eşlemeleri silinecek. Kart sahibi adları korunacak. Onaylıyor musunuz?</p><div id="settingsDeleteSummary" class="settings-save-summary"></div></div>
                 <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmSettingsDeleteBtn" class="btn btn-modal-danger">Sil</button></div>
             </div>
         </div>

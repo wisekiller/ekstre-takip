@@ -248,6 +248,14 @@ html.escape-return :is(button, .btn, a, summary, [tabindex], [role="button"]):fo
     background-color:var(--input);
     box-shadow:none;
 }
+.filter-toolbar .filter-reset, .history-range .filter-reset {
+    --bs-btn-color:var(--muted);--bs-btn-bg:var(--input);--bs-btn-border-color:var(--border);
+    --bs-btn-hover-color:var(--primary);--bs-btn-hover-bg:var(--hover);--bs-btn-hover-border-color:var(--border);
+    --bs-btn-active-border-color:var(--border);--bs-btn-active-color:var(--primary);
+    width:var(--control-height);height:var(--control-height);flex:none;display:grid;place-items:center;padding:0;
+    border:var(--field-frame);border-radius:var(--field-radius);background:var(--input);color:var(--muted);font-size:14px
+}
+.filter-toolbar .filter-reset:focus:not(:focus-visible) {box-shadow:none}
 .filter-menu .dropdown-toggle {
     display:flex;align-items:center;justify-content:space-between;gap:8px;
     width:100%;min-height:var(--control-height);padding:0 var(--field-padding);

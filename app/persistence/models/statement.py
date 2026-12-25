@@ -63,6 +63,12 @@ class CardBankName(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class CardOwner(SQLModel, table=True):
+    bank_key: str = Field(primary_key=True)
+    card_last_4: str = Field(primary_key=True)
+    owner_name_encrypted: str
+
+
 class CardClosure(SQLModel, table=True):
     bank_key: str = Field(primary_key=True)
     card_last_4: str = Field(primary_key=True)

@@ -26,6 +26,7 @@
                             <i class="bi bi-x-lg" aria-hidden="true"></i>
                         </button>
                     </div>
+                    <button type="button" class="btn filter-reset" data-reset-logs data-bs-toggle="tooltip" data-bs-title="Filtreleri sıfırla" aria-label="Log filtrelerini sıfırla"><i class="bi bi-arrow-counterclockwise"></i></button>
                     {{ filter_menu("category", "İşlem türü", "funnel", activity_categories|default([("all","Tüm işlemler")])) }}
                     {% if is_admin %}
                     {{ filter_menu("level", "Seviye", "funnel", [("", "Tüm seviyeler")] + log_levels|default([])|list, true) }}

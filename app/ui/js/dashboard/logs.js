@@ -37,6 +37,7 @@ function details(record) {
     const fields=element("div","detail-fields");
     const values=[
         ["İşlem",record.operation],["HTTP durumu",record.http_status],
+        ["Hesap kimliği",record.account_id],
         ["Yeniden deneme",record.retry_after_seconds!=null?record.retry_after_seconds+" sn":null],
         ["Hata türü",record.error],["İş kimliği",record.job?.slice(0,8)],
         ["Deneme",record.attempt && (record.maximum?record.attempt+" / "+record.maximum:record.attempt)],
@@ -250,6 +251,17 @@ export function initializeLogs() {
         more.hidden=true;
         if(search.value)timer=setTimeout(load,300);
         else load();
+    });
+    find("[data-reset-logs]").addEventListener("click",()=>{
+        for(const menu of modal.querySelectorAll(".filter-menu:not([hidden])")){
+            setFilterValue(menu,menu.querySelector("[data-value]").dataset.value);
+        }
+        search.value="";
+        dates.forEach(input=>input.value="");
+        ranges.delete(system);
+        find("[data-dates]").hidden=true;
+        updateLive();
+        load();
     });
     more.addEventListener("click",()=>{pause();load("more")});
     live?.addEventListener("click",()=>{

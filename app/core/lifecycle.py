@@ -64,7 +64,7 @@ from app.persistence.statement_files import (
     relative_source,
 )
 from app.statements.management import process_single_pdf_file
-from app.statements.validation import normalize_bank_name, safe_json_dict
+from app.statements.validation import card_label, safe_json_dict
 
 WORKER_STOP = threading.Event()
 WORKER_THREADS = []
@@ -152,7 +152,7 @@ def _process_upload(payload, token):
                     "saved_result": {
                         "status": "added",
                         "statement_id": statement.id,
-                        "bank_name": normalize_bank_name(statement.bank_name),
+                        "bank_name": card_label(statement.bank_name, statement.card_last_4),
                         "statement_date": statement.statement_date,
                         "total_debt": float(statement.total_debt)
                         if statement.total_debt is not None

@@ -10,7 +10,9 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
+from cryptography.fernet import InvalidToken
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import load_only
 from sqlmodel import select
 
@@ -22,9 +24,9 @@ from app.core.account_scope import (
     legacy_account_uploads_dir,
     migrate_account_directory,
 )
-from app.core.account_settings import active_card_owners
 from app.core.locking import file_lock
 from app.persistence.archive_naming import alternatives, archive_names, name_key, upload_name
+from app.persistence.card_owners import active_card_owners
 from app.persistence.database import GlobalSession, Session
 from app.persistence.models import AppUser, BackgroundJob, Statement, StatementFileOperation
 
@@ -205,6 +207,11 @@ def queue_archive_refresh(session):
 
 
 def queue_statement_archive(session, uploads_dir, statement):
+    from app.persistence.card_migration import resolve_pending_owner
+    from app.statements.validation import statement_needs_review
+
+    if statement.card_last_4 and not statement_needs_review(statement):
+        resolve_pending_owner(session, statement.card_last_4)
     if statement.source:
         source = get_valid_file_path(uploads_dir, statement.source)
         if source:
@@ -441,6 +448,24 @@ def process_statement_file_operations(engine, uploads_dir, *, strict=False):
 def prepare_account_archive(engine, *, strict=True):
     with file_lock("schema"):
         migrate_account_directory()
+    try:
+        _prepare_account_data(engine, strict=strict)
+    except (InvalidToken, ValueError, TypeError, SQLAlchemyError, OSError):
+        if strict:
+            raise
+        logging.getLogger(__name__).exception(
+            "Hesap verileri hazırlanamadı.",
+            extra={
+                "event_code": "account_prepare_failed",
+                "safe_fields": {"account_id": current_account.get().id},
+            },
+        )
+
+
+def _prepare_account_data(engine, *, strict):
+    from app.persistence.card_migration import migrate_card_data
+
+    migrate_card_data()
     directory = account_uploads_dir()
     with Session(engine) as session:
         for job in session.exec(

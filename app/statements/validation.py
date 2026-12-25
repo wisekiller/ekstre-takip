@@ -5,7 +5,7 @@ import unicodedata
 from datetime import UTC, date
 from decimal import Decimal
 
-from app.core.account_settings import active_card_owners
+from app.core.account_scope import current_account
 from app.core.config import TURKEY_TIMEZONE
 from app.statements.banks import bank_key, bank_settings, owner_key, statement_bank
 from app.statements.money import as_tl, to_kurus
@@ -211,15 +211,29 @@ def bank_identity(bank_name: str | None) -> tuple[str, str]:
     return name or "-", bank_key(name) or re.sub(r"[^a-z0-9-]", "", name.casefold())
 
 
+def card_owner_name(bank_name, card, owners):
+    if not card:
+        return ""
+    actor = current_account.get()
+    return owners.get(owner_key(bank_name, card)) or (actor.username if actor else "")
+
+
+def card_label(bank_name, card, owners=None):
+    from app.persistence.card_owners import active_card_owners
+
+    if not card:
+        return normalize_bank_name(bank_name or "Bilinmiyor")
+    base = bank_identity(bank_name)[0]
+    owner = card_owner_name(bank_name, card, active_card_owners() if owners is None else owners)
+    return f"{base} (*{card}{' ' + owner if owner else ''})"
+
+
 def format_card_display_name(bank_name: str, card_last_4: str | None = None) -> str:
     bank_name = normalize_bank_name(bank_name or "Bilinmiyor")
     if not card_last_4:
         return bank_name
-    base_name = (bank_name or "Bilinmiyor").split(" (*", 1)[0]
-    owners = active_card_owners()
-    owner = owners.get(owner_key(bank_name, card_last_4))
-    owner_suffix = f" {owner}" if owner else ""
-    return f"{base_name} (*{card_last_4}{owner_suffix})"
+    # Numara ayrı alanda, sahip adı hesap veritabanında saklanır.
+    return bank_name.partition(" (*")[0]
 
 
 def bank_name_is_unknown(bank_name: str | None) -> bool:

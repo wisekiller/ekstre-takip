@@ -23,9 +23,37 @@ def get_client_ip(request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def device_label(request):
+    # Ham tarayıcı başlığını saklamadan tanınabilen platform ve tarayıcıyı göster.
+    agent = request.headers.get("user-agent", "").lower()[:1024]
+    platforms = (
+        ("ipad", "iPad"),
+        ("iphone", "iPhone"),
+        ("android", "Android"),
+        ("windows", "Windows"),
+        ("macintosh", "macOS"),
+        ("linux", "Linux"),
+    )
+    browsers = (
+        ("edg", "Edge"),
+        ("opr/", "Opera"),
+        ("samsungbrowser/", "Samsung Internet"),
+        ("firefox/", "Firefox"),
+        ("fxios/", "Firefox"),
+        ("crios/", "Chrome"),
+        ("chrome/", "Chrome"),
+        ("safari/", "Safari"),
+    )
+    parts = [
+        next((label for key, label in group if key in agent), "") for group in (platforms, browsers)
+    ]
+    return " · ".join(filter(None, parts)) or "Bilinmiyor"
+
+
 def log_entry(code, details="", *, username=None, request=None):
     return ActivityLog(
         event_code=code,
+        device=device_label(request) if request and code in {"login.ok", "login.failed"} else None,
         action=EVENTS[code][1],
         details=summary(details),
         username=(username or "Sistem")[:100],

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
-from sqlalchemy import and_, delete
+from sqlalchemy import delete
 from sqlmodel import func, select
 from starlette.concurrency import run_in_threadpool
 
@@ -13,7 +13,6 @@ from app.core.account_settings import (
     save_integration_settings,
 )
 from app.core.config import (
-    DEFAULTS,
     EDITABLE_PARAMETER_DEFAULTS,
     SETTINGS,
     ConfigurationError,
@@ -22,30 +21,32 @@ from app.core.locking import file_lock
 from app.integrations.telegram import telegram_notifications_enabled
 from app.notifications.messages import reminder_days
 from app.persistence.activity import log_application_activity as write_activity_log
-from app.persistence.activity import login_failure
-from app.persistence.activity_events import setting_detail
+from app.persistence.activity_events import setting_detail, summary
+from app.persistence.card_migration import resolve_pending_owner
+from app.persistence.card_owners import active_card_owners, set_owner, verified_cards
 from app.persistence.database import Session, engine
 from app.persistence.models import (
-    ActivityLog,
     AppSetting,
     CardBankName,
     CardClosure,
     NotificationOutbox,
     Statement,
 )
+from app.persistence.statement_files import queue_archive_refresh
 from app.statements.bank_logos import bank_icon
 from app.statements.card_status import closed_card_statuses
 from app.statements.management import delete_statements_locked
 from app.statements.validation import (
+    bank_identity,
+    card_owner_name,
     format_datetime_display,
-    is_valid_iso_date,
-    normalize_bank_name,
-    statement_needs_review,
 )
-from app.web.dependencies import CsrfCheck, PageLogin
+from app.web.dashboard_data import year_statistics
+from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin
 from app.web.schemas import (
     AccountSettingsRequest,
     CardBankDeleteRequest,
+    CardOwnerRequest,
     ParameterSettingsRequest,
     StatementDeleteRequest,
 )
@@ -77,6 +78,72 @@ def _settings_page(session, model, query, page, all_records, page_size=10):
     return records, current_page, pages, total
 
 
+def _protected_mappings(session, verified):
+    protected = dict.fromkeys(verified, "Bu kartın doğrulanmış ekstreleri var.")
+    for closure in session.exec(select(CardClosure)):
+        protected[f"{closure.bank_key}:{closure.card_last_4}"] = "Bu kartın kapanış kaydı var."
+        if closure.replacement_bank_key and closure.replacement_card_last_4:
+            target = f"{closure.replacement_bank_key}:{closure.replacement_card_last_4}"
+            protected[target] = "Bu kart ekstre aktarımında kullanılıyor."
+    return protected
+
+
+def _card_rows(session):
+    verified = verified_cards(session)
+    protected = _protected_mappings(session, verified)
+    owners = active_card_owners()
+    statuses = closed_card_statuses(session)
+    # Eşlemesi silinen kartı göstermeye devam et, silinen eşlemeyi yeniden oluşturma.
+    mappings = {
+        f"{row.bank_key}:{row.card_last_4}": row for row in session.exec(select(CardBankName))
+    }
+    cards = verified.copy()
+    for key, row in mappings.items():
+        cards.setdefault(key, (bank_identity(row.bank_name)[0], row.bank_key, row.card_last_4))
+    for key, (bank, slug, card) in cards.items():
+        record = mappings.get(key)
+        status = statuses.get((slug, card))
+        closed = status.closed_at if status else None
+        yield {
+            "id": record.id if record else None,
+            "key": key,
+            "card_last_4": card,
+            "bank_name": bank,
+            "bank_icon": bank_icon(slug),
+            "editable": key in verified,
+            "delete_blocked": protected.get(key),
+            "owner": card_owner_name(bank, card, owners) if key in verified else "",
+            "status": status.status if status else "active",
+            "closed_date": format_datetime_display(closed) if closed else None,
+            "closed_at_sort": closed.isoformat() if closed else "",
+        }
+
+
+@router.post("/settings/card-bank-names/owner")
+def update_card_owner(body: CardOwnerRequest, request: Request, _: ApiLogin, csrf: CsrfCheck):
+    key = body.key
+    name = body.owner.strip()
+    username = current_account.get().username
+    with file_lock("pdf-processing"), Session(engine) as session:
+        card = verified_cards(session, key.rpartition(":")[2]).get(key)
+        if not card:
+            raise HTTPException(400, "Bu kart için doğrulanmış ekstre bulunamadı.")
+        owners = active_card_owners()
+        if body.previous is not None and body.previous != owners.get(key, username):
+            raise HTTPException(
+                409, "Kart sahibi değişti. Kart Yönetimi’ni yeniden açıp güncel adı kontrol edin."
+            )
+        custom = name if name and name != username else None
+        if owners.get(key) == custom:
+            return {"owner": custom or username}
+        resolve_pending_owner(session, card[2], discard=True)
+        set_owner(session, card[1], card[2], custom)
+        queue_archive_refresh(session)
+        session.commit()
+    write_activity_log("card.owner", summary(card[0], f"•••• {card[2]}"), request)
+    return {"owner": custom or username}
+
+
 @router.get("/settings/card-bank-names")
 def card_bank_names(
     sort_by: str = "id",
@@ -86,51 +153,34 @@ def card_bank_names(
     *,
     _: PageLogin,
 ):
-    order = _settings_sort_order(
-        sort_by,
-        direction,
-        {
-            "id": CardBankName.id,
-            "bank": func.lower(CardBankName.bank_name),
-            "card": CardBankName.card_last_4,
-            "status": CardClosure.bank_key.is_not(None),
-            "closed_at": CardClosure.closed_at,
-        },
-        CardBankName.id,
-    )
-    query = select(CardBankName)
-    if sort_by in ("status", "closed_at"):
-        query = query.outerjoin(
-            CardClosure,
-            and_(
-                CardClosure.bank_key == CardBankName.bank_key,
-                CardClosure.card_last_4 == CardBankName.card_last_4,
-            ),
-        )
-    if sort_by == "closed_at":
-        order = (CardClosure.closed_at.is_(None), *order)
+    fields = {
+        "id": "id",
+        "bank": "bank_name",
+        "card": "card_last_4",
+        "owner": "owner",
+        "status": "status",
+        "closed_at": "closed_at_sort",
+    }
+    if sort_by not in fields or direction not in {"asc", "desc"} or page < 1:
+        raise HTTPException(400, "Geçersiz sıralama veya sayfa.")
     with Session(engine) as session:
-        records, page, pages, total = _settings_page(
-            session, CardBankName, query.order_by(*order), page, all_records
-        )
-        statuses = closed_card_statuses(session)
-    items = []
-    for record in records:
-        card_status = statuses.get((record.bank_key, record.card_last_4))
-        closed_at = card_status.closed_at if card_status else None
-        items.append(
-            {
-                "id": record.id,
-                "card_last_4": record.card_last_4,
-                "bank_name": normalize_bank_name(record.bank_name),
-                "bank_icon": bank_icon(record.bank_key),
-                "status": card_status.status if card_status else "active",
-                "closed_date": format_datetime_display(closed_at) if closed_at else None,
-                "closed_at_sort": closed_at.isoformat() if closed_at else "",
-            }
-        )
+        items = sorted(_card_rows(session), key=lambda row: row["id"] or 0, reverse=True)
+    field = fields[sort_by]
+    if sort_by == "id":
+        if direction == "asc":
+            items.reverse()
+    else:
+        items.sort(key=lambda row: row[field].casefold(), reverse=direction == "desc")
+        if sort_by == "closed_at":
+            items.sort(key=lambda row: not row[field])
+    total = len(items)
+    pages = max(1, (total + 9) // 10)
+    page = min(page, pages)
+    if not all_records:
+        items = items[(page - 1) * 10 : page * 10]
     return {
         "items": items,
+        "default_owner": current_account.get().username,
         "sort_by": sort_by,
         "direction": direction,
         "page": page,
@@ -173,12 +223,14 @@ def statement_settings(
         "items": [
             {
                 "id": record[0],
-                "bank_name": normalize_bank_name(record[1]),
+                "bank_name": bank,
+                "bank_icon": bank_icon(slug) if slug else "",
                 "card_last_4": record[2] or "-",
                 "created_at": format_datetime_display(record[3]),
                 "created_at_sort": record[3].isoformat() if record[3] else "",
             }
             for record in records
+            for bank, slug in [bank_identity(record[1])]
         ],
         "sort_by": sort_by,
         "direction": direction,
@@ -213,48 +265,9 @@ def _delete_records(body, request):
 
 
 @router.get("/settings/statistics")
-def settings_statistics(_: PageLogin):
+def settings_statistics(_: PageLogin, year: int | None = None):
     with Session(engine) as session:
-        statements = session.exec(select(Statement)).all()
-        older = session.get(AppSetting, "last_expired_login")
-        failed_login = session.exec(
-            select(ActivityLog).where(login_failure()).order_by(ActivityLog.created_at.desc())
-        ).first()
-    totals_by_year = {}
-    review_required = 0
-    for statement in statements:
-        if statement_needs_review(statement):
-            review_required += 1
-            continue
-        year = None
-        if is_valid_iso_date(statement.statement_date):
-            year = statement.statement_date[:4]
-        elif is_valid_iso_date(statement.due_date):
-            year = statement.due_date[:4]
-        elif statement.created_at:
-            year = str(statement.created_at.year)
-        if year:
-            totals_by_year[year] = totals_by_year.get(year, 0) + 1
-    years = [
-        {"year": year, "total": totals_by_year[year]}
-        for year in sorted(totals_by_year, reverse=True)
-    ]
-    return {
-        "total": sum(totals_by_year.values()),
-        "review_required": review_required,
-        "years": years,
-        "last_failed_login": (
-            {
-                "attempted_at": format_datetime_display(failed_login.created_at),
-                "username": failed_login.username or "-",
-                "client_ip": failed_login.client_ip or "-",
-            }
-            if failed_login
-            else (
-                {"attempted_at": older.value, "username": "-", "client_ip": "-"} if older else None
-            )
-        ),
-    }
+        return year_statistics(session, year, datetime.now(SETTINGS.timezone).date())
 
 
 @router.post("/settings/account")
@@ -333,12 +346,10 @@ def _parameter_settings_payload():
         {
             "label": "Zaman dilimi",
             "value": SETTINGS.timezone_name,
-            "default": DEFAULTS["APP_TIMEZONE"],
         },
         {
             "label": "Mail sunucusu",
             "value": f"{SETTINGS.imap_server}:{SETTINGS.imap_port}",
-            "default": f"{DEFAULTS['IMAP_SERVER']}:{DEFAULTS['IMAP_PORT']}",
         },
     ]
     return {
@@ -409,8 +420,13 @@ async def delete_card_bank_names(
 
 def _delete_mappings(body, request):
     cards = body.cards
-    with Session(engine) as session:
+    with file_lock("pdf-processing"), Session(engine) as session:
+        protected = _protected_mappings(session, verified_cards(session))
         records = session.exec(select(CardBankName).where(CardBankName.id.in_(cards))).all()
+        for record in records:
+            reason = protected.get(f"{record.bank_key}:{record.card_last_4}")
+            if reason:
+                raise HTTPException(409, f"{reason} Seçilen eşlemeler silinmedi.")
         for record in records:
             session.delete(record)
         session.commit()

@@ -22,11 +22,12 @@ from app.persistence.models import (
     NotificationOutbox,
     Statement,
 )
-from app.statements.banks import bank_key, statement_bank
+from app.statements.banks import bank_key, delayed_key, statement_bank
 from app.statements.money import as_tl, to_kurus
 from app.statements.payments import payments_from_extraction
 from app.statements.validation import (
     DATE_LABELS,
+    card_label,
     extract_labeled_card_last4,
     extract_labeled_card_last4_details,
     extract_labeled_total_debt_details,
@@ -582,9 +583,10 @@ def _save_new_statement(
         if previous_error:
             session.delete(previous_error)
         if previous_statement and previous_statement.next_statement_date:
-            resolved_delay_key = (
-                f"delayed-mail:{previous_statement.bank_name}:"
-                f"{previous_statement.next_statement_date[:10]}"
+            resolved_delay_key = delayed_key(
+                previous_statement.bank_name,
+                previous_statement.card_last_4,
+                previous_statement.next_statement_date[:10],
             )
             ignored_delay = session.get(DelayedMailIgnore, resolved_delay_key)
             if ignored_delay:
@@ -611,7 +613,7 @@ def _save_new_statement(
     return {
         "status": "added",
         "statement_id": statement.id,
-        "bank_name": bank_display_name,
+        "bank_name": card_label(bank_name, card_last_4),
         "statement_date": statement_date,
         "total_debt": float(total_debt) if total_debt is not None else None,
         "needs_review": bool(extraction_warnings),
@@ -763,7 +765,7 @@ def _recover_existing(session, deps, existing_hash, file_path, cancel_event):
         _remove_temporary_file(deps, file_path)
     return {
         "status": "duplicate",
-        "bank_name": normalize_bank_name(existing_hash.bank_name),
+        "bank_name": card_label(existing_hash.bank_name, existing_hash.card_last_4),
         "message": "Kayıtlı ekstrenin ödeme bilgileri güncellendi."
         if payments_added
         else "Ekstre zaten kayıtlı.",

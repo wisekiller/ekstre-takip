@@ -218,7 +218,7 @@
 .welcome-panel p {font-size:15px}
 .welcome-panel small {font-size:12px}
 .welcome-icon {font-size:32px; color:var(--primary)}
-#reminderDays .btn {border-radius:8px; font-size:13px; min-height:36px; display:inline-flex; align-items:center; gap:5px}
+#reminderDays .btn {--bs-btn-active-bg:var(--switch-on);--bs-btn-active-border-color:var(--switch-on);border-radius:8px; font-size:13px; min-height:36px; display:inline-flex; align-items:center; gap:5px}
 #reminderDays .btn-check:not(:checked)+.btn {color:var(--text-secondary); border-color:var(--bs-border-color)}
 #reminderDays .btn i {display:grid; place-items:center; width:14px; height:14px}
 #reminderDays .btn-check:not(:checked)+.btn i::before {
@@ -248,23 +248,16 @@
 .history-identity .history-icon {
     color:var(--primary); background:rgba(var(--bs-primary-rgb),.12);
 }
-.history-range {display:flex; align-items:center; gap:6px; min-width:0}
-#historyReset {flex:none; width:36px; height:40px; padding:0; border:0; color:var(--text-secondary); font-size:18px}
-#historyReset:not([hidden]),#historyReset .bi,#historyRange .bi {display:grid; place-items:center; line-height:1}
-#historyReset .bi::before,#historyRange .bi::before {display:block; vertical-align:middle}
-#historyReset:disabled {opacity:.45}
-#historyReset:is(:hover,:focus-visible) {background:var(--hover); color:var(--primary)}
-#historyRange:not([hidden]) {
-    display:flex; align-items:center; gap:10px; min-height:40px; max-width:100%; font-size:14px;
-    background:var(--input); border:1px solid var(--border); border-radius:10px; color:var(--text-secondary);
-}
-#historyRange .bi {color:inherit}
-#historyRange:is(:hover,:focus-visible,[aria-expanded="true"]) {border-color:var(--primary)}
-#historyRange:is(:hover,:focus-visible,[aria-expanded="true"]) .bi {color:var(--primary)}
+.history-range {--control-height:34px;display:flex;align-items:center;gap:6px;min-width:0}
+#historyReset:not([hidden]),#historyReset .bi,#historyRange .bi {display:grid;place-items:center;line-height:1}
+#historyReset .bi::before,#historyRange .bi::before {display:block;vertical-align:middle}
+#historyRange:not([hidden]) {width:auto;max-width:100%;padding-inline:11px;font-size:12px;white-space:nowrap}
+#historyRange[hidden],#historyReset[hidden] {display:none}
+#historyRange:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
 #historyPicker {
     width:560px; max-height:max(120px,calc(100dvh - 210px)); overflow-y:auto;
     --bs-dropdown-spacer:6px; color:var(--text); background:var(--card);
-    border:1px solid var(--border); border-radius:14px;
+    border:1px solid var(--border); border-radius:var(--field-radius);
 }
 #historyMonths {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px}
 #historyMonths>div {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; text-align:center}
@@ -272,7 +265,7 @@
 #historyPicker .btn {color:var(--text-secondary); min-height:34px; min-width:34px; border-radius:8px}
 #historyPicker .btn.in-range {color:var(--primary); background:rgba(var(--bs-primary-rgb),.12)}
 #historyPicker .btn:hover {background:var(--hover); border-color:var(--border)}
-#historyPicker .btn[aria-pressed="true"] {color:white; background:#2563eb}
+#historyPicker .btn[aria-pressed="true"] {color:var(--bs-dropdown-link-active-color); background:var(--bs-dropdown-link-active-bg);font-weight:650}
 #historyPicker .btn:disabled {opacity:.4}
 #historyPicker .btn:focus-visible {outline:2px solid var(--primary); outline-offset:1px}
 #historyPrompt {color:var(--muted)}
@@ -309,15 +302,18 @@
     --bs-btn-active-border-color:transparent;
     display:grid; place-items:center; width:36px; height:32px; color:var(--muted); font-size:16px; border-radius:7px;
 }
+.history-views.history-metric .btn {width:auto;padding-inline:10px;font-size:12px;font-weight:600}
 .history-views .btn:hover {background:var(--hover); color:var(--text)}
 .history-views .btn[aria-pressed="true"] {background:rgba(var(--bs-primary-rgb),.16); color:var(--primary)}
 .history-views .btn:focus-visible {outline:2px solid var(--primary)}
 .history-plot {
     --chart-ease:cubic-bezier(.22,1,.36,1);
-    position:relative; margin:30px 0 42px; min-width:0;
+    position:relative; margin:30px 0 42px var(--axis-space,52px); min-width:0;
     background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),var(--border-light) 0 25%);
     border-bottom:1px solid var(--border);
 }
+#historyAxis {position:absolute;inset:0 100% 0 auto;pointer-events:none}
+#historyAxis span {position:absolute;right:8px;white-space:nowrap;transform:translateY(-50%);color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
 #historyBars {
     position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
     height:clamp(128px,21vh,208px);
@@ -386,7 +382,7 @@
 @media(max-width:575.98px){
     #historyMonths {grid-template-columns:1fr}
     #historyPicker {width:min(100%,340px)}
-    #historyRange:not([hidden]) {padding-inline:10px; gap:4px; font-size:13px}
+    #historyRange:not([hidden]) {padding-inline:8px; gap:4px}
     #historyPicker .btn {font-size:12px; padding-inline:2px}
     #historyPrompt {font-size:12px}
     .history-icon {width:36px; height:36px; font-size:18px}
@@ -396,6 +392,7 @@
     #historyPaid {margin-left:auto}
     #cardHistoryModal :is(.modal-title,.history-paid h3) {font-size:16px!important}
     #historyBars {height:132px}
+    #historyAxis span {font-size:10px;right:5px}
 }
 @media(max-width:479px){
     #cardHistoryModal .modal-body {padding:10px!important}
@@ -424,7 +421,6 @@
     .debt-graph h3 {font-size:14px!important}
     .history-views .btn {width:32px}
     #historyRange:not([hidden]) {padding-inline:6px; font-size:12px}
-    #historyReset {width:30px}
     #cardHistoryModal .debt-graph {padding-inline:8px!important}
     #historyBars small {font-size:9px}
     #cardHistoryModal .history-paid h3 {font-size:14px!important}

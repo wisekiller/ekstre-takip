@@ -55,13 +55,33 @@ function setChartView(trend){
     el("historyTrend").setAttribute("aria-pressed",String(trend));
 }
 
-function renderHistory(months){
+function renderHistory(months,paid,selectedMonth){
+    const values=months.map(month=>{
+        if(!paid)return month.debt;
+        const known=month.records.filter(item=>item.payment!=null);
+        return known.length?known.reduce((sum,item)=>sum+item.payment,0):null;
+    });
     const bars=el("historyBars");
     const list=el("historyCardList");
     for(const button of bars.children)bootstrap.Tooltip.getInstance(button)?.dispose();
     bars.replaceChildren();
     list.replaceChildren();
-    const max=Math.max(1,...months.map(month=>month.debt));
+    const peak=Math.max(0,...values);
+    const unit=10**Math.floor(Math.log10(Math.max(1,peak/4)));
+    const step=Math.max(1,Math.ceil(peak/4/unit)*unit);
+    const max=step*4;
+    const axis=el("historyAxis");
+    axis.replaceChildren();
+    for(let i=0;i<=4;i++){
+        const label=document.createElement("span");
+        const tick=step*i/100;
+        label.textContent=tick.toLocaleString("tr-TR",{notation:"compact",maximumFractionDigits:2}).replace(/\s*B$/, " bin");
+        label.style.top=(100-i*25)+"%";
+        axis.append(label);
+    }
+    const width=Math.max(...Array.from(axis.children,child=>child.offsetWidth));
+    bars.parentElement.style.setProperty("--axis-space",width+10+"px");
+    bars.setAttribute("aria-label",paid?"Aylara göre ödenen tutar":"Aylara göre ekstre borcu");
     const points=[];
     function select(column){
         bars.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed","false");
@@ -79,17 +99,20 @@ function renderHistory(months){
         const bar=document.createElement("span");
         const label=document.createElement("small");
         label.textContent=month.label.slice(0,3)+(months.length>12?"\n’"+String(month.year).slice(-2):"");
-        const text=period(month)+" • "+(month.debt===null?"Ekstre yok":money(month.debt));
+        const value=values[index];
+        const partial=paid&&month.records.some(item=>item.payment==null);
+        const missing=month.records.length?"Ödeme bilgisi yok":"Ekstre yok";
+        const text=period(month)+" • "+(value===null?missing:money(value)+(partial?" (bilinen ödemeler)":""));
         column.setAttribute("aria-label",text);
         column.setAttribute("aria-pressed","false");
         column.addEventListener("click",()=>{
             bootstrap.Tooltip.getInstance(column)?.hide();
             select(column);
         });
-        column.classList.toggle("history-missing",month.debt===null);
-        if(month.debt!==null){
-            const ratio=month.debt/max;
-            const height=6+88*ratio;
+        column.classList.toggle("history-missing",value===null);
+        if(value!==null){
+            const ratio=value/max;
+            const height=100*ratio;
             points.push({x:100*(index+.5)/months.length,y:100-height});
             bar.style.setProperty("--bar-height",100*ratio+"%");
             bar.style.setProperty("--dot-height",height+"%");
@@ -129,7 +152,8 @@ function renderHistory(months){
     const line=points.map(({x,y},i)=>(i?"L":"M")+x+" "+y).join(" ");
     el("historyTrendLine").setAttribute("d",line);
     el("historyTrendArea").setAttribute("d",points.length<2?"":line+" L"+points.at(-1).x+" 100 L"+points[0].x+" 100 Z");
-    select(bars.children[months.findLastIndex(month=>month.records.length)]);
+    const selected=months.findIndex(month=>month.key===selectedMonth);
+    select(bars.children[selected>=0?selected:months.findLastIndex(month=>month.records.length)]);
 }
 
 function monthNumber(value){
@@ -228,7 +252,15 @@ export function initializeCardHistory(){
     new ResizeObserver(()=>fitMonthLabels(bars)).observe(bars);
     el("historyColumns").addEventListener("click",()=>setChartView(false));
     el("historyTrend").addEventListener("click",()=>setChartView(true));
-    let pending,url;
+    let pending,url,series,paid=false;
+    function setMetric(showPaid){
+        paid=showPaid;
+        el("historyDebt").setAttribute("aria-pressed",String(!paid));
+        el("historyPaymentMode").setAttribute("aria-pressed",String(paid));
+        if(series&&!body.hidden)renderHistory(series,paid,bars.querySelector('[aria-pressed="true"]')?.dataset.month);
+    }
+    el("historyDebt").addEventListener("click",()=>setMetric(false));
+    el("historyPaymentMode").addEventListener("click",()=>setMetric(true));
     async function load(query=""){
         pending?.abort();
         const request=new AbortController();
@@ -258,7 +290,8 @@ export function initializeCardHistory(){
             }
             state.hidden=true;
             body.hidden=false;
-            renderHistory(months);
+            series=months;
+            renderHistory(months,paid);
         }catch(error){
             if(request.signal.aborted)return;
             body.hidden=true;
@@ -275,6 +308,8 @@ export function initializeCardHistory(){
         bootstrap.Tooltip.getInstance(el("historyMissing"))?.dispose();
     });
     modal.addEventListener("show.bs.modal",event=>{
+        series=null;
+        setMetric(false);
         setChartView(false);
         const row=event.relatedTarget.closest(".statement-row");
         url="/statements/"+row.dataset.statementId+"/year-history";

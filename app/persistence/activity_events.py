@@ -33,6 +33,7 @@ LEGACY = {
 EVENTS = {
     "login.ok": ("login", "Giriş yapıldı"),
     "login.failed": ("login", "Başarısız giriş"),
+    "login.revoked": ("login", "Diğer oturumlar yönetildi"),
     "login.logout": ("login", "Çıkış yapıldı"),
     "password.rejected": ("login", "Şifre değişikliği reddedildi"),
     "password.saved": ("login", "Şifre değiştirildi"),
@@ -66,6 +67,7 @@ EVENTS = {
     "card.open": ("card", "Kart takibi yeniden açıldı"),
     "card.close": ("card", "Kart takibi kapatıldı"),
     "card.transfer": ("card", "Kart takibi aktarıldı"),
+    "card.owner": ("card", "Kart sahibi güncellendi"),
     "card.mapping": ("card", "Kart-banka eşlemesi silindi"),
     "notice.read": ("system", "Bildirimler okundu"),
     "settings.account": ("settings", "Hesap ayarları güncellendi"),
@@ -145,8 +147,6 @@ SETTINGS_LABELS = {
     "telegram_bot_token": "Telegram botu",
     "telegram_chat_id": "Telegram sohbeti",
     "app_name": "Panel adı",
-    "card_owners": "Kart sahipleri",
-    "card_owners_enabled": "Kart sahibi gösterimi",
 }
 
 

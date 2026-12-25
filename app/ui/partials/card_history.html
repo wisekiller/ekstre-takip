@@ -12,12 +12,12 @@
                         <small id="historyOwner" class="text-muted"></small>
                     </div>
                 </div>
-                <div class="dropdown history-range ms-auto">
-                    <button type="button" class="btn" id="historyReset" aria-label="Varsayılan döneme dön"
+                <div class="dropdown history-range filter-menu ms-auto">
+                    <button type="button" class="btn filter-reset" id="historyReset" aria-label="Varsayılan döneme dön"
                             data-bs-toggle="tooltip" data-bs-title="Varsayılan döneme dön" disabled hidden>
                         <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
                     </button>
-                    <button type="button" class="btn dropdown-toggle" id="historyRange" aria-expanded="false"
+                    <button type="button" class="dropdown-toggle" id="historyRange" aria-expanded="false"
                             data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-display="static"
                             data-bs-display-months-count="2" aria-controls="historyPicker" aria-label="Kesim aylarını seç" hidden>
                         <i class="bi bi-calendar3" aria-hidden="true"></i>
@@ -51,9 +51,13 @@
                 <div id="historyCardState" role="status" class="text-center py-4"></div>
                 <div id="historyCardBody" hidden>
                     <figure class="debt-graph p-3 p-sm-4 mb-3">
-                        <figcaption class="d-flex align-items-center justify-content-between gap-2">
+                        <figcaption class="d-flex flex-wrap align-items-center gap-2">
                             <h3 class="fs-6 fw-semibold mb-0">Aylık tutar dağılımı</h3>
-                            <div class="history-views d-flex flex-shrink-0" role="group" aria-label="Grafik türü">
+                            <div class="history-views history-metric d-flex" role="group" aria-label="Grafik tutarı">
+                                <button type="button" id="historyDebt" class="btn btn-sm" aria-pressed="true">Ekstre</button>
+                                <button type="button" id="historyPaymentMode" class="btn btn-sm" aria-pressed="false">Ödenen</button>
+                            </div>
+                            <div class="history-views d-flex flex-shrink-0 ms-auto" role="group" aria-label="Grafik türü">
                                 <button type="button" id="historyColumns" class="btn btn-sm" aria-pressed="true"
                                         aria-label="Sütun grafiği" data-bs-toggle="tooltip" data-bs-title="Sütun grafiği">
                                     <i class="bi bi-bar-chart-fill" aria-hidden="true"></i>
@@ -65,6 +69,7 @@
                             </div>
                         </figcaption>
                         <div class="history-plot">
+                            <div id="historyAxis" aria-hidden="true"></div>
                             <svg id="historyCurve" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 100 100">
                                 <defs>
                                     <linearGradient id="historyFade" x2="0" y2="1">

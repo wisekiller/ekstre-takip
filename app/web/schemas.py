@@ -35,6 +35,13 @@ class ParameterSettingsRequest(BaseModel):
         return value
 
 
+class CardOwnerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(min_length=6, max_length=256)
+    previous: str | None = None
+    owner: str = Field(max_length=100, pattern=r"^[^\r\n]*$")
+
+
 class CardBankDeleteRequest(BaseModel):
     cards: list[int] = Field(min_length=1, max_length=50)
 

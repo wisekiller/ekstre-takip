@@ -30,8 +30,8 @@
                     {% for heading, rows in group.payment_sections %}
                     <div class="month-payment-tooltip-section">
                         <strong>{{ heading }} (<span>{{ rows|length }}</span>)</strong>
-                        {% for statement_id, row in rows %}
-                        <div class="month-payment-tooltip-row" data-payment-for="{{ statement_id }}">{{ row }}</div>
+                        {% for statement_id, bank, card, suffix in rows %}
+                        <div class="month-payment-tooltip-row" data-payment-for="{{ statement_id }}">{{ bank }}{% if card %} (*{{ card }}<span data-payment-owner></span>){% endif %}{{ suffix }}</div>
                         {% endfor %}
                     </div>
                     {% endfor %}

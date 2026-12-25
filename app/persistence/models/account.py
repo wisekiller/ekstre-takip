@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import uuid4
 
 from sqlmodel import Field, SQLModel
 
@@ -38,6 +39,7 @@ class DelayedMailIgnore(SQLModel, table=True):
 
 class ActivityLog(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    device: str | None = None
     action: str = Field(index=True)
     event_code: str | None = None
     details: str
@@ -55,6 +57,9 @@ class LoginAttempt(SQLModel, table=True):
 
 class AuthSession(SQLModel, table=True):
     token_hash: str = Field(primary_key=True)
+    public_id: str = Field(default_factory=lambda: uuid4().hex)
+    client_ip: str | None = None
+    device: str | None = None
     user_id: int = Field(foreign_key="appuser.id", index=True, ondelete="CASCADE")
     session_version: int
     last_activity: float

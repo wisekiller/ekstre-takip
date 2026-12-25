@@ -22,6 +22,7 @@ OPERATIONS = {
     "upload",
 }
 REASONS = {
+    "InvalidToken": "Şifreli kayıt okunamadı. Kayıt ve yapılandırma uyumunu kontrol edin.",
     "RetryableJobError": "Görev geçici bir hata nedeniyle tamamlanamadı.",
     "ValidationError": "Veri doğrulaması başarısız oldu.",
     "Timeout": "İstek zaman aşımına uğradı.",

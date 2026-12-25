@@ -1,4 +1,3 @@
-import { initializeBankPicker, disposeBankPickers } from './bank_picker.js?v=4';
 import { apiRequest } from '../api.js';
 import { setButtonLoading, showSettingsToast } from './feedback.js';
 
@@ -16,11 +15,6 @@ export function initializeAccountSettings(){
     const showError = error => showSettingsToast(error.message, 'danger');
 
     const save = document.getElementById('saveIntegrations');
-    const ownerSwitch = document.getElementById('cardOwnersEnabled');
-    const ownerEditor = document.getElementById('cardOwnerEditor');
-    const ownerRows = document.getElementById('cardOwnerRows');
-    const ownerTemplate = document.getElementById('cardOwnerRowTemplate');
-    const ownerError = document.getElementById('cardOwnerError');
     const gmailAddress = document.getElementById('integration-email_user');
     const gmailError = document.getElementById('gmailAddressError');
     const telegramSwitch = document.getElementById('telegramEnabled');
@@ -50,37 +44,6 @@ export function initializeAccountSettings(){
         gmailAddress.setAttribute('aria-invalid', String(Boolean(error)));
         gmailError.textContent = error;
         gmailError.hidden = !error;
-    }
-
-    let ownerRowId = 0;
-    function appendOwner(card = '', name = '', committed = false){
-        const row = ownerTemplate.content.firstElementChild.cloneNode(true);
-        const parts = card.split(':');
-        initializeBankPicker(row, {
-            id: 'owner-bank-' + (++ownerRowId),
-            selection: parts.length > 1 ? parts[0] : '',
-        });
-        row.querySelector('[data-card-last4]').value = parts.at(-1);
-        row.querySelector('[data-card-owner]').value = name;
-        if(committed) markOwnerAdded(row);
-        ownerRows.append(row);
-        return row;
-    }
-
-    function markOwnerAdded(row){
-        row.dataset.ownerAdded = 'true';
-        row.querySelector('[data-add-card]').hidden = true;
-    }
-
-    function ownerValues(row){
-        return [
-            [row.querySelector('[data-owner-bank]').value, row.querySelector('[data-card-last4]').value.trim()].join(':'),
-            row.querySelector('[data-card-owner]').value.trim(),
-        ];
-    }
-
-    function validOwner(card, name){
-        return /^[^:]+:\d{4}$/.test(card) && Boolean(name);
     }
 
     function setSecretVisibility(button, field, visible){
@@ -117,23 +80,7 @@ export function initializeAccountSettings(){
             values.telegram_chat_id = saved?.telegram_chat_id ?? chatId.value;
             delete secrets.telegram_bot_token;
         }
-        const owners = {};
-        let error = '';
-        for(const row of ownerRows.querySelectorAll('[data-owner-added]')){
-            const [card, name] = ownerValues(row);
-            if(!validOwner(card, name)){
-                error = 'Banka seçin, dört rakam ve bir ad girin.';
-                break;
-            }
-            if(Object.hasOwn(owners, card)){
-                error = 'Aynı bankada aynı son dört hane birden fazla satırda kullanılamaz.';
-                break;
-            }
-            owners[card] = name;
-        }
-        values.card_owners_enabled = ownerSwitch.checked && Object.keys(owners).length > 0;
-        values.card_owners = ownerSwitch.checked ? owners : saved?.card_owners || {};
-        return {values, secrets, error:ownerSwitch.checked ? error : ''};
+        return {values, secrets};
     }
 
     function updateIntegrationActions(){
@@ -145,19 +92,9 @@ export function initializeAccountSettings(){
         const incomplete = enabled && (!chatId.value.trim() ||
             ((botKey.required || botKey.value) && !botKey.value.trim()));
         mailFolder.setCustomValidity(mailFolder.value.trim() ? '' : 'Mail klasörünü boş bırakmayın.');
-        const {values, secrets, error} = readSettings();
-        ownerEditor.hidden = !ownerSwitch.checked;
-        ownerError.textContent = error;
-        ownerError.hidden = !error;
-        for(const row of ownerRows.children){
-            const [card, name] = ownerValues(row);
-            const added = row.hasAttribute('data-owner-added');
-            row.querySelector('[data-add-card]').disabled = added || Boolean(error) ||
-                !validOwner(card, name) || Object.hasOwn(values.card_owners, card);
-            row.querySelector('[data-remove-card]').disabled = !added && !card && !name;
-        }
+        const {values, secrets} = readSettings();
         const dirty = JSON.stringify(values) !== JSON.stringify(saved) || Object.keys(secrets).length > 0;
-        save.disabled = saving || Boolean(error) || incomplete || !dirty;
+        save.disabled = saving || incomplete || !dirty;
     }
 
     function renderIntegrations(data){
@@ -179,44 +116,11 @@ export function initializeAccountSettings(){
             field.value = '';
             field.placeholder = configured ? 'Kayıtlı' : 'Tanımlı değil';
         }
-        // Eski hesaplarda kayıtlı banka adları ve kalıcı anahtarlar korunur.
-        const bankList = ownerTemplate.content.querySelector(".dropdown-menu");
-        bankList.querySelectorAll("[data-other-bank]").forEach(item => item.remove());
-        for(const [key, name] of Object.entries(data.other_banks || {})){
-            const item = document.createElement("li");
-            item.dataset.otherBank = "";
-            const option = document.createElement("button");
-            option.type = "button";
-            option.className = "dropdown-item";
-            option.dataset.bank = key;
-            const icon = document.createElement("i");
-            icon.className = "bi bi-bank2";
-            icon.setAttribute("aria-hidden","true");
-            option.append(icon, name);
-            item.append(option);
-            bankList.append(item);
-        }
         telegramSwitch.checked = data.values.telegram_enabled ?? data.telegram_configured;
         saved = null;
-        ownerSwitch.checked = data.values.card_owners_enabled;
-        disposeBankPickers(ownerRows);
-        ownerRows.replaceChildren();
-        for(const [card, name] of Object.entries(data.values.card_owners || {})) appendOwner(card, name, true);
-        appendOwner();
         saved = readSettings().values;
-        saved.card_owners = data.values.card_owners || {};
         validateGmailAddress();
         updateIntegrationActions();
-    }
-
-    function refreshPanel(data){
-        const owners = data.values.card_owners_enabled ? data.values.card_owners : {};
-        for(const label of document.querySelectorAll('[data-card-owner-for]')){
-            const owner = owners[label.dataset.cardOwnerFor] || '';
-            label.textContent = owner;
-            label.hidden = !owner;
-        }
-        document.dispatchEvent(new CustomEvent('integrations:updated', {detail: data}));
     }
 
     function openUserActions(user, features, trigger, syncRow){
@@ -349,6 +253,9 @@ export function initializeAccountSettings(){
     }
 
     document.querySelector('[data-settings-tab="integrations"]')?.addEventListener('click', () => {
+        if(saving) return;
+        saved = null;
+        save.disabled = true;
         getData('/settings/integrations').then(renderIntegrations).catch(showError);
     });
     document.querySelector('[data-settings-tab="users"]')?.addEventListener('click', () => {
@@ -360,22 +267,6 @@ export function initializeAccountSettings(){
     });
     integrationForm?.addEventListener('input', updateIntegrationActions);
     integrationForm?.addEventListener('change', updateIntegrationActions);
-    ownerRows?.addEventListener('click', event => {
-        const row = event.target.closest('.card-owner-row');
-        if(!row) return;
-        if(event.target.closest('[data-add-card]')){
-            const button = row.querySelector('[data-add-card]');
-            if(button.disabled) return;
-            markOwnerAdded(row);
-            appendOwner().querySelector('.review-bank-toggle').focus();
-        } else if(event.target.closest('[data-remove-card]')){
-            const added = row.hasAttribute('data-owner-added');
-            disposeBankPickers(row);
-            row.remove();
-            if(!added) appendOwner();
-        }
-        updateIntegrationActions();
-    });
     for(const button of secretButtons){
         const name = button.dataset.integrationSecret;
         const field = integrationForm.elements.namedItem(name);
@@ -423,7 +314,7 @@ export function initializeAccountSettings(){
         try {
             const data = await postData('/settings/integrations', {...changes, ...secrets});
             renderIntegrations(data);
-            refreshPanel(data);
+            document.dispatchEvent(new CustomEvent('integrations:updated', {detail: data}));
             showSettingsToast('Entegrasyon ayarları kaydedildi.');
         } catch(error){showError(error);}
         finally{

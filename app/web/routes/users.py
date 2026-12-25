@@ -24,9 +24,8 @@ from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, 
 from app.integrations.telegram import ensure_telegram_webhook, telegram_is_configured
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import setting_detail, summary
-from app.persistence.database import account_session, engine
-from app.persistence.models import AppUser, AuthSession, CardBankName
-from app.statements.banks import bank_names
+from app.persistence.database import engine
+from app.persistence.models import AppUser, AuthSession
 from app.web.dependencies import require_admin, require_api_login, require_csrf
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -176,30 +175,10 @@ def change_user_permissions(user_id: int, change: UserPermissions):
     return result
 
 
-def _other_banks(owners):
-    banks = bank_names()
-    known = bank_names(include_inactive=True)
-    # Kart sahibi seçimi, yalnız hesabın kaydettiği diğer bankaları da tanır.
-    with account_session() as db:
-        names = dict(
-            db.exec(
-                select(CardBankName.bank_key, CardBankName.bank_name).where(
-                    CardBankName.bank_key.not_in(known)
-                )
-            ).all()
-        )
-    names.pop("", None)
-    for card in owners:
-        key, sep, _ = card.partition(":")
-        if sep and key and key not in banks:
-            names.setdefault(key, known.get(key, key))
-    return names
-
-
 @router.get("/integrations", dependencies=[Depends(require_api_login)])
 def get_integrations():
     values = integration_settings()
-    hidden = _hidden_integration_fields()
+    hidden = _hidden_integration_fields() | {"card_owners", "card_owners_enabled"}
     if "app_name" not in hidden:
         values["app_name"] = shared_panel_name()
     return {
@@ -209,7 +188,6 @@ def get_integrations():
         "configured": {key: bool(values[key]) for key in SECRET_FIELDS - hidden},
         "gemini_model": SETTINGS.gemini_model,
         "gemini_ready": "gemini_api_key" not in hidden and bool(gemini_service_key()),
-        "other_banks": _other_banks(values.get("card_owners", {})),
         "telegram_configured": telegram_is_configured(),
     }
 
@@ -237,25 +215,10 @@ def _gmail_address(value):
     return value
 
 
-def _validate_card_owners(value, values):
-    allowed = bank_names().keys() | _other_banks(values.get("card_owners", {})).keys()
-    if not isinstance(value, dict) or any(
-        card.partition(":")[0] not in allowed
-        or not re.fullmatch(r"[0-9]{4}", card.partition(":")[2])
-        or not isinstance(owner, str)
-        or not owner.strip()
-        or len(owner) > 100
-        for card, owner in value.items()
-    ):
-        raise HTTPException(400, "Kart eşlemesi dört rakam ve dolu bir ad içermeli.")
-
-
-def _integration_value(key, value, values):
-    if key in {"card_owners_enabled", "telegram_enabled"}:
+def _integration_value(key, value):
+    if key == "telegram_enabled":
         if type(value) is not bool:
             raise HTTPException(400, "Bu ayar açık veya kapalı olmalı.")
-    elif key == "card_owners":
-        _validate_card_owners(value, values)
     elif not isinstance(value, str) or len(value) > 2048 or any(c in value for c in "\r\n"):
         raise HTTPException(400, "Geçersiz entegrasyon değeri.")
     elif key in {"mail_folder", "gemini_api_key", "telegram_bot_token", "telegram_chat_id"}:
@@ -288,13 +251,15 @@ def update_integrations(changes: dict):
         values = integration_settings()
         if changes.keys() & _hidden_integration_fields():
             raise HTTPException(403, "Bu ayar yönetici yetkisi gerektirir.")
-        if set(changes) - (values.keys() | {"app_name"}):
+        if {"card_owners", "card_owners_enabled"} & changes.keys() or set(changes) - (
+            values.keys() | {"app_name"}
+        ):
             raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
         before = values.copy()
         if "app_name" in changes:
             before["app_name"] = shared_panel_name()
         for key, value in changes.items():
-            values[key] = _integration_value(key, value, values)
+            values[key] = _integration_value(key, value)
         telegram_changed = bool(
             {"telegram_enabled", "telegram_bot_token", "telegram_chat_id"} & changes.keys()
         )
@@ -311,13 +276,6 @@ def update_integrations(changes: dict):
             before, {key: panel_name if key == "app_name" else values[key] for key in changes}
         )
         save_integration_settings(values, panel_name=panel_name)
-    if {"card_owners", "card_owners_enabled"} & changes.keys():
-        from app.persistence.database import account_session
-        from app.persistence.statement_files import queue_archive_refresh
-
-        with file_lock("pdf-processing"), account_session() as db:
-            queue_archive_refresh(db)
-            db.commit()
     if telegram_changed and values["telegram_enabled"]:
         ensure_telegram_webhook(force=True)
     if detail:

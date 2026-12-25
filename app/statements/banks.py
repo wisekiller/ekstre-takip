@@ -214,6 +214,10 @@ def owner_key(bank, card):
     return f"{bank_key(bank)}:{card}"
 
 
+def delayed_key(bank, card, next_cut):
+    return f"delayed-mail:{owner_key(bank, card)}:{next_cut}"
+
+
 def selectable_bank(name):
     """Liste dışındaki kayıtlar için geçerli bir seçim üretme."""
     return bank_names().get(bank_key(name), "")

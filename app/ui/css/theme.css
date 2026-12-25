@@ -132,11 +132,9 @@
 [data-bs-theme="light"] :is(
     .settings-nav,
     .settings-section,
-    .parameter-accordion-body,
     .parameter-list,
     .settings-submodal .modal-body,
     .settings-submodal-content,
-    .statistics-years,
     .telegram-chat-messages,
     .review-modal .modal-body,
     .review-source-bar,
@@ -154,22 +152,18 @@
     .settings-sort-panel,
     .settings-save-summary-item,
     .settings-outbox-row,
-    .statistics-years-heading,
     .settings-option-editor,
     .managed-user-form,
     .managed-user-row,
     .review-modal .modal-footer,
     .settings-toast .toast-header,
-    .parameter-time-panel,
-    .settings-page-button,
-    .settings-inline-action
+    .parameter-time-panel
 ) {
     background:var(--card);
 }
 [data-bs-theme="light"] :is(.top-action-control:hover,.top-action-control:active) {border-color:var(--primary)!important;color:var(--text)!important}
 [data-bs-theme="light"] :is(
     .settings-entry-button:hover,
-    .settings-page-button:hover:not(:disabled),
     .parameter-time-option:hover,
     .input-group .password-toggle:hover
 ) {
@@ -177,7 +171,7 @@
     border-color:var(--border);
     color:var(--text)!important;
 }
-[data-bs-theme="light"] :is(.settings-nav-item.active,.settings-sort-option.active,.parameter-time-option.selected,.settings-page-button.active) {
+[data-bs-theme="light"] :is(.settings-nav-item.active,.settings-sort-option.active,.parameter-time-option.selected) {
     background:var(--accent-surface);
     color:var(--primary);
 }
@@ -186,8 +180,7 @@
     .settings-option-icon,
     .settings-entry-icon,
     .settings-entry-button>span>.bi,
-    .review-heading-icon,
-    .statistics-icon
+    .review-heading-icon
 ) {
     background:var(--accent-surface);
     color:var(--primary);
@@ -201,7 +194,6 @@
     .settings-entry-button:hover .settings-entry-chevron,
     .parameter-value,
     .parameter-time-control:not(:focus)>.bi,
-    .statistics-year-row b,
     .telegram-selection-bar strong,
     .telegram-selection-cancel,
     #managedUserActionsName,
@@ -216,7 +208,6 @@
     .login-toast-close,
     .login-toast-copy
 ) {color:var(--muted)}
-[data-bs-theme="light"] .statistics-year-bar {background:var(--table-head)}
 [data-bs-theme="light"] :is(.parameter-time-panel,.review-modal .modal-content) {border-color:var(--border)}
 [data-bs-theme="light"] .statement-table th {color:var(--muted)!important}
 [data-bs-theme="light"] th.sortable.sort-active {color:var(--primary)!important}
@@ -234,8 +225,7 @@
     .debt-trend-unknown,
     .review-month .month-title-icon,
     .status-btn.btn-unpaid:hover,
-    .status-btn.btn-unpaid:active,
-    .statistics-card.review .statistics-icon
+    .status-btn.btn-unpaid:active
 ) {color:var(--warning-text)}
 [data-bs-theme="light"] :is(
     .debt-trend-down,
@@ -257,14 +247,10 @@
     .settings-toast.is-danger .toast-body,
     .settings-toast.is-danger #settingsToastIcon,
     .managed-user-status.is-inactive,
-    .statistics-card.failed-login .statistics-icon,
     .settings-outbox-detail,
     .settings-outbox-error:hover,
     .login-toast.is-danger>*
 ) {color:var(--danger-text)}
-[data-bs-theme="light"] .statistics-card {background:var(--accent-surface)}
-[data-bs-theme="light"] .statistics-card.review {background:var(--warning-bg)}
-[data-bs-theme="light"] .statistics-card.failed-login {background:var(--danger-bg)}
 [data-bs-theme="light"] .review-month>.month-header {background:var(--warning-bg)}
 [data-bs-theme="light"] .error-alert {background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-text)}
 [data-bs-theme="light"] .success-alert {background:var(--success-bg);border-color:var(--success-border);color:var(--success-text)}

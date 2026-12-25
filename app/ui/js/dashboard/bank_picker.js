@@ -1,4 +1,3 @@
-// Kart sahipleri kalıcı banka anahtarını, ekstreler görünen adı kullanır.
 export function initializeBankPicker(container, initial) {
     const picker = container.querySelector(".review-bank-picker");
     const bank = picker.querySelector('input[type="hidden"]');
@@ -62,13 +61,4 @@ export function initializeBankPicker(container, initial) {
         }
     }
     return {bank, toggle, set, reset: () => choose(start)};
-}
-
-
-export function disposeBankPickers(container) {
-    for (const button of container.querySelectorAll(".review-bank-toggle")) {
-        const dropdown = bootstrap.Dropdown.getInstance(button);
-        dropdown?.hide();
-        dropdown?.dispose();
-    }
 }
