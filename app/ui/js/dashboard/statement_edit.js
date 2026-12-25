@@ -1,23 +1,28 @@
-import { apiRequest } from "../api.js";
-import { initializeBankPicker } from "./bank_picker.js?v=4";
-import { initializeReviewDates } from "./review_calendar.js?v=4";
-import { redirectWithFlash } from "./navigation.js?v=20261211-6";
-import { statementHistory } from "./statement_history.js?v=3";
-import { infoTooltip, paymentHint } from "./review.js?v=6";
+import { apiRequest } from "../api.js?v=20261225-10";
+import { initializeBankPicker } from "./bank_picker.js?v=20261225-10";
+import { initializeReviewDates } from "./review_calendar.js?v=20261225-10";
+import { redirectWithFlash } from "./navigation.js?v=20261225-10";
+import { statementHistory } from "./statement_history.js?v=20261225-10";
+import { infoTooltip, paymentHint } from "./review.js?v=20261225-10";
+
+import { displayAmount } from "../money.js?v=20261225-10";
 
 const shortLabels = {
-    bank_name:"Banka", card_last_4:"Kart", total_debt:"Borç", manual_payment:"Ödenen",
-    statement_date:"Kesim", due_date:"Son ödeme", next_statement_date:"Sonraki kesim",
+    bank_name: "Banka",
+    card_last_4: "Kart",
+    total_debt: "Borç",
+    manual_payment: "Ödenen",
+    statement_date: "Kesim",
+    due_date: "Son ödeme",
+    next_statement_date: "Sonraki kesim",
 };
-const moneyFormat = new Intl.NumberFormat("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2});
-const displayAmount = value => value == null ? "" : moneyFormat.format(value);
-const displayDate = value => value.split("-").reverse().join(".");
+const displayDate = (value) => value.split("-").reverse().join(".");
 
 function parseAmount(input) {
-    let text = input.value.trim().replace(/^−/,"-");
+    let text = input.value.trim().replace(/^−/, "-");
     if (!text) return "";
-    if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(text)) text = text.replaceAll(".","");
-    const value = text.replace(",",".");
+    if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(text)) text = text.replaceAll(".", "");
+    const value = text.replace(",", ".");
     if (!/^(?:\d{1,9}|-\d{1,6})(?:\.\d{1,2})?$/.test(value)) return null;
     if (input.name === "manual_payment" && value.startsWith("-")) return null;
     return Number(value).toFixed(2);
@@ -25,7 +30,7 @@ function parseAmount(input) {
 
 export function initializeStatementEditor() {
     const modal = document.getElementById("statementEditModal");
-    const find = selector => modal.querySelector(selector);
+    const find = (selector) => modal.querySelector(selector);
     const form = find("form");
     const fields = form.elements;
     const body = find(".modal-body");
@@ -37,29 +42,38 @@ export function initializeStatementEditor() {
     const summary = find(".edit-summary");
     const historyButton = find("[data-history-open]");
     const draft = find("[data-draft]");
-    const history = statementHistory(find("[data-history]"),status);
-    const picker = initializeBankPicker(form,{id:"edit-bank_name",selection:""});
-    const validateDates = initializeReviewDates(form, {compact:true});
+    const history = statementHistory(find("[data-history]"), status);
+    const picker = initializeBankPicker(form, { id: "edit-bank_name", selection: "" });
+    const validateDates = initializeReviewDates(form, { compact: true });
     const groups = Array.from(form.querySelectorAll("[data-edit-field]"));
-    let state, url, controller, mode, saving = false, dirty = [], automatic = false;
-    let scroll = 0, returnFocus, paymentMessage = "";
+    let state,
+        url,
+        controller,
+        mode,
+        saving = false,
+        dirty = [],
+        automatic = false;
+    let scroll = 0,
+        returnFocus,
+        paymentMessage = "";
     const paymentInfo = infoTooltip(find("[data-payment-info]"), () => paymentMessage);
     const changesInfo = infoTooltip(find("[data-changes-info]"), () => dirty.join(", "));
 
-    function status(message, error=false) {
+    function status(message, error = false) {
         const notice = find("[data-status]");
         notice.hidden = !message;
-        notice.classList.toggle("edit-error",error);
+        notice.classList.toggle("edit-error", error);
         notice.textContent = message;
         if (error) {
             body.scrollTop = 0;
-            notice.focus({preventScroll:true});
+            notice.focus({ preventScroll: true });
         }
     }
 
     function view(next) {
         mode = next;
-        const editing = mode === "edit", past = mode === "history";
+        const editing = mode === "edit",
+            past = mode === "history";
         const asking = mode === "confirm";
         find("#edit-title").textContent = past ? "Değişiklik geçmişi" : "Ekstreyi Düzenle";
         find(".review-heading-icon i").className = past ? "bi bi-clock-history" : "bi bi-pencil-square";
@@ -72,15 +86,15 @@ export function initializeStatementEditor() {
         save.hidden = !editing;
         find("[data-cancel]").hidden = past || asking;
         back.hidden = !past && !asking;
-        back.classList.toggle("btn-modal-submit",past);
-        back.classList.toggle("btn-modal-cancel",!past);
+        back.classList.toggle("btn-modal-submit", past);
+        back.classList.toggle("btn-modal-cancel", !past);
         question.hidden = accept.hidden = !asking;
         status("");
         body.scrollTop = 0;
     }
 
     function setSource(data) {
-        const {bank_name,card_last_4} = data.values;
+        const { bank_name, card_last_4 } = data.values;
         find("[data-subtitle]").textContent = `${bank_name} •••• ${card_last_4} · ${data.period}`;
         const icon = data.is_mail ? "bi-envelope" : "bi-file-earmark-pdf";
         source.querySelector("i").className = "bi " + icon;
@@ -124,13 +138,16 @@ export function initializeStatementEditor() {
         const paid = fields.manual_payment;
         const debt = fields.total_debt;
         debt.setCustomValidity(data.total_debt ? "" : "−999.999,99 ile 999.999.999,99 TL arasında girin.");
-        paid.setCustomValidity(automatic || data.manual_payment ? "" : "0 ile 999.999.999,99 TL arasında girin.");
+        paid.setCustomValidity(
+            automatic || data.manual_payment ? "" : "0 ile 999.999.999,99 TL arasında girin.",
+        );
         dirty = [];
         const names = [];
         for (const group of groups) {
             const key = group.dataset.editField;
-            const changed = data[key] !== state.values[key] || (key === "manual_payment" && !automatic && !data[key]);
-            group.classList.toggle("is-changed",changed);
+            const changed =
+                data[key] !== state.values[key] || (key === "manual_payment" && !automatic && !data[key]);
+            group.classList.toggle("is-changed", changed);
             group.querySelector("[data-undo]").hidden = !changed;
             if (changed) {
                 dirty.push(group.querySelector(".review-label").textContent);
@@ -139,17 +156,23 @@ export function initializeStatementEditor() {
         }
         summary.classList.toggle("is-empty", !dirty.length);
         draft.textContent = summary.querySelector("strong").textContent = dirty.length + " alan değişti";
-        summary.querySelector("span").textContent = (names.length > 3
-            ? names.map(name => shortLabels[name]) : dirty).join(", ");
-        paymentMessage = paymentHint(state.payment_period,
-            names.some(key => ["bank_name","card_last_4","statement_date"].includes(key)));
+        summary.querySelector("span").textContent = (
+            names.length > 3 ? names.map((name) => shortLabels[name]) : dirty
+        ).join(", ");
+        paymentMessage = paymentHint(
+            state.payment_period,
+            names.some((key) => ["bank_name", "card_last_4", "statement_date"].includes(key)),
+        );
         const invalid = form.querySelector("input:invalid");
         save.disabled = saving || !dirty.length || !!invalid || !data.bank_name;
         for (const input of form.querySelectorAll("input.review-input")) {
             const invalidField = !input.validity.valid;
             input.setAttribute("aria-invalid", String(invalidField));
-            input.closest(".review-field").querySelector("[data-field-error]").textContent =
-                invalidField ? (input.validity.valueMissing && input.hasAttribute("data-review-date") ? "Tarih girin." : input.validationMessage) : "";
+            input.closest(".review-field").querySelector("[data-field-error]").textContent = invalidField
+                ? input.validity.valueMissing && input.hasAttribute("data-review-date")
+                    ? "Tarih girin."
+                    : input.validationMessage
+                : "";
         }
         if (!find("[data-status]").hidden) status("");
     }
@@ -180,28 +203,32 @@ export function initializeStatementEditor() {
         history.close();
         view("edit");
         body.scrollTop = scroll;
-        returnFocus?.focus({preventScroll:true});
+        returnFocus?.focus({ preventScroll: true });
         update();
     }
 
     async function submit(confirmed) {
         if (saving || !state || save.disabled) return;
-        const payload = {...values(), version:state.version, confirmed};
+        const payload = { ...values(), version: state.version, confirmed };
         saving = true;
         save.disabled = accept.disabled = back.disabled = true;
         body.inert = true;
-        form.setAttribute("aria-busy","true");
+        form.setAttribute("aria-busy", "true");
         try {
-            const data = await apiRequest(url,{method:"POST", headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+            const data = await apiRequest(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
             if (!data.ok) throw new Error("Ekstre kaydedilemedi. Oturumunuzu kontrol edin.");
             dirty = [];
-            redirectWithFlash(data.redirect,data.message,"success");
+            redirectWithFlash(data.redirect, data.message, "success");
         } catch (error) {
             body.inert = false;
             if (error.data?.code === "confirmation") confirmSave(error.message);
             else {
                 if (confirmed) resume();
-                status(error.message,true);
+                status(error.message, true);
             }
         } finally {
             body.inert = false;
@@ -212,14 +239,14 @@ export function initializeStatementEditor() {
         }
     }
 
-    modal.addEventListener("show.bs.modal",async event => {
+    modal.addEventListener("show.bs.modal", async (event) => {
         url = event.relatedTarget.dataset.editUrl;
         view("loading");
         status("Ekstre yükleniyor…");
         controller = new AbortController();
-        const {signal} = controller;
+        const { signal } = controller;
         try {
-            const data = await apiRequest(url,{signal});
+            const data = await apiRequest(url, { signal });
             if (signal.aborted) return;
             if (!data.values) throw new Error("Ekstre yüklenemedi. Sayfayı yenileyin.");
             state = data;
@@ -227,10 +254,10 @@ export function initializeStatementEditor() {
             view("edit");
             resetAll();
         } catch (error) {
-            if (!signal.aborted) status(error.message,true);
+            if (!signal.aborted) status(error.message, true);
         }
     });
-    modal.addEventListener("hide.bs.modal",event => {
+    modal.addEventListener("hide.bs.modal", (event) => {
         if (saving) {
             event.preventDefault();
             return;
@@ -238,7 +265,7 @@ export function initializeStatementEditor() {
         controller?.abort();
         history.close();
     });
-    modal.addEventListener("hidden.bs.modal",() => {
+    modal.addEventListener("hidden.bs.modal", () => {
         dirty = [];
         paymentMessage = "";
         state = null;
@@ -249,21 +276,22 @@ export function initializeStatementEditor() {
         find("[data-subtitle]").textContent = "";
         view("loading");
     });
-    form.addEventListener("submit",event => {
+    form.addEventListener("submit", (event) => {
         event.preventDefault();
         if (mode === "edit") submit(false);
     });
-    form.addEventListener("input",event => {
+    form.addEventListener("input", (event) => {
         if (event.target === fields.manual_payment) {
-            automatic = state.values.manual_payment == null &&
+            automatic =
+                state.values.manual_payment == null &&
                 (parseAmount(event.target) === state.automatic_payment ||
-                 (!event.target.value && state.automatic_payment == null));
+                    (!event.target.value && state.automatic_payment == null));
         }
         update();
     });
-    form.addEventListener("change",update);
+    form.addEventListener("change", update);
     for (const input of form.querySelectorAll("[data-money]")) {
-        input.addEventListener("blur",() => {
+        input.addEventListener("blur", () => {
             const value = parseAmount(input);
             if (value) input.value = displayAmount(value);
         });

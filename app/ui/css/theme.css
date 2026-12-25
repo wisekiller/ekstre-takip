@@ -1,305 +1,439 @@
 .settings-header-actions {
-    display:flex;
-    align-items:center;
-    flex-shrink:0;
-    gap:12px;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 12px;
 }
-.settings-header-actions .btn-close {margin:0}
+.settings-header-actions .btn-close {
+    margin: 0;
+}
 
 .app-toast-stack {
-    position:fixed;
-    z-index:1100;
-    inset:max(16px,env(safe-area-inset-top)) 0 auto;
-    display:flex;
-    flex-direction:column;
-    gap:10px;
-    width:min(360px,calc(100% - 32px));
-    margin-inline:auto;
-    padding:0;
+    position: fixed;
+    z-index: 1100;
+    inset: max(16px, env(safe-area-inset-top)) 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(360px, calc(100% - 32px));
+    margin-inline: auto;
+    padding: 0;
 }
-.app-toast-stack,.app-toast-stack>* {pointer-events:none}
-.app-toast-stack button {pointer-events:auto}
+.app-toast-stack,
+.app-toast-stack > * {
+    pointer-events: none;
+}
+.app-toast-stack button {
+    pointer-events: auto;
+}
+.app-toast-stack .toast {
+    overflow-wrap: anywhere;
+}
+.toast-progress {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    transform-origin: left center;
+    animation: toast-countdown 3s linear forwards;
+    pointer-events: none;
+}
+.settings-toast .toast-progress {
+    height: 4px;
+    z-index: 3;
+    box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.2);
+}
+.is-success .toast-progress {
+    background: linear-gradient(90deg, #166534, #4ade80);
+}
+.is-danger .toast-progress {
+    background: linear-gradient(90deg, #991b1b, #f87171);
+}
+@keyframes toast-countdown {
+    to {
+        transform: scaleX(0);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+    .toast-progress {
+        animation-duration: 3s !important;
+        animation-iteration-count: 1 !important;
+    }
+}
 
 .theme-preference {
-    position:relative;
-    isolation:isolate;
-    display:grid;
-    grid-template-columns:repeat(2,1fr);
-    margin:0;
-    padding:3px;
-    border-radius:999px;
-    background:var(--input);
-    cursor:pointer;
-    transition:transform .12s ease;
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    margin: 0;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--input);
+    cursor: pointer;
+    transition: transform 0.12s ease;
 }
-.theme-preference:active {transform:scale(.97)}
+.theme-preference:active {
+    transform: scale(0.97);
+}
 .theme-preference::before {
-    position:absolute;
-    z-index:-1;
-    inset:3px auto 3px 3px;
-    width:calc((100% - 6px) / 2);
-    border:1px solid var(--border-light);
-    border-radius:inherit;
-    background:var(--table-head);
-    box-shadow:0 1px 4px rgba(15,23,42,.16);
-    content:"";
-    transform:translateX(100%);
-    transition:transform .24s cubic-bezier(.2,.75,.25,1);
+    position: absolute;
+    z-index: -1;
+    inset: 3px auto 3px 3px;
+    width: calc((100% - 6px) / 2);
+    border: 1px solid var(--border-light);
+    border-radius: inherit;
+    background: var(--table-head);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.16);
+    content: "";
+    transform: translateX(100%);
+    transition: transform 0.24s cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 [data-bs-theme="light"] .theme-preference::before {
-    background:var(--card);
-    transform:translateX(0);
+    background: var(--card);
+    transform: translateX(0);
 }
 .theme-option {
-    display:grid;
-    place-items:center;
-    width:40px;
-    min-height:36px;
-    color:var(--muted);
+    display: grid;
+    place-items: center;
+    width: 40px;
+    min-height: 36px;
+    color: var(--muted);
 }
-.theme-option .bi {font-size:16px;line-height:1}
+.theme-option .bi {
+    font-size: 16px;
+    line-height: 1;
+}
 .theme-preference[aria-checked="true"] .theme-option-light,
-.theme-preference[aria-checked="false"] .theme-option-dark {color:var(--text)}
-.theme-preference[aria-checked="true"] .theme-option-light .bi {color:var(--warning-text)}
-.theme-preference[aria-checked="false"] .theme-option-dark .bi {color:var(--primary)}
+.theme-preference[aria-checked="false"] .theme-option-dark {
+    color: var(--text);
+}
+.theme-preference[aria-checked="true"] .theme-option-light .bi {
+    color: var(--warning-text);
+}
+.theme-preference[aria-checked="false"] .theme-option-dark .bi {
+    color: var(--primary);
+}
 
-@media(prefers-reduced-motion:reduce) {
-    .theme-preference,.theme-preference::before {transition:none}
-    .theme-preference:active {transform:none}
+@media (prefers-reduced-motion: reduce) {
+    .theme-preference,
+    .theme-preference::before {
+        transition: none;
+    }
+    .theme-preference:active {
+        transform: none;
+    }
 }
 
 :root[data-bs-theme="light"] {
-    color-scheme:light;
-    --bg:#eff3f9;
-    --card:#fff;
-    --table:#fff;
-    --table-head:#edf3fb;
-    --border:#bdcada;
-    --border-light:#dae3ee;
-    --text:#18263a;
-    --text-secondary:#314560;
-    --muted:#526780;
-    --primary:#2055a4;
-    --input:#f8fafd;
-    --hover:#e7eff9;
-    --accent-surface:#e7f0fd;
-    --warning-bg:#fff6dc;
-    --warning-border:#dbb866;
-    --warning-text:#815000;
-    --success-bg:#e8f7ef;
-    --success-border:#93c6aa;
-    --success-text:#146440;
-    --danger-bg:#fcecef;
-    --danger-border:#e4a4ad;
-    --danger-text:#9d2739;
-    --focus-ring:0 0 0 3px rgba(32,85,164,.19);
-    --shadow-panel:0 12px 32px rgba(31,54,87,.13);
-    --bs-body-color:var(--text);
-    --bs-body-bg:var(--card);
-    --bs-secondary-color:var(--muted);
-    --bs-border-color:var(--border);
+    color-scheme: light;
+    --bg: #eff3f9;
+    --card: #fff;
+    --table: #fff;
+    --table-head: #edf3fb;
+    --border: #bdcada;
+    --border-light: #dae3ee;
+    --text: #18263a;
+    --text-secondary: #314560;
+    --muted: #526780;
+    --primary: #2055a4;
+    --input: #f8fafd;
+    --hover: #e7eff9;
+    --accent-surface: #e7f0fd;
+    --warning-bg: #fff6dc;
+    --warning-border: #dbb866;
+    --warning-text: #815000;
+    --success-bg: #e8f7ef;
+    --success-border: #93c6aa;
+    --success-text: #146440;
+    --danger-bg: #fcecef;
+    --danger-border: #e4a4ad;
+    --danger-text: #9d2739;
+    --focus-ring: 0 0 0 3px rgba(32, 85, 164, 0.19);
+    --shadow-panel: 0 12px 32px rgba(31, 54, 87, 0.13);
+    --bs-body-color: var(--text);
+    --bs-body-bg: var(--card);
+    --bs-secondary-color: var(--muted);
+    --bs-border-color: var(--border);
 }
 
-[data-bs-theme="light"] .btn-close-white {filter:none}
+[data-bs-theme="light"] .btn-close-white {
+    filter: none;
+}
 [data-bs-theme="light"] .top-header {
-    --header-glow:rgba(109,157,232,.23);
-    --header-art-line:rgba(32,85,164,.17);
-    --header-logo-surface:#e7f0fd;
-    --header-logo-ink:#2055a4;
+    --header-glow: rgba(109, 157, 232, 0.23);
+    --header-art-line: rgba(32, 85, 164, 0.17);
+    --header-logo-surface: #e7f0fd;
+    --header-logo-ink: #2055a4;
 }
-[data-bs-theme="light"] .top-header .brand-icon {background:var(--header-logo-surface);color:var(--header-logo-ink)}
-[data-bs-theme="light"] :is(
-    .text-warning,
-    .notification-review-label,
-    .scan-review-label,
-    .settings-outbox-attempts
-) {color:var(--warning-text)!important}
-[data-bs-theme="light"] :is(
-    .text-danger,
-    .result-review-reason,
-    .settings-outbox-error,
-    .settings-outbox-time.failed,
-    .app-inline-alert,
-    .telegram-chat-state.is-error,
-    .password-rule-item.invalid,
-    .scan-history-entry.needs-review>span:first-child,
-    .notification-statement.needs-review>span:first-child,
-    .result-needs-review .scan-item-title
-) {color:var(--danger-text)!important}
-[data-bs-theme="light"] :is(.text-success,.password-rule-item.valid) {color:var(--success-text)!important}
-[data-bs-theme="light"] :is(.text-primary,.text-info) {color:var(--primary)!important}
+[data-bs-theme="light"] .top-header .brand-icon {
+    background: var(--header-logo-surface);
+    color: var(--header-logo-ink);
+}
+[data-bs-theme="light"]
+    :is(.text-warning, .notification-review-label, .scan-review-label, .settings-outbox-attempts) {
+    color: var(--warning-text) !important;
+}
+[data-bs-theme="light"]
+    :is(
+        .text-danger,
+        .result-review-reason,
+        .settings-outbox-error,
+        .settings-outbox-time.failed,
+        .app-inline-alert,
+        .telegram-chat-state.is-error,
+        .password-rule-item.invalid,
+        .scan-history-entry.needs-review > span:first-child,
+        .notification-statement.needs-review > span:first-child,
+        .result-needs-review .scan-item-title
+    ) {
+    color: var(--danger-text) !important;
+}
+[data-bs-theme="light"] :is(.text-success, .password-rule-item.valid) {
+    color: var(--success-text) !important;
+}
+[data-bs-theme="light"] :is(.text-primary, .text-info) {
+    color: var(--primary) !important;
+}
 
-[data-bs-theme="light"] :is(
-    .settings-nav,
-    .settings-section,
-    .parameter-list,
-    .settings-submodal .modal-body,
-    .settings-submodal-content,
-    .telegram-chat-messages,
-    .review-modal .modal-body,
-    .review-source-bar,
-    .review-details,
-    .settings-pagination,
-    .login-toast,
-    .settings-toast
-) {
-    background:var(--input);
+[data-bs-theme="light"]
+    :is(
+        .settings-nav,
+        .settings-section,
+        .parameter-list,
+        .settings-submodal .modal-body,
+        .settings-submodal-content,
+        .telegram-chat-messages,
+        .review-modal .modal-body,
+        .review-source-bar,
+        .review-details,
+        .settings-pagination,
+        .login-toast,
+        .settings-toast
+    ) {
+    background: var(--input);
 }
-[data-bs-theme="light"] :is(
-    .settings-option-row,
-    .settings-entry-button,
-    .settings-section-actions,
-    .settings-sort-panel,
-    .settings-save-summary-item,
-    .settings-outbox-row,
-    .settings-option-editor,
-    .managed-user-form,
-    .managed-user-row,
-    .review-modal .modal-footer,
-    .settings-toast .toast-header,
-    .parameter-time-panel
-) {
-    background:var(--card);
+[data-bs-theme="light"]
+    :is(
+        .settings-option-row,
+        .settings-entry-button,
+        .settings-section-actions,
+        .settings-sort-panel,
+        .settings-save-summary-item,
+        .settings-outbox-row,
+        .settings-option-editor,
+        .managed-user-form,
+        .managed-user-row,
+        .review-modal .modal-footer,
+        .settings-toast .toast-header,
+        .parameter-time-panel
+    ) {
+    background: var(--card);
 }
-[data-bs-theme="light"] :is(.top-action-control:hover,.top-action-control:active) {border-color:var(--primary)!important;color:var(--text)!important}
-[data-bs-theme="light"] :is(
-    .settings-entry-button:hover,
-    .parameter-time-option:hover,
-    .input-group .password-toggle:hover
-) {
-    background:var(--hover)!important;
-    border-color:var(--border);
-    color:var(--text)!important;
+[data-bs-theme="light"] :is(.top-action-control:hover, .top-action-control:active) {
+    border-color: var(--primary) !important;
+    color: var(--text) !important;
 }
-[data-bs-theme="light"] :is(.settings-nav-item.active,.settings-sort-option.active,.parameter-time-option.selected) {
-    background:var(--accent-surface);
-    color:var(--primary);
+[data-bs-theme="light"]
+    :is(.settings-entry-button:hover, .parameter-time-option:hover, .input-group .password-toggle:hover) {
+    background: var(--hover) !important;
+    border-color: var(--border);
+    color: var(--text) !important;
 }
-[data-bs-theme="light"] :is(
-    .brand-icon,
-    .settings-option-icon,
-    .settings-entry-icon,
-    .settings-entry-button>span>.bi,
-    .review-heading-icon
-) {
-    background:var(--accent-surface);
-    color:var(--primary);
+[data-bs-theme="light"]
+    :is(.settings-nav-item.active, .settings-sort-option.active, .parameter-time-option.selected) {
+    background: var(--accent-surface);
+    color: var(--primary);
 }
-[data-bs-theme="light"] :is(
-    .settings-card-number,
-    .settings-save-summary-item strong,
-    .settings-selected-count,
-    .settings-nav-item.active>.bi,
-    .settings-sort-option.active .sort-icon,
-    .settings-entry-button:hover .settings-entry-chevron,
-    .parameter-value,
-    .parameter-time-control:not(:focus)>.bi,
-    .telegram-selection-bar strong,
-    .telegram-selection-cancel,
-    #managedUserActionsName,
-    .source-mark,
-    .source-mark:hover
-) {color:var(--primary)}
-[data-bs-theme="light"] :is(
-    .card-owner,
-    .parameter-copy em,
-    .parameter-time-control-wrap>em,
-    .settings-toast-copy,
-    .login-toast-close,
-    .login-toast-copy
-) {color:var(--muted)}
-[data-bs-theme="light"] :is(.parameter-time-panel,.review-modal .modal-content) {border-color:var(--border)}
-[data-bs-theme="light"] .statement-table th {color:var(--muted)!important}
-[data-bs-theme="light"] th.sortable.sort-active {color:var(--primary)!important}
-[data-bs-theme="light"] :is(
-    #notificationsModal .scan-list-item,
-    #notificationsModal .scan-item-title,
-    #notificationsModal .scan-item-meta,
-    .notification-statement-list
-) {color:var(--text)!important}
-[data-bs-theme="light"] .app-tooltip {--bs-tooltip-bg:var(--card);--bs-tooltip-color:var(--text)}
+[data-bs-theme="light"]
+    :is(
+        .brand-icon,
+        .settings-option-icon,
+        .settings-entry-icon,
+        .settings-entry-button > span > .bi,
+        .review-heading-icon
+    ) {
+    background: var(--accent-surface);
+    color: var(--primary);
+}
+[data-bs-theme="light"]
+    :is(
+        .settings-card-number,
+        .settings-save-summary-item strong,
+        .settings-selected-count,
+        .settings-nav-item.active > .bi,
+        .settings-sort-option.active .sort-icon,
+        .settings-entry-button:hover .settings-entry-chevron,
+        .parameter-value,
+        .parameter-time-control:not(:focus) > .bi,
+        .telegram-selection-bar strong,
+        .telegram-selection-cancel,
+        #managedUserActionsName,
+        .source-mark,
+        .source-mark:hover
+    ) {
+    color: var(--primary);
+}
+[data-bs-theme="light"]
+    :is(
+        .card-owner,
+        .parameter-copy em,
+        .parameter-time-control-wrap > em,
+        .settings-toast-copy,
+        .login-toast-close,
+        .login-toast-copy
+    ) {
+    color: var(--muted);
+}
+[data-bs-theme="light"] :is(.parameter-time-panel, .review-modal .modal-content) {
+    border-color: var(--border);
+}
+[data-bs-theme="light"] .statement-table th {
+    color: var(--muted) !important;
+}
+[data-bs-theme="light"] th.sortable.sort-active {
+    color: var(--primary) !important;
+}
+[data-bs-theme="light"]
+    :is(
+        #notificationsModal .scan-list-item,
+        #notificationsModal .scan-item-title,
+        #notificationsModal .scan-item-meta,
+        .notification-statement-list
+    ) {
+    color: var(--text) !important;
+}
+[data-bs-theme="light"] .app-tooltip {
+    --bs-tooltip-bg: var(--card);
+    --bs-tooltip-color: var(--text);
+}
 
-[data-bs-theme="light"] :is(
-    .review-warning,
-    .debt-trend-same,
-    .debt-trend-unknown,
-    .review-month .month-title-icon,
-    .status-btn.btn-unpaid:hover,
-    .status-btn.btn-unpaid:active
-) {color:var(--warning-text)}
-[data-bs-theme="light"] :is(
-    .debt-trend-down,
-    .status-btn.btn-paid:hover,
-    .status-btn.btn-paid:active,
-    .settings-inline-action.save,
-    .settings-toast.is-success .toast-header,
-    .settings-toast.is-success .toast-body,
-    .settings-toast.is-success #settingsToastIcon,
-    .managed-user-status.is-active,
-    .login-toast.is-success>*
-) {color:var(--success-text)}
-[data-bs-theme="light"] :is(
-    .debt-trend-up,
-    .danger-month-button:hover,
-    .settings-inline-action.cancel,
-    .settings-inline-action.cancel:hover,
-    .settings-toast.is-danger .toast-header,
-    .settings-toast.is-danger .toast-body,
-    .settings-toast.is-danger #settingsToastIcon,
-    .managed-user-status.is-inactive,
-    .settings-outbox-detail,
-    .settings-outbox-error:hover,
-    .login-toast.is-danger>*
-) {color:var(--danger-text)}
-[data-bs-theme="light"] .review-month>.month-header {background:var(--warning-bg)}
-[data-bs-theme="light"] .error-alert {background:var(--danger-bg);border-color:var(--danger-border);color:var(--danger-text)}
-[data-bs-theme="light"] .success-alert {background:var(--success-bg);border-color:var(--success-border);color:var(--success-text)}
-[data-bs-theme="light"] .login-toast.is-success :is(strong,span) {color:var(--success-text)}
-[data-bs-theme="light"] .login-toast.is-danger :is(strong,span) {color:var(--danger-text)}
+[data-bs-theme="light"]
+    :is(
+        .review-warning,
+        .debt-trend-same,
+        .debt-trend-unknown,
+        .review-month .month-title-icon,
+        .status-btn.btn-unpaid:hover,
+        .status-btn.btn-unpaid:active
+    ) {
+    color: var(--warning-text);
+}
+[data-bs-theme="light"]
+    :is(
+        .debt-trend-down,
+        .status-btn.btn-paid:hover,
+        .status-btn.btn-paid:active,
+        .settings-inline-action.save,
+        .settings-toast.is-success .toast-header,
+        .settings-toast.is-success .toast-body,
+        .settings-toast.is-success #settingsToastIcon,
+        .managed-user-status.is-active,
+        .login-toast.is-success > *
+    ) {
+    color: var(--success-text);
+}
+[data-bs-theme="light"]
+    :is(
+        .debt-trend-up,
+        .danger-month-button:hover,
+        .settings-inline-action.cancel,
+        .settings-inline-action.cancel:hover,
+        .settings-toast.is-danger .toast-header,
+        .settings-toast.is-danger .toast-body,
+        .settings-toast.is-danger #settingsToastIcon,
+        .managed-user-status.is-inactive,
+        .settings-outbox-detail,
+        .settings-outbox-error:hover,
+        .login-toast.is-danger > *
+    ) {
+    color: var(--danger-text);
+}
+[data-bs-theme="light"] .review-month > .month-header {
+    background: var(--warning-bg);
+}
+[data-bs-theme="light"] .error-alert {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger-text);
+}
+[data-bs-theme="light"] .success-alert {
+    background: var(--success-bg);
+    border-color: var(--success-border);
+    color: var(--success-text);
+}
+[data-bs-theme="light"] .login-toast.is-success :is(strong, span) {
+    color: var(--success-text);
+}
+[data-bs-theme="light"] .login-toast.is-danger :is(strong, span) {
+    color: var(--danger-text);
+}
 
-[data-bs-theme="light"] :is(
-    .btn-primary-action,
-    .btn-modal-submit,
-    .btn-login,
-    .status-btn.btn-review,
-    .telegram-chat-toggle,
-    .telegram-chat-form button,
-    .telegram-message.outgoing
-) {
-    background:#2055a4!important;
-    border-color:#2055a4!important;
-    color:#fff!important;
+[data-bs-theme="light"]
+    :is(
+        .btn-primary-action,
+        .btn-modal-submit,
+        .btn-login,
+        .status-btn.btn-review,
+        .telegram-chat-toggle,
+        .telegram-chat-form button,
+        .telegram-message.outgoing
+    ) {
+    background: #2055a4 !important;
+    border-color: #2055a4 !important;
+    color: #fff !important;
 }
-[data-bs-theme="light"] :is(
-    .btn-primary-action,
-    .btn-modal-submit,
-    .btn-login,
-    .status-btn.btn-review,
-    .telegram-chat-toggle,
-    .telegram-chat-form button
-):hover:not(:disabled) {background:#173f7b!important}
-[data-bs-theme="light"] :is(.btn-primary-action,.btn-modal-submit,.btn-login)>.bi {color:inherit;filter:none}
-[data-bs-theme="light"] :is(
-    .btn-modal-cancel,
-    .upload-file-action
-) {background:var(--table-head)!important;border-color:var(--border)!important;color:var(--text)!important}
-[data-bs-theme="light"] :is(
-    .btn-modal-danger,
-    .telegram-chat-delete
-) {background:var(--danger-bg)!important;border-color:var(--danger-border)!important;color:var(--danger-text)!important}
-[data-bs-theme="light"] :is(
-    .btn-login,
-    .btn-modal-submit,
-    .btn-modal-cancel,
-    .btn-modal-danger,
-    .btn-primary-action,
-    .telegram-chat-form button,
-    .telegram-chat-delete
-):disabled {
-    background:#e6ebf2!important;
-    border-color:var(--border-light)!important;
-    color:var(--muted)!important;
-    box-shadow:none!important;
+[data-bs-theme="light"]
+    :is(
+        .btn-primary-action,
+        .btn-modal-submit,
+        .btn-login,
+        .status-btn.btn-review,
+        .telegram-chat-toggle,
+        .telegram-chat-form button
+    ):hover:not(:disabled) {
+    background: #173f7b !important;
 }
-[data-bs-theme="light"] :is(.telegram-message.incoming,.telegram-selection-bar) {background:var(--table-head)}
-[data-bs-theme="light"] .telegram-selection-cancel:hover {background:var(--hover);color:var(--primary)}
+[data-bs-theme="light"] :is(.btn-primary-action, .btn-modal-submit, .btn-login) > .bi {
+    color: inherit;
+    filter: none;
+}
+[data-bs-theme="light"] :is(.btn-modal-cancel, .upload-file-action) {
+    background: var(--table-head) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+[data-bs-theme="light"] :is(.btn-modal-danger, .telegram-chat-delete) {
+    background: var(--danger-bg) !important;
+    border-color: var(--danger-border) !important;
+    color: var(--danger-text) !important;
+}
+[data-bs-theme="light"]
+    :is(
+        .btn-login,
+        .btn-modal-submit,
+        .btn-modal-cancel,
+        .btn-modal-danger,
+        .btn-primary-action,
+        .telegram-chat-form button,
+        .telegram-chat-delete
+    ):disabled {
+    background: #e6ebf2 !important;
+    border-color: var(--border-light) !important;
+    color: var(--muted) !important;
+    box-shadow: none !important;
+}
+[data-bs-theme="light"] :is(.telegram-message.incoming, .telegram-selection-bar) {
+    background: var(--table-head);
+}
+[data-bs-theme="light"] .telegram-selection-cancel:hover {
+    background: var(--hover);
+    color: var(--primary);
+}

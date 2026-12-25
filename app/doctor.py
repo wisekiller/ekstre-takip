@@ -191,6 +191,8 @@ def assets_ok(host="127.0.0.1", port=8000):
         ("/static/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js", js),
         ("/static/js/theme.js", js),
         ("/static/js/login.js", js),
+        ("/static/js/toast.js", js),
+        ("/static/js/money.js", js),
         ("/static/js/dashboard.js", js),
         ("/resources/login-card-art.webp", ("image/webp",)),
     )

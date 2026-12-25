@@ -1,15 +1,18 @@
-import { statementHistory } from './statement_history.js?v=3';
-import { initializeReviewDates } from './review_calendar.js?v=4';
-import { initializeBankPicker } from './bank_picker.js?v=4';
-import { apiRequest } from '../api.js';
-import { setButtonLoading, showSettingsToast } from './feedback.js';
-import { redirectWithFlash } from './navigation.js?v=20261211-6';
+import { statementHistory } from "./statement_history.js?v=20261225-10";
+import { initializeReviewDates } from "./review_calendar.js?v=20261225-10";
+import { initializeBankPicker } from "./bank_picker.js?v=20261225-10";
+import { apiRequest } from "../api.js?v=20261225-10";
+import { setButtonLoading, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { redirectWithFlash } from "./navigation.js?v=20261225-10";
 
 export function infoTooltip(button, title) {
     const tooltip = new bootstrap.Tooltip(button, {
-        title, customClass:"app-tooltip", container:"body", trigger:"hover focus",
+        title,
+        customClass: "app-tooltip",
+        container: "body",
+        trigger: "hover focus",
     });
-    button.addEventListener("keydown", event => {
+    button.addEventListener("keydown", (event) => {
         if (event.key === "Escape") tooltip.hide();
     });
     return tooltip;
@@ -17,12 +20,13 @@ export function infoTooltip(button, title) {
 
 export function paymentHint(period, changed) {
     if (changed) return "Ödemenin yansıyacağı dönem kaydetmeden önce yeniden kontrol edilecek.";
-    return period ? `Ödenen tutar ${period} ekstresine yansır.`
+    return period
+        ? `Ödenen tutar ${period} ekstresine yansır.`
         : "Eşleşen önceki ekstre bulunamadı. Tutar eşleşme sağlandığında hesaba katılır.";
 }
 
 function initializeReviewHistory(form) {
-    const find = selector => form.querySelector(selector);
+    const find = (selector) => form.querySelector(selector);
     const modal = form.closest(".review-modal");
     const title = find(".modal-title");
     const subtitle = find(".modal-subtitle-sm");
@@ -36,14 +40,18 @@ function initializeReviewHistory(form) {
     const draft = find("[data-draft]");
     const originalTitle = title.textContent;
     const originalDescription = modal.getAttribute("aria-describedby");
-    const initial = Array.from(editor.querySelectorAll("input"), input => [input, input.value]);
+    const initial = Array.from(editor.querySelectorAll("input"), (input) => [input, input.value]);
     const info = find("[data-payment-info]");
     const paid = form.elements.manual_payment;
-    const identity = initial.filter(([input]) => ["bank_name", "card_last_4", "statement_date"].includes(input.name));
+    const identity = initial.filter(([input]) =>
+        ["bank_name", "card_last_4", "statement_date"].includes(input.name),
+    );
     const paymentInfo = infoTooltip(info, () => {
         const changed = identity.some(([input, value]) => input.value !== value);
         const hint = paymentHint(info.dataset.period, changed);
-        return paid.value ? hint : "Ödenen tutar okunamadı. Boş bırakırsanız tutar bilinmiyor olarak kalır. " + hint;
+        return paid.value
+            ? hint
+            : "Ödenen tutar okunamadı. Boş bırakırsanız tutar bilinmiyor olarak kalır. " + hint;
     });
     const history = statementHistory(panel, (message, error) => {
         status.hidden = !message;
@@ -75,7 +83,7 @@ function initializeReviewHistory(form) {
         }
         setHistory(true);
         body.scrollTop = 0;
-        back.focus({preventScroll:true});
+        back.focus({ preventScroll: true });
         history.open(open.dataset.historyOpen);
     };
     function closeHistory() {
@@ -86,7 +94,7 @@ function initializeReviewHistory(form) {
     }
     back.onclick = () => {
         closeHistory();
-        open.focus({preventScroll:true});
+        open.focus({ preventScroll: true });
     };
     modal.addEventListener("hidden.bs.modal", () => {
         paymentInfo.hide();
@@ -96,13 +104,17 @@ function initializeReviewHistory(form) {
 
 function initializeAmount(input, allowCredit) {
     const help = input.closest(".review-field").querySelector(".review-amount-help");
-    const pattern = allowCredit ? /^(?:-[0-9]{0,6}|[0-9]{0,9})(?:[.,][0-9]{0,2})?$/ : /^[0-9]{0,9}(?:[.,][0-9]{0,2})?$/;
+    const pattern = allowCredit
+        ? /^(?:-[0-9]{0,6}|[0-9]{0,9})(?:[.,][0-9]{0,2})?$/
+        : /^[0-9]{0,9}(?:[.,][0-9]{0,2})?$/;
     let valid = input.value;
     input.addEventListener("input", () => {
         if (input.value.startsWith("−")) input.value = "-" + input.value.slice(1);
         if (!pattern.test(input.value)) {
             input.value = valid;
-            help.textContent = (allowCredit ? "−999.999,99 TL" : "0 TL") + " ile 999.999.999,99 TL arasında, en fazla iki ondalık basamak girin.";
+            help.textContent =
+                (allowCredit ? "−999.999,99 TL" : "0 TL") +
+                " ile 999.999.999,99 TL arasında, en fazla iki ondalık basamak girin.";
             return;
         }
         valid = input.value;
@@ -114,55 +126,80 @@ function initializeAmount(input, allowCredit) {
     };
 }
 
-export function initializeReviewForms(){
-    document.querySelectorAll(".review-numeric").forEach(input=>input.addEventListener("input",()=>{
-        input.value=input.value.replace(/\D/g,"").slice(0,4);
-    }));
-    document.querySelectorAll(".review-form").forEach(form=>{
-        const {bank, toggle, reset}=initializeBankPicker(form);
-        const validateDateOrder=initializeReviewDates(form);
+export function initializeReviewForms() {
+    document.querySelectorAll(".review-numeric").forEach((input) =>
+        input.addEventListener("input", () => {
+            input.value = input.value.replace(/\D/g, "").slice(0, 4);
+        }),
+    );
+    document.querySelectorAll(".review-form").forEach((form) => {
+        const { bank, toggle, reset } = initializeBankPicker(form);
+        const validateDateOrder = initializeReviewDates(form);
         initializeReviewHistory(form);
         const paid = form.elements.manual_payment;
         const resetDebt = initializeAmount(form.elements.total_debt, true);
         const resetPayment = initializeAmount(paid, false);
-        form.addEventListener("formdata", event => {
+        form.addEventListener("formdata", (event) => {
             // Değişmemiş otomatik tutarı elle girilmiş bir ödemeye dönüştürme.
             if (!paid.value || paid.value === paid.defaultValue) event.formData.delete("manual_payment");
         });
-        form.addEventListener("keydown",event=>{
-            if(event.key==="Enter" && event.target.matches(".review-input"))event.preventDefault();
+        form.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" && event.target.matches(".review-input")) event.preventDefault();
         });
-        form.closest(".review-modal").addEventListener("hidden.bs.modal",()=>{
-            for(const trigger of form.querySelectorAll('[data-bs-toggle="dropdown"]')){
+        form.closest(".review-modal").addEventListener("hidden.bs.modal", () => {
+            for (const trigger of form.querySelectorAll('[data-bs-toggle="dropdown"]')) {
                 bootstrap.Dropdown.getInstance(trigger)?.hide();
             }
             form.reset();
             reset();
             resetDebt();
             resetPayment();
-            for(const field of form.querySelectorAll(".review-input"))field.setCustomValidity("");
-            for(const detail of form.querySelectorAll("details[open]"))detail.open=false;
-            form.querySelector(".modal-body").scrollTop=0;
+            for (const field of form.querySelectorAll(".review-input")) field.setCustomValidity("");
+            for (const detail of form.querySelectorAll("details[open]")) detail.open = false;
+            form.querySelector(".modal-body").scrollTop = 0;
         });
-        form.addEventListener("submit",async event=>{
-            if(!form.querySelector("[data-history]").hidden){event.preventDefault();return}
-            if(!bank.value){
+        form.addEventListener("submit", async (event) => {
+            if (!form.querySelector("[data-history]").hidden) {
+                event.preventDefault();
+                return;
+            }
+            if (!bank.value) {
                 event.preventDefault();
                 toggle.classList.add("is-invalid");
-                toggle.setAttribute("aria-invalid","true");
+                toggle.setAttribute("aria-invalid", "true");
                 toggle.focus();
                 return;
             }
             validateDateOrder();
-            if(!form.checkValidity()){event.preventDefault();event.stopPropagation();form.reportValidity();return}
+            if (!form.checkValidity()) {
+                event.preventDefault();
+                event.stopPropagation();
+                form.reportValidity();
+                return;
+            }
             event.preventDefault();
-            const submitButton=form.querySelector('button[type="submit"]');
-            setButtonLoading(submitButton,true,"Kaydediliyor...");
-            try{
-                const data=await apiRequest(form.action,{method:"POST",body:new FormData(form),headers:{"X-Requested-With":"XMLHttpRequest"}},"Ekstre bilgileri kaydedilemedi.");
-                redirectWithFlash(data.redirect||"/",data.message||"Ekstre bilgileri başarıyla güncellendi.","success");
-            }catch(error){showSettingsToast(error.message||"Ekstre bilgileri kaydedilemedi.","danger")}
-            finally{setButtonLoading(submitButton,false)}
+            const submitButton = form.querySelector('button[type="submit"]');
+            setButtonLoading(submitButton, true, "Kaydediliyor...");
+            try {
+                const data = await apiRequest(
+                    form.action,
+                    {
+                        method: "POST",
+                        body: new FormData(form),
+                        headers: { "X-Requested-With": "XMLHttpRequest" },
+                    },
+                    "Ekstre bilgileri kaydedilemedi.",
+                );
+                redirectWithFlash(
+                    data.redirect || "/",
+                    data.message || "Ekstre bilgileri başarıyla güncellendi.",
+                    "success",
+                );
+            } catch (error) {
+                showSettingsToast(error.message || "Ekstre bilgileri kaydedilemedi.", "danger");
+            } finally {
+                setButtonLoading(submitButton, false);
+            }
         });
     });
 }

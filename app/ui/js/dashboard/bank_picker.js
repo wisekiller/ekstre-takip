@@ -12,7 +12,7 @@ export function initializeBankPicker(container, initial) {
     menu.setAttribute("aria-labelledby", toggle.id);
     toggle.setAttribute("aria-controls", menu.id);
 
-    const start = Array.from(options).find(option => option.dataset.bank === bank.value);
+    const start = Array.from(options).find((option) => option.dataset.bank === bank.value);
     function choose(option) {
         bank.value = option?.dataset.bank || "";
         const choice = toggle.querySelector(".review-bank-choice");
@@ -40,19 +40,21 @@ export function initializeBankPicker(container, initial) {
     });
     picker.addEventListener("shown.bs.dropdown", () => {
         const selected = menu.querySelector(".active");
-        menu.scrollTop = selected ? Math.max(0, selected.offsetTop + selected.offsetHeight + 6 - menu.clientHeight) : 0;
+        menu.scrollTop = selected
+            ? Math.max(0, selected.offsetTop + selected.offsetHeight + 6 - menu.clientHeight)
+            : 0;
     });
     picker.addEventListener("hidden.bs.dropdown", () => window.removeEventListener("resize", sizeMenu));
     choose(start);
     for (const option of options) {
         option.addEventListener("click", () => {
             choose(option);
-            bank.dispatchEvent(new Event("change", {bubbles:true}));
-            toggle.focus({preventScroll:true});
+            bank.dispatchEvent(new Event("change", { bubbles: true }));
+            toggle.focus({ preventScroll: true });
         });
     }
     function set(value) {
-        const option = Array.from(options).find(item => item.dataset.bank === value);
+        const option = Array.from(options).find((item) => item.dataset.bank === value);
         choose(option);
         if (!option && value) {
             bank.value = value;
@@ -60,5 +62,5 @@ export function initializeBankPicker(container, initial) {
             toggle.setAttribute("aria-label", "Banka adı, " + value);
         }
     }
-    return {bank, toggle, set, reset: () => choose(start)};
+    return { bank, toggle, set, reset: () => choose(start) };
 }

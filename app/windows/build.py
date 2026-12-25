@@ -20,6 +20,17 @@ CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe
 EXE = BUILD / "Ekstre-Takip-Kurulum.exe"
 REQUIREMENTS = ROOT / "app/requirements.txt"
 WEASYPRINT = "70.0"
+WINDOWS_PINS = ("tesserocr==2.13.0", "colorama==0.4.6", "tzlocal==5.4.5")
+
+
+def windows_requirements():
+    # Gömülü çalışma ortamı PDFium ve tesserocr ile birlikte dağıtılır.
+    common = [
+        line
+        for line in REQUIREMENTS.read_text(encoding="utf8").splitlines()
+        if line.partition("==")[0].strip().lower() not in {"pdf2image", "pytesseract"}
+    ]
+    return "\n".join([*common, *WINDOWS_PINS, ""]).encode()
 
 
 def include_pango(out, archive):
@@ -73,7 +84,7 @@ def compile_app(source, output, icon, metadata, *extras):
     )
 
 
-def _include_application(out):
+def _include_application(out, pins):
     tracked = (
         subprocess.check_output(["git", "ls-files", "-z", "app"], cwd=ROOT).decode().split("\0")
     )
@@ -100,11 +111,15 @@ def _include_application(out):
             "LICENSE",
         )
     )
-    files.update({REQUIREMENTS, ROOT / "app/mail/render.py", ROOT / "app/core/console_style.py"})
+    files.discard(REQUIREMENTS)
+    out.writestr("app/requirements.txt", pins)
+    files.update({ROOT / "app/mail/render.py", ROOT / "app/core/console_style.py"})
     files.update(
         {
             ROOT / "app/ui/partials/card_history.html",
             ROOT / "app/ui/js/dashboard/card_history.js",
+            ROOT / "app/ui/js/money.js",
+            ROOT / "app/ui/js/toast.js",
         }
     )
     files.update(
@@ -171,10 +186,14 @@ def main():
         f"https://github.com/Kozea/WeasyPrint/releases/download/v{WEASYPRINT}/",
         "ab1151f210b4e6bb7aa7a79e91a67e8ddb760094c107bfda55241b6aaefe7d53",
     )
-    packages = BUILD / ("packages-" + hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()[:12])
+    pins = windows_requirements()
+    digest = hashlib.sha256(PY.encode() + b"\0" + pins).hexdigest()[:12]
+    packages = BUILD / ("packages-" + digest)
     if not packages.exists():
         with tempfile.TemporaryDirectory(dir=BUILD) as temp:
             target = Path(temp) / "packages"
+            requirements = Path(temp) / "requirements.txt"
+            requirements.write_bytes(pins)
             subprocess.run(
                 [
                     sys.executable,
@@ -194,10 +213,7 @@ def main():
                     str(target),
                     "--no-compile",
                     "-r",
-                    str(REQUIREMENTS),
-                    "tesserocr==2.13.0",
-                    "colorama==0.4.6",
-                    "tzlocal==5.4.5",
+                    str(requirements),
                 ],
                 check=True,
             )
@@ -265,7 +281,7 @@ def main():
                 out.write(path, "runtime/packages/" + path.relative_to(packages).as_posix())
         out.write(model, "runtime/tessdata/tur.traineddata")
         out.write(license_file, "runtime/tessdata/LICENSE")
-        _include_application(out)
+        _include_application(out, pins)
         out.write(tray, tray.name)
     compile_app(
         "Setup.cs",
