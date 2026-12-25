@@ -78,7 +78,7 @@ class Redirect(HTTPRedirectHandler):
 def download(path):
     opener=build_opener(Redirect())
     def request(endpoint):
-        req=Request("https://api.github.com/repos/wisekiller/ekstre-takip"+endpoint,
+        req=Request("https://api.github.com/repositories/1502371158"+endpoint,
                     headers={"User-Agent":"ekstre-takip"})
         token=Path("/etc/ekstre/github-token")
         if token.exists():

@@ -80,6 +80,20 @@ HTTP bağlantısı şifrelenmez. Yalnızca güvendiğin yerel ağda kullan. İnt
 
 ## Bakım ve yedekleme
 
+### Linux için tek seferlik geçiş (v1.2.5 ve öncesi)
+
+Depo adı değiştiği için eski `update.sh` sürüm sorgusunda “Beklenmeyen indirme adresi” hatası verebilir. **Root olarak uygulamanın kurulu olduğu dizinde** (örneğin `/opt/ekstre-takip` veya `/opt/kredi-ekstre`) aşağıdaki komutu çalıştırın.
+
+```bash
+bash -c "$(sed 's|/repos/wisekiller/esktre-takip|/repositories/1502371158|g' ./update.sh)" ./update.sh
+```
+
+Menüde **GitHub'dan güncelle** seçeneğini seçin (v1.2.4 ve v1.2.5’te **1**, daha eski sürümlerde **2**). Değişiklikleri inceleyip güncellemeyi onaylayın.
+
+Komut, kurulu betiğin GitHub adresini yalnızca bu çalıştırma için bellekte değiştirir. Güncelleme tamamlanınca tekrar `bash update.sh` kullanabilirsiniz. İptal ederseniz geçiş komutunu yeniden çalıştırın. Windows’ta ve v1.2.6 veya daha yeni Linux kurulumlarında bu işlem gerekmez.
+
+### Bakım menüsü
+
 **Windows** üzerinde sistem tepsisindeki Ekstre Takip simgesine sağ tıkla ve **Bakım menüsü** seçeneğini aç.
 
 **Linux** üzerinde bakım menüsünü şu komutlarla aç.
@@ -200,6 +214,20 @@ HTTP traffic is unencrypted. Use it only on a trusted local network. For interne
 <a id="maintenance-en"></a>
 
 ### Maintenance and backups
+
+#### One-time Linux migration (v1.2.5 and earlier)
+
+After the repository rename, older versions of `update.sh` may report “Beklenmeyen indirme adresi” when checking for updates. **As root, run this command in the installation directory** (for example, `/opt/ekstre-takip` or `/opt/kredi-ekstre`).
+
+```bash
+bash -c "$(sed 's|/repos/wisekiller/esktre-takip|/repositories/1502371158|g' ./update.sh)" ./update.sh
+```
+
+Select **GitHub'dan güncelle** (option **1** in v1.2.4 and v1.2.5, **2** in earlier versions). Review the changes and confirm the update.
+
+The command changes the installed script’s GitHub address in memory for this run only. After a successful update, use `bash update.sh` as usual. If you cancel, repeat the migration command. Windows and Linux installations running v1.2.6 or later need no migration.
+
+#### Maintenance menu
 
 On **Windows**, right-click the Ekstre Takip system tray icon and select **Bakım menüsü** (Maintenance menu).
 

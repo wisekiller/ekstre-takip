@@ -34,7 +34,7 @@ STATE = ROOT / ".ekstre-maintenance"
 UNIT = Path("/etc/systemd/system/ekstre.service")
 PY = ROOT / ".venv/bin/python"
 ENVIRONMENTS = {"ekstre.service": ".venv", "kredi-ekstre.service": "venv"}
-API = "https://api.github.com/repos/wisekiller/ekstre-takip"
+API = "https://api.github.com/repositories/1502371158"
 NGINX_SITE = Path("/etc/nginx/conf.d/ekstre-takip.conf")
 MOUNTINFO = Path("/proc/self/mountinfo") if sys.platform=="linux" else None
 CODE = ("app", "requirements.txt", "update.sh")
