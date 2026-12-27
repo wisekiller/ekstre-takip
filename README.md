@@ -4,7 +4,7 @@ Farklı bankalardaki kredi kartı ekstrelerini tek ekranda takip et. Aylık bor�
 
 [Windows için indir](https://github.com/wisekiller/ekstre-takip/releases/latest/download/Ekstre-Takip-Kurulum.exe) · [Linux kurulumu](#linux) · [Yapılandırma](#yapilandirma) · [Güncelleme](#bakim) · [English](#english)
 
-![Aylara göre kartlar, borçlar, son ödeme tarihleri ve ödeme durumları](app/docs/gorseller/panel.png)
+![Aylara göre kartlar, borçlar, son ödeme tarihleri ve ödeme durumları](https://github.com/user-attachments/assets/3df81a44-9bb1-4253-9b0f-44555c4fac61)
 
 ## Neler yapabilirsin?
 
@@ -18,11 +18,11 @@ Farklı bankalardaki kredi kartı ekstrelerini tek ekranda takip et. Aylık bor�
 
 **Kart geçmişi** · Banka adına tıklayarak seçtiğin kartın ekstre ve ödeme tutarlarını karşılaştır.
 
-![Kart geçmişi ve aylık tutar grafiği](app/docs/gorseller/kart-gecmisi.png)
+![Kart geçmişi ve aylık tutar grafiği](https://github.com/user-attachments/assets/5b870975-dd3c-4338-8028-ea2706bb4391)
 
 **İstatistikler** · Yıl boyunca yaptığın ödemeleri ve ekstrelerinin bankalara göre dağılımını incele.
 
-![Aylık ödemeler ve bankalara göre ekstre dağılımı](app/docs/gorseller/istatistikler.png)
+![Aylık ödemeler ve bankalara göre ekstre dağılımı](https://github.com/user-attachments/assets/f171595a-c980-4ca5-9cbd-1ee1ab2011cf)
 
 </details>
 
