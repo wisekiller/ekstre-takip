@@ -94,8 +94,6 @@ function renderHistory(months, paid, selectedMonth) {
         label.style.top = 100 - i * 25 + "%";
         axis.append(label);
     }
-    const width = Math.max(...Array.from(axis.children, (child) => child.offsetWidth));
-    bars.parentElement.style.setProperty("--axis-space", width + 10 + "px");
     bars.setAttribute("aria-label", paid ? "Aylara göre ödenen tutar" : "Aylara göre ekstre borcu");
     const points = [];
     function select(column) {

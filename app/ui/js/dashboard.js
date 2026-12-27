@@ -26,7 +26,7 @@ import {
     sortTable,
     initializePrivacy,
 } from "./dashboard/statements.js?v=20261225-10";
-import { initializeCardHistory } from "./dashboard/card_history.js?v=20261225-10";
+import { initializeCardHistory } from "./dashboard/card_history.js?v=20261226-2";
 import { initializeTelegramChat } from "./dashboard/telegram.js?v=20261225-10";
 
 // Aynı panel yeniden açılmışsa eski işin yanıtını yeni forma yazma.

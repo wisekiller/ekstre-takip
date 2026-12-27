@@ -807,22 +807,28 @@
 .history-views .btn:focus-visible {
     outline: 2px solid var(--primary);
 }
+.history-chart {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 10px;
+    margin: 30px 0 42px;
+}
 .history-plot {
     --chart-ease: cubic-bezier(0.22, 1, 0.36, 1);
     position: relative;
-    margin: 30px 0 42px var(--axis-space, 52px);
     min-width: 0;
     background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--border-light) 0 25%);
     border-bottom: 1px solid var(--border);
 }
 #historyAxis {
-    position: absolute;
-    inset: 0 100% 0 auto;
+    display: grid;
+    place-items: start end;
+    margin-bottom: 1px;
     pointer-events: none;
 }
 #historyAxis span {
-    position: absolute;
-    right: 8px;
+    grid-area: 1 / 1;
+    position: relative;
     white-space: nowrap;
     transform: translateY(-50%);
     color: var(--muted);
@@ -1058,7 +1064,6 @@
     }
     #historyAxis span {
         font-size: 10px;
-        right: 5px;
     }
 }
 @media (max-width: 479px) {

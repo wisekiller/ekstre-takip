@@ -412,6 +412,7 @@
 }
 .distribution-ring circle {
     pointer-events: visiblePainted;
+    outline: none;
 }
 .distribution-ring circle.current {
     stroke-width: 23;

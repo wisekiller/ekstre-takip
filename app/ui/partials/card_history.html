@@ -68,20 +68,22 @@
                                 </button>
                             </div>
                         </figcaption>
-                        <div class="history-plot">
+                        <div class="history-chart">
                             <div id="historyAxis" aria-hidden="true"></div>
-                            <svg id="historyCurve" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 100 100">
-                                <defs>
-                                    <linearGradient id="historyFade" x2="0" y2="1">
-                                        <stop stop-color="currentColor" stop-opacity=".28"/>
-                                        <stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
-                                    </linearGradient>
-                                </defs>
-                                <path id="historyTrendArea" fill="url(#historyFade)"/>
-                                <path id="historyTrendLine" fill="none" stroke="currentColor" stroke-width="2.5"
-                                      vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-                            </svg>
-                            <div id="historyBars" role="group" aria-label="Aylara göre ekstre borcu"></div>
+                            <div class="history-plot">
+                                <svg id="historyCurve" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 100 100">
+                                    <defs>
+                                        <linearGradient id="historyFade" x2="0" y2="1">
+                                            <stop stop-color="currentColor" stop-opacity=".28"/>
+                                            <stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
+                                        </linearGradient>
+                                    </defs>
+                                    <path id="historyTrendArea" fill="url(#historyFade)"/>
+                                    <path id="historyTrendLine" fill="none" stroke="currentColor" stroke-width="2.5"
+                                          vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+                                </svg>
+                                <div id="historyBars" role="group" aria-label="Aylara göre ekstre borcu"></div>
+                            </div>
                         </div>
                     </figure>
                     <div class="history-table overflow-hidden">
