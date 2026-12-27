@@ -3784,6 +3784,9 @@ summary:focus-visible,
     overflow-wrap: anywhere;
 }
 @media (min-width: 768px) and (max-width: 991.98px) {
+    #settingsModal .modal-dialog {
+        max-width: min(800px, 100% - 32px);
+    }
     #cardBankSettingsModal .modal-dialog {
         max-width: calc(100vw - 24px);
     }

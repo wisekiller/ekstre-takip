@@ -30,7 +30,20 @@
 {% endmacro %}
 
 <section class="settings-section settings-section-compact" data-settings-panel="integrations" hidden>
-    <div class="settings-section-heading"><span><i class="bi bi-plug"></i></span><div><strong>Entegrasyonlar</strong><small>Bu ayarlar yalnızca hesabınıza uygulanır.</small></div></div>
+    <div class="settings-section-heading">
+        <span><i class="bi bi-plug"></i></span>
+        <div>
+            <strong>Entegrasyonlar</strong>
+            <small>
+                {% if is_admin %}Uygulama adını tüm kullanıcılar görür.{% endif %}
+                {% if can_scan_mail|default(true) %}
+                Gmail ve Telegram bağlantıları yalnızca hesabınıza aittir.
+                {% else %}
+                Telegram bağlantısı yalnızca hesabınıza aittir.
+                {% endif %}
+            </small>
+        </div>
+    </div>
     <form id="personalIntegrationsForm">
         <div class="settings-section-content">
             {% if is_admin %}
