@@ -1,5 +1,4 @@
 <!DOCTYPE html>
-{% from "partials/bank_picker.html" import bank_picker with context %}
 <html lang="tr" data-bs-theme="dark">
 <head>
 <meta charset="UTF-8">
@@ -13,11 +12,11 @@
 <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css">
 <link rel="stylesheet" href="/static/css/typography.css?v=20261225-10">
 <link rel="stylesheet" href="/static/css/forms.css?v=20261225-10">
-<link rel="stylesheet" href="/static/css/dashboard.css?v=20261227-1">
-<link rel="stylesheet" href="/static/css/account-panels.css?v=20261226-3">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=130">
+<link rel="stylesheet" href="/static/css/account-panels.css?v=130">
 <link rel="stylesheet" href="/static/css/banks.css?v=20261225-10">
-<link rel="stylesheet" href="/static/css/statement_edit.css?v=20261225-10">
-<link rel="stylesheet" href="/static/css/overview.css?v=20261226-2">
+<link rel="stylesheet" href="/static/css/statement_edit.css?v=130">
+<link rel="stylesheet" href="/static/css/overview.css?v=130">
 <link rel="stylesheet" href="/static/css/review_calendar.css?v=20261225-10">
 <link rel="stylesheet" href="/static/css/theme.css?v=20261226-1">
 <link rel="stylesheet" href="/static/css/logs.css?v=20261225-10">
@@ -77,17 +76,17 @@
                         {% if can_scan_mail %}
                         <li>
                             <button type="button" class="dropdown-item" id="menuConnectMail" data-bs-toggle="modal" data-bs-target="#settingsModal" {% if mail_ready %}hidden{% endif %}><i class="bi bi-envelope-plus me-2"></i>Gmail’i Bağla</button>
-                            <form id="scanForm" {% if not mail_ready or needs_gemini_key %}hidden{% endif %} action="/fetch-mails-now" method="post" class="m-0" data-confirm="Mailleri manuel olarak taramak istiyor musunuz?" data-confirm-title="Mail Taraması" data-confirm-btn="Taramayı Başlat" data-show-loading="true">
+                            <form id="scanForm" {% if not mail_ready or needs_gemini_key %}hidden{% endif %} action="/fetch-mails-now" method="post" class="m-0" data-show-loading="true">
                     <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
-                                <button type="submit" class="dropdown-item" id="mailScanButton"><i class="bi bi-envelope-check me-2"></i>Mailleri Tara</button>
+                                <button type="submit" class="dropdown-item" id="mailScanButton"><i class="bi bi-envelope-check me-2"></i>Gmail’i tara</button>
                             </form>
                         </li>
                         {% endif %}
                         {% if can_upload_pdf %}
                         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#uploadModal" {% if needs_gemini_key %}hidden{% endif %}><i class="bi bi-upload me-2"></i>Ekstre Yükle</button></li>
                         {% endif %}
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#activityLogModal"><i class="bi bi-journal-text me-2"></i>Log Yönetimi</button></li>
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#settingsModal"><i class="bi bi-gear me-2"></i>Ayarlar</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#activityLogModal"><i class="bi bi-journal-text me-2"></i>İşlem geçmişi</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#settingsModal"><i class="bi bi-gear me-2"></i>Ayarlar{% if is_admin %}<span id="updateDot" class="text-primary ms-1" hidden aria-label="Güncelleme mevcut">●</span>{% endif %}</button></li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
                             <form action="/logout" method="post" class="m-0">
@@ -216,7 +215,7 @@
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title fs-6"><i class="bi bi-clock-history me-2"></i>Mail Tarama Geçmişi</h5>
+                    <h5 class="modal-title fs-6"><i class="bi bi-clock-history me-2"></i>Tarama geçmişi</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
                 <div class="modal-body" id="scanHistoryList">
@@ -264,14 +263,14 @@
     {% for group in grouped_statements %}
         {% set review = group.key == '0000-00' %}
         {% set month_delayed_warnings = visible_delayed_mail_warnings | selectattr("target_month_key", "equalto", group.key) | list %}
-        <div class="month-card{% if review %} review-month{% endif %}" data-month="{{ group.label }}">
+        <div {% if review %}id="reviewStatements"{% endif %} class="month-card{% if review %} review-month{% endif %}" data-month="{{ group.label }}">
             {% include "partials/month_header.html" %}
             {% if month_delayed_warnings %}
             <div class="modal fade" id="delayedMailModal-{{ loop.index }}" tabindex="-1" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title fs-6"><i class="bi bi-exclamation-circle me-2 text-danger"></i>{{ group.label }} - Geciken Ekstre Mailleri</h5>
+                            <h5 class="modal-title fs-6"><i class="bi bi-exclamation-circle me-2 text-danger"></i>{{ group.label }} - Beklenen ekstreler</h5>
                             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                         </div>
                         <div class="modal-body">
@@ -349,7 +348,7 @@
 </section>
 <script src="/static/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js"></script>
 {% include "partials/card_history.html" %}
-<script type="module" src="/static/js/dashboard.js?v=20261226-2"></script>
+<script type="module" src="/static/js/dashboard.js?v=130"></script>
 {% include "partials/statement_edit.html" %}
 </body>
 </html>

@@ -1,9 +1,7 @@
 import { apiRequest } from "../api.js?v=20261225-10";
-import { initializeBankPicker } from "./bank_picker.js?v=20261225-10";
-import { initializeReviewDates } from "./review_calendar.js?v=20261225-10";
 import { redirectWithFlash } from "./navigation.js?v=20261225-10";
 import { statementHistory } from "./statement_history.js?v=20261225-10";
-import { infoTooltip, paymentHint } from "./review.js?v=20261225-10";
+import { infoTooltip, statementControls } from "./review.js?v=130";
 
 import { displayAmount } from "../money.js?v=20261225-10";
 
@@ -11,7 +9,7 @@ const shortLabels = {
     bank_name: "Banka",
     card_last_4: "Kart",
     total_debt: "Borç",
-    manual_payment: "Ödenen",
+    manual_payment: "Önceki dönem ödemesi",
     statement_date: "Kesim",
     due_date: "Son ödeme",
     next_statement_date: "Sonraki kesim",
@@ -43,8 +41,7 @@ export function initializeStatementEditor() {
     const historyButton = find("[data-history-open]");
     const draft = find("[data-draft]");
     const history = statementHistory(find("[data-history]"), status);
-    const picker = initializeBankPicker(form, { id: "edit-bank_name", selection: "" });
-    const validateDates = initializeReviewDates(form, { compact: true });
+    const { picker, validateDates, updatePayment, hideControls } = statementControls(form, true);
     const groups = Array.from(form.querySelectorAll("[data-edit-field]"));
     let state,
         url,
@@ -54,9 +51,7 @@ export function initializeStatementEditor() {
         dirty = [],
         automatic = false;
     let scroll = 0,
-        returnFocus,
-        paymentMessage = "";
-    const paymentInfo = infoTooltip(find("[data-payment-info]"), () => paymentMessage);
+        returnFocus;
     const changesInfo = infoTooltip(find("[data-changes-info]"), () => dirty.join(", "));
 
     function status(message, error = false) {
@@ -159,10 +154,7 @@ export function initializeStatementEditor() {
         summary.querySelector("span").textContent = (
             names.length > 3 ? names.map((name) => shortLabels[name]) : dirty
         ).join(", ");
-        paymentMessage = paymentHint(
-            state.payment_period,
-            names.some((key) => ["bank_name", "card_last_4", "statement_date"].includes(key)),
-        );
+        updatePayment(state.payment_period, names);
         const invalid = form.querySelector("input:invalid");
         save.disabled = saving || !dirty.length || !!invalid || !data.bank_name;
         for (const input of form.querySelectorAll("input.review-input")) {
@@ -183,13 +175,10 @@ export function initializeStatementEditor() {
     }
 
     function leaveEditor(next) {
-        paymentInfo.hide();
+        hideControls();
         changesInfo.hide();
         scroll = body.scrollTop;
         returnFocus = document.activeElement;
-        for (const toggle of form.querySelectorAll('[data-bs-toggle="dropdown"]')) {
-            bootstrap.Dropdown.getInstance(toggle)?.hide();
-        }
         view(next);
     }
 
@@ -267,11 +256,7 @@ export function initializeStatementEditor() {
     });
     modal.addEventListener("hidden.bs.modal", () => {
         dirty = [];
-        paymentMessage = "";
         state = null;
-        for (const toggle of form.querySelectorAll('[data-bs-toggle="dropdown"]')) {
-            bootstrap.Dropdown.getInstance(toggle)?.hide();
-        }
         form.reset();
         find("[data-subtitle]").textContent = "";
         view("loading");

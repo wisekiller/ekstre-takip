@@ -9,11 +9,19 @@
     {% endif %}
     <div class="field-group">
         <span class="field-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
-        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% elif name == "mail_folder" %} required pattern=".*\S.*"{% endif %} autocomplete="off">
+        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% elif name == "mail_folder" %} list="mailFolders" required pattern=".*\S.*"{% endif %} autocomplete="off">
         {% if kind == "password" %}
         <button class="password-toggle" type="button" data-integration-secret="{{ name }}" aria-label="{{ label }} göster" aria-pressed="false" title="Göster"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
         {% endif %}
     </div>
+</div>
+{% endmacro %}
+
+{% macro connection(service) %}
+<div class="d-flex align-items-center flex-wrap gap-2 mt-2" data-connection="{{ service }}">
+    <button type="button" class="btn btn-modal-cancel btn-sm" data-check><i class="bi bi-arrow-repeat me-1"></i>Bağlantıyı test et</button>
+    {% if service == "telegram" %}<button type="button" id="telegramTest" class="btn btn-modal-cancel btn-sm" disabled>Test mesajı gönder</button>{% endif %}
+    <small role="status" class="text-body-secondary">Doğrulanmadı</small>
 </div>
 {% endmacro %}
 
@@ -35,7 +43,7 @@
         <div>
             <strong>Entegrasyonlar</strong>
             <small>
-                {% if is_admin %}Uygulama adını tüm kullanıcılar görür.{% endif %}
+                {% if is_admin %}Uygulama adını tüm kullanıcılar görür. Ana yöneticinin Gemini anahtarı ortak kullanılır.{% endif %}
                 {% if can_scan_mail|default(true) %}
                 Gmail ve Telegram bağlantıları yalnızca hesabınıza aittir.
                 {% else %}
@@ -52,15 +60,20 @@
                 {{ integration_field("Gemini API anahtarı", "gemini_api_key", "bi-stars", "password",
                                      "Google AI Studio’da API anahtarı oluştur", "https://aistudio.google.com/apikey") }}
             </div>
+            {{ connection("gemini") }}
             {% endif %}
             {% if can_scan_mail|default(true) %}
             {% call integration_panel("mail", "bi-envelope", "Gmail entegrasyonu", "Gmail’de seçtiğiniz klasörü tarayarak ekstrelerinizi alın.") %}
                 <fieldset id="mailEditor" class="settings-option-editor" aria-labelledby="mailLabel" hidden disabled>
                     <div class="row g-3">
-                        {{ integration_field("IMAP e-posta adresi", "email_user", "bi-person") }}
-                        {{ integration_field("IMAP uygulama parolası", "email_password", "bi-key", "password", "Gmail’e girişte kullandığınız parolayı girmeyin. Google hesabınızdan oluşturduğunuz uygulama parolasını kullanın.") }}
-                        {{ integration_field("Mail klasörü", "mail_folder", "bi-folder", help="Gmail’de ekstrelerinizi topladığınız klasörün veya etiketin adını girin. Boş bırakmayın.", width="col-12") }}
+                        {{ integration_field("Gmail adresi", "email_user", "bi-person") }}
+                        {{ integration_field("Uygulama şifresi", "email_password", "bi-key", "password", "Gmail’e girişte kullandığınız parolayı girmeyin. Google hesabınızdan oluşturduğunuz uygulama parolasını kullanın.") }}
+                        {{ integration_field("Gmail klasörü", "mail_folder", "bi-folder", help="Bağlantıyı test ederek klasörleri listeleyin veya Gmail etiketinin adını girin.", width="col-12") }}
                     </div>
+                    <datalist id="mailFolders"></datalist>
+                    <a class="small d-inline-block mt-2" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google’da uygulama şifresi oluştur <i class="bi bi-box-arrow-up-right"></i></a>
+                    {{ connection("mail") }}
+                    {% if last_success %}<small class="d-block mt-2">Son başarılı tarama {{ last_success }}</small>{% endif %}
                     <p id="gmailAddressError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>
                     <p class="mt-2 mb-0 integration-note">Tarama seçilen klasördeki tüm iletileri kapsar. Bağlantıyı kapattığınızda bilgileriniz korunur.</p>
                 </fieldset>
@@ -73,8 +86,41 @@
                         {{ integration_field("Telegram bot anahtarı", "telegram_bot_token", "bi-telegram", "password") }}
                     </div>
                     <p class="mt-2 mb-0 integration-note">Bağlantıyı kapattığınızda kayıtlı bilgileriniz korunur.</p>
+                    {{ connection("telegram") }}
+                    <div id="telegramPreferences" class="mt-3">
+                        <div class="settings-option-row settings-preference-row mb-3">
+                            <i class="bi bi-bell settings-entry-icon" aria-hidden="true"></i>
+                            <div class="settings-entry-copy"><strong>Telegram gönderimlerine izin ver</strong><small id="telegramNotificationsHelp">Kapattığınızda bekleyen bildirimler iptal edilir. Tekrar açana kadar bildirim, mesaj ve dosya gönderimi durur.</small></div>
+                            <div class="form-check form-switch settings-option-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" aria-describedby="telegramNotificationsHelp" id="telegramNotificationsEnabledSetting" {% if telegram_notifications_enabled %}checked{% endif %}>
+                                <label class="visually-hidden" for="telegramNotificationsEnabledSetting">Telegram gönderimlerine izin ver</label>
+                            </div>
+                        </div>
+                        <div class="settings-option-row settings-preference-row">
+                            <i class="bi bi-telegram settings-entry-icon" aria-hidden="true"></i>
+                            <div class="settings-entry-copy"><strong>Telegram sohbet balonu</strong><small>Panelin sağ altındaki Telegram sohbet balonunu gösterir.</small></div>
+                            <div class="form-check form-switch settings-option-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="telegramChatEnabledSetting" {% if telegram_chat_enabled %}checked{% endif %}>
+                                <label class="visually-hidden" for="telegramChatEnabledSetting">Telegram sohbet balonunu göster</label>
+                            </div>
+                        </div>
+                        <div class="settings-option-row settings-preference-row mt-3 align-items-start">
+                            <i class="bi bi-calendar2-check settings-entry-icon" aria-hidden="true"></i>
+                            <div class="settings-entry-copy">
+                                <strong id="remindersLabel">Ödeme hatırlatmaları</strong>
+                                <small>Ödenmemiş borçlar seçtiğiniz günlerde tek mesajla hatırlatılır. Kapatmak için tüm seçimleri kaldırın.</small>
+                                <fieldset id="reminderDays" aria-labelledby="remindersLabel" class="d-flex flex-wrap gap-2 mt-2">
+                                    {% for day, name in reminder_options.items() %}
+                                    <input class="btn-check" autocomplete="off" id="reminderDay{{ loop.index }}" type="checkbox" value="{{ day }}" {% if day in telegram_reminder_days %}checked{% endif %}>
+                                    <label class="btn btn-outline-primary btn-sm" for="reminderDay{{ loop.index }}"><i class="bi bi-check2" aria-hidden="true"></i>{{ name }}</label>
+                                    {% endfor %}
+                                </fieldset>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             {% endcall %}
+            <button type="button" id="failedNotificationsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-exclamation-octagon"></i><span class="settings-entry-copy"><strong>Gönderilemeyen bildirimler</strong><small>Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
         </div>
         <div class="settings-section-actions"><button type="submit" id="saveIntegrations" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
     </form>
@@ -126,6 +172,7 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><button class="dropdown-item" type="button" data-user-status></button></li>
+                    <li hidden><button class="dropdown-item" type="button" data-user-reset aria-haspopup="dialog" aria-controls="resetUserModal">Şifreyi sıfırla</button></li>
                     <li><button class="dropdown-item" type="button" data-user-operations aria-haspopup="dialog" aria-controls="managedUserActionsModal">Kullanıcı işlemleri</button></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><button class="dropdown-item text-danger" type="button" data-user-delete aria-haspopup="dialog" aria-controls="userApproval">Kullanıcıyı sil</button></li>

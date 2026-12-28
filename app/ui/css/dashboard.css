@@ -2392,12 +2392,12 @@ summary:focus-visible,
     justify-content: flex-end;
     padding-top: 12px;
 }
-:is(#parameterSettingsConfirmModal, #bankConfirm) .settings-save-summary-item {
+#bankConfirm .settings-save-summary-item {
     grid-template-columns: minmax(150px, 0.9fr) minmax(120px, 1fr);
     padding: 14px 15px;
 }
-:is(#parameterSettingsConfirmModal, #bankConfirm) .settings-save-summary-item strong,
-:is(#parameterSettingsConfirmModal, #bankConfirm) .settings-save-summary-item span {
+#bankConfirm .settings-save-summary-item strong,
+#bankConfirm .settings-save-summary-item span {
     font-size: 14px;
     line-height: 1.45;
 }
@@ -3048,7 +3048,7 @@ summary:focus-visible,
 .settings-sort-panel.settings-statement-columns,
 .settings-statement-row {
     display: grid;
-    grid-template-columns: 28px 58px minmax(0, 1fr) 95px 140px;
+    grid-template-columns: 24px 46px minmax(0, 1fr) 76px minmax(95px, .7fr) minmax(100px, .85fr) 135px;
     align-items: center;
     gap: 10px;
 }
@@ -3076,6 +3076,15 @@ summary:focus-visible,
     background: transparent;
     box-shadow: inset 0 -2px 0 #668fb8;
     color: #a9cbea;
+}
+@media (min-width: 768px) and (max-width: 991.98px) {
+    #statementSettingsModal .modal-dialog {
+        max-width: calc(100% - 32px);
+    }
+}
+.settings-statement-row :is(.record-amount, .record-period) {
+    font-size: .82rem;
+    overflow-wrap: anywhere;
 }
 .settings-statement-table {
     max-height: 330px;
@@ -3600,6 +3609,10 @@ summary:focus-visible,
         grid-template-columns: 0.65fr 1.1fr 0.95fr 1.3fr !important;
         gap: 2px;
     }
+    .settings-statement-columns > span { display: none; }
+    .settings-statement-row > :is(.record-amount, .record-period) {
+        grid-column: 2/4;
+    }
     .settings-statement-row > .settings-created-date {
         grid-column: 2/4;
         grid-row: 4;
@@ -3895,12 +3908,12 @@ summary:focus-visible,
     white-space: nowrap;
 }
 @media (max-width: 440px) {
-    :is(#bankConfirm, #parameterSettingsConfirmModal) .modal-footer > .btn-modal-submit {
+    #bankConfirm .modal-footer > .btn-modal-submit {
         flex: 0 0 auto;
         padding-inline: 12px;
         white-space: nowrap;
     }
-    :is(#bankConfirm, #parameterSettingsConfirmModal) .settings-save-summary-item {
+    #bankConfirm .settings-save-summary-item {
         grid-template-columns: minmax(0, 1fr);
         gap: 3px;
         padding: 10px 12px;

@@ -36,15 +36,19 @@
 }
 .edit-label {
     gap: 3px;
+    flex-wrap: wrap;
+    min-height: 24px;
+    margin-bottom: 4px;
 }
 .edit-label [data-payment-info] {
     width: 24px;
     height: 24px;
     justify-content: center;
 }
-.edit-label {
-    min-height: 24px;
-    margin-bottom: 4px;
+.review-modal [data-payment-note] {
+    margin-top: 5px;
+    font-size: .8rem;
+    line-height: 1.4;
 }
 .statement-edit .review-fields {
     row-gap: 0;

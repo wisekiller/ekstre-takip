@@ -1,6 +1,7 @@
 """Windows x64 derlemesi. Depo kökünde python -B app/windows/build.py çalıştırılır."""
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -240,10 +241,14 @@ def main():
             ],
             check=True,
         )
+    minimum = json.loads((ROOT / "app/defaults/settings.json").read_text(encoding="utf8"))[
+        "session"
+    ]["MIN_PASSWORD_LENGTH"]
     metadata = BUILD / "Version.cs"
     metadata.write_text(
         '[assembly:System.Reflection.AssemblyVersion("' + version + '.0")]\n'
-        '[assembly:System.Reflection.AssemblyProduct("Ekstre Takip")]\n',
+        '[assembly:System.Reflection.AssemblyProduct("Ekstre Takip")]\n'
+        f"internal static class Policy {{ public const int Minimum = {minimum}; }}\n",
         encoding="utf8",
     )
     tray = BUILD / "EkstreTakip.exe"
@@ -291,7 +296,10 @@ def main():
         EXE,
         icon,
         metadata,
-        "/target:exe",
+        "/target:winexe",
+        "/r:System.Windows.Forms.dll",
+        "/r:System.Drawing.dll",
+        str(SRC / "Wizard.cs"),
         "/r:System.IO.Compression.dll",
         "/r:System.IO.Compression.FileSystem.dll",
         "/resource:" + str(payload) + ",bundle",

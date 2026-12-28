@@ -2,7 +2,7 @@ import { statementHistory } from "./statement_history.js?v=20261225-10";
 import { initializeReviewDates } from "./review_calendar.js?v=20261225-10";
 import { initializeBankPicker } from "./bank_picker.js?v=20261225-10";
 import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
 import { redirectWithFlash } from "./navigation.js?v=20261225-10";
 
 export function infoTooltip(button, title) {
@@ -18,14 +18,41 @@ export function infoTooltip(button, title) {
     return tooltip;
 }
 
-export function paymentHint(period, changed) {
+function paymentHint(period, changed) {
     if (changed) return "Ödemenin yansıyacağı dönem kaydetmeden önce yeniden kontrol edilecek.";
     return period
         ? `Ödenen tutar ${period} ekstresine yansır.`
         : "Eşleşen önceki ekstre bulunamadı. Tutar eşleşme sağlandığında hesaba katılır.";
 }
 
-function initializeReviewHistory(form) {
+export function statementControls(form, editing = false) {
+    const picker = initializeBankPicker(form, editing ? { id: "edit-bank_name", selection: "" } : undefined);
+    const card = form.elements.card_last_4;
+    card.addEventListener("input", () => {
+        card.value = card.value.replace(/\D/g, "").slice(0, 4);
+    });
+    const validateDates = initializeReviewDates(form, { compact: editing });
+    const note = form.querySelector("[data-payment-note]");
+    const paymentInfo = infoTooltip(form.querySelector("[data-payment-info]"), () => {
+        const unknown = !editing && !form.elements.manual_payment.value;
+        const message = unknown ? "Ödenen tutar okunamadı. Boş bırakırsanız tutar bilinmiyor olarak kalır. " : "";
+        return message + note.textContent;
+    });
+    const updatePayment = (period, changedFields) => {
+        const changed = ["bank_name", "card_last_4", "statement_date"].some(name => changedFields.includes(name));
+        note.textContent = paymentHint(period, changed);
+    };
+    const hideControls = () => {
+        paymentInfo.hide();
+        for (const toggle of form.querySelectorAll('[data-bs-toggle="dropdown"]')) {
+            bootstrap.Dropdown.getInstance(toggle)?.hide();
+        }
+    };
+    form.closest(".review-modal").addEventListener("hidden.bs.modal", hideControls);
+    return { picker, validateDates, updatePayment, hideControls };
+}
+
+function initializeReviewHistory(form, { updatePayment, hideControls }) {
     const find = (selector) => form.querySelector(selector);
     const modal = form.closest(".review-modal");
     const title = find(".modal-title");
@@ -42,17 +69,12 @@ function initializeReviewHistory(form) {
     const originalDescription = modal.getAttribute("aria-describedby");
     const initial = Array.from(editor.querySelectorAll("input"), (input) => [input, input.value]);
     const info = find("[data-payment-info]");
-    const paid = form.elements.manual_payment;
-    const identity = initial.filter(([input]) =>
-        ["bank_name", "card_last_4", "statement_date"].includes(input.name),
-    );
-    const paymentInfo = infoTooltip(info, () => {
-        const changed = identity.some(([input, value]) => input.value !== value);
-        const hint = paymentHint(info.dataset.period, changed);
-        return paid.value
-            ? hint
-            : "Ödenen tutar okunamadı. Boş bırakırsanız tutar bilinmiyor olarak kalır. " + hint;
-    });
+    const changedFields = () => initial.filter(([input, value]) => input.value !== value).map(([input]) => input.name);
+    const refreshPayment = () => updatePayment(info.dataset.period, changedFields());
+    refreshPayment();
+    form.addEventListener("input", refreshPayment);
+    form.addEventListener("change", refreshPayment);
+    form.addEventListener("reset", () => queueMicrotask(refreshPayment));
     const history = statementHistory(panel, (message, error) => {
         status.hidden = !message;
         status.textContent = message;
@@ -70,17 +92,14 @@ function initializeReviewHistory(form) {
         for (const button of form.querySelectorAll(".modal-footer [data-bs-dismiss], [type=submit]")) {
             button.hidden = visible;
         }
-        const count = initial.filter(([input, value]) => input.value !== value).length;
+        const count = changedFields().length;
         draft.hidden = !visible || !count;
         draft.textContent = count + " alan değişti";
     }
 
     open.onclick = () => {
-        paymentInfo.hide();
+        hideControls();
         scrollTop = body.scrollTop;
-        for (const toggle of editor.querySelectorAll('[data-bs-toggle="dropdown"]')) {
-            bootstrap.Dropdown.getInstance(toggle)?.hide();
-        }
         setHistory(true);
         body.scrollTop = 0;
         back.focus({ preventScroll: true });
@@ -97,7 +116,6 @@ function initializeReviewHistory(form) {
         open.focus({ preventScroll: true });
     };
     modal.addEventListener("hidden.bs.modal", () => {
-        paymentInfo.hide();
         if (!panel.hidden) closeHistory();
     });
 }
@@ -127,15 +145,10 @@ function initializeAmount(input, allowCredit) {
 }
 
 export function initializeReviewForms() {
-    document.querySelectorAll(".review-numeric").forEach((input) =>
-        input.addEventListener("input", () => {
-            input.value = input.value.replace(/\D/g, "").slice(0, 4);
-        }),
-    );
     document.querySelectorAll(".review-form").forEach((form) => {
-        const { bank, toggle, reset } = initializeBankPicker(form);
-        const validateDateOrder = initializeReviewDates(form);
-        initializeReviewHistory(form);
+        const controls = statementControls(form);
+        const { bank, toggle, reset } = controls.picker;
+        initializeReviewHistory(form, controls);
         const paid = form.elements.manual_payment;
         const resetDebt = initializeAmount(form.elements.total_debt, true);
         const resetPayment = initializeAmount(paid, false);
@@ -147,9 +160,6 @@ export function initializeReviewForms() {
             if (event.key === "Enter" && event.target.matches(".review-input")) event.preventDefault();
         });
         form.closest(".review-modal").addEventListener("hidden.bs.modal", () => {
-            for (const trigger of form.querySelectorAll('[data-bs-toggle="dropdown"]')) {
-                bootstrap.Dropdown.getInstance(trigger)?.hide();
-            }
             form.reset();
             reset();
             resetDebt();
@@ -170,7 +180,7 @@ export function initializeReviewForms() {
                 toggle.focus();
                 return;
             }
-            validateDateOrder();
+            controls.validateDates();
             if (!form.checkValidity()) {
                 event.preventDefault();
                 event.stopPropagation();

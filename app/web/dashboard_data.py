@@ -239,7 +239,12 @@ def review_groups(statement, warnings, payment_target=None):
             "date",
         ),
         ("total_debt", "Toplam borç", f"{debt:.2f}" if is_valid_total_debt(debt) else "", "amount"),
-        ("manual_payment", "Ödenen", f"{as_tl(paid):.2f}" if paid is not None else "", "payment"),
+        (
+            "manual_payment",
+            "Önceki dönem ödemesi",
+            f"{as_tl(paid):.2f}" if paid is not None else "",
+            "payment",
+        ),
     )
     for name, label, raw_value, kind in fields:
         value = "" if kind == "date" and not is_valid_iso_date(raw_value) else raw_value
@@ -360,7 +365,7 @@ def _display_item(
         if statement.mail_uid
         else "Manuel PDF yükleme ile eklendi"
     )
-    tooltip_lines = [f"Eklenme türü: {source_label}", f"Eklenme tarihi: {created_at_display}"]
+    tooltip_lines = [f"Eklenme türü: {source_label}", f"Eklenme zamanı: {created_at_display}"]
     card_status = card_statuses.get((bank_slug, statement.card_last_4))
     return {
         "id": statement.id,
@@ -488,7 +493,7 @@ def group_statements_by_month(
             ),
         )
         if key == "0000-00":
-            label = "Kontrol Gerekli"
+            label = "Kontrol gerekli"
         else:
             year, month = key.split("-")
             label = f"{MONTH_NAMES.get(month, month)} {year}"

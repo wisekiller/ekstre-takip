@@ -187,12 +187,20 @@ def extract(archive, target):
     owned(target)
 
 
-def run(root, *args):
-    subprocess.run([root / "runtime/python.exe", "-B", "-m", *args], cwd=root, check=True)
+def run(root, *args, credentials=None):
+    subprocess.run(
+        [root / "runtime/python.exe", "-B", "-m", *args],
+        cwd=root,
+        input=credentials,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        if not sys.stdin or not sys.stdin.isatty()
+        else 0,
+        check=True,
+    )
 
 
-def tray(root, arg):
-    subprocess.run([root / "EkstreTakip.exe", arg], cwd=root, check=True, timeout=45)
+def tray(root, *args):
+    subprocess.run([root / "EkstreTakip.exe", *args], cwd=root, check=True, timeout=45)
 
 
 def start():
@@ -359,11 +367,13 @@ def plan_files(source, local=None):
     return confirm_files(repair, missing, changed, extra)
 
 
-def install(source):
+def install(source, *, wizard=False, options=()):
     require(sys.platform == "win32" and sys.maxsize > 2**32, "64 bit Windows gerekiyor.")
     old = ROOT.with_name("EkstreTakip.previous")
     require(not old.exists(), "Önceki kurulum klasörü mevcut. Veriler korunuyor: " + str(old))
     upgrading = ROOT.exists()
+    require(not (upgrading and wizard), "Mevcut kurulum bulundu. Kurucuyu yeniden açın.")
+    require(set(options) <= {"--no-desktop", "--no-startup"}, "Geçersiz kurulum seçeneği.")
     if upgrading:
         owned(ROOT, allow_repair=True)
         require(
@@ -407,16 +417,22 @@ def install(source):
             run(stage, "app.windows.server", "dependencies")
             shutil.copy2(source / ".env.example", stage / ".env")
             print(paint("\n[2/3] Yönetici hesabı"))
-            run(stage, "app.setup")
+            if wizard:
+                # Aktarım yalnızca anonim boru üzerinden yapılır.
+                run(stage, "app.setup", "--wizard", credentials=sys.stdin.buffer.read(8192))
+            else:
+                run(stage, "app.setup")
             print(paint("\n[3/3] Son kontroller ve kısayollar"))
             validate(stage)
             stage.rename(ROOT)
             try:
-                tray(ROOT, "--register")
+                tray(ROOT, "--register", *options)
             except Exception:
                 tray(ROOT, "--unregister")
                 ROOT.rename(stage)
                 raise
+            if wizard:
+                return
             start()
     action = "Kurulum" if not upgrading else "Onarım" if repair else "Güncelleme"
     print(paint(f"\n{action} tamamlandı. Tarayıcınız açılıyor.", OK))
@@ -729,9 +745,9 @@ def _run_mode(mode):
             require(embedded.testzip() is None, "Gömülü bakım paketi bozuk.")
         print(paint("Gömülü bakım paketi doğrulandı.", OK))
         run(Path.cwd(), "app.windows.server", "dependencies")
-    elif mode == "install":
+    elif mode in ("install", "install-wizard"):
         with exclusive():
-            install(Path.cwd())
+            install(Path.cwd(), wizard=mode == "install-wizard", options=sys.argv[2:])
     elif mode == "menu":
         identify(ROOT)
         menu()

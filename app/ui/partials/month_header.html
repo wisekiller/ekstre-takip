@@ -7,9 +7,9 @@
         </button>
         <span class="month-count">{{ group.statements|length }} ekstre</span>
         {% if month_delayed_warnings %}
-        <button type="button" class="btn danger-month-button" data-bs-toggle="modal" data-bs-target="#delayedMailModal-{{ loop.index }}" title="Geciken ekstre maillerini gör">
+        <button type="button" class="btn danger-month-button" data-bs-toggle="modal" data-bs-target="#delayedMailModal-{{ loop.index }}" data-panel-tooltip data-bs-title="Beklenen ekstreleri görüntüle">
             <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-            <span>Gecikme</span>
+            <span>Ekstre gelmedi</span>
             <span class="danger-count">{{ month_delayed_warnings|length }}</span>
         </button>
         {% endif %}
@@ -24,6 +24,11 @@
         <div class="month-payment-badge" {% if group.payment_sections %}tabindex="0" data-bs-toggle="tooltip"{% endif %}>
             <span>Ödenen</span>
             <strong>{{ group.payment_total | money }}</strong>
+            {% set pending = namespace(count=0) %}
+            {% for heading, rows in group.payment_sections %}
+            {% if heading != "Ödenen" %}{% set pending.count = pending.count + rows|length %}{% endif %}
+            {% endfor %}
+            <small data-payment-pending {% if not pending.count %}hidden{% endif %}>{{ pending.count }} ödeme bilgisi bekleniyor</small>
             {% if group.payment_sections %}
             <template class="month-payment-tooltip-template">
                 <div class="month-payment-tooltip-content">
@@ -31,7 +36,7 @@
                     <div class="month-payment-tooltip-section">
                         <strong>{{ heading }} (<span>{{ rows|length }}</span>)</strong>
                         {% for statement_id, bank, card, suffix in rows %}
-                        <div class="month-payment-tooltip-row" data-payment-for="{{ statement_id }}">{{ bank }}{% if card %} (*{{ card }}<span data-payment-owner></span>){% endif %}{{ suffix }}</div>
+                        <div class="month-payment-tooltip-row" data-payment-for="{{ statement_id }}" {% if heading != "Ödenen" %}data-waiting{% endif %}>{{ bank }}{% if card %} (*{{ card }}<span data-payment-owner></span>){% endif %}{{ suffix }}</div>
                         {% endfor %}
                     </div>
                     {% endfor %}

@@ -133,9 +133,9 @@ function formatDateDisplay(value) {
     return match ? `${match[3]}.${match[2]}.${match[1]}` : String(value || "");
 }
 function statementLocation(item) {
-    if (item.needs_review) return "Kontrol Gerekli";
+    if (item.needs_review) return "Kontrol gerekli";
     const match = String(item.statement_date || "").match(/^(\d{4})-(\d{2})-/);
-    if (!match) return "Kontrol Gerekli";
+    if (!match) return "Kontrol gerekli";
     const month = new Intl.DateTimeFormat("tr-TR", { month: "long", timeZone: "UTC" }).format(
         new Date(`${match[1]}-${match[2]}-01T00:00:00Z`),
     );
@@ -219,7 +219,7 @@ export function reviewLabel(className = "scan-review-label") {
     const warning = document.createElement("span");
     warning.className = className;
     warning.innerHTML =
-        '<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>Eksik Veri</span>';
+        '<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>Kontrol gerekli</span>';
     return warning;
 }
 

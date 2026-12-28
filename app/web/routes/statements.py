@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from sqlalchemy import text
 from sqlmodel import select
 from starlette.concurrency import run_in_threadpool
 
@@ -13,7 +14,7 @@ from app.integrations.pdf import is_pdf_content
 from app.jobs.queue import ensure_job_permission
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import statement_detail, summary
-from app.persistence.database import account_session
+from app.persistence.database import account_session, dashboard_revision
 from app.persistence.models import CardClosure, Statement
 from app.persistence.models.common import utcnow
 from app.persistence.statement_files import archive_digest
@@ -297,12 +298,18 @@ def mark_paid(
     statement_id: int,
     request: Request,
     is_paid: Annotated[bool, Form()],
+    revision: Annotated[str | None, Form()] = None,
     year: Annotated[str | None, Form()] = None,
     *,
     session: DbSession,
     _: PageLogin,
     csrf: CsrfCheck,
 ):
+    if revision is not None:
+        # Sürüm kontrolü ile yazma arasına başka bir ödeme girmesin.
+        session.exec(text("UPDATE dashboard_revision SET revision = revision WHERE id = 1"))
+        if revision != dashboard_revision(session):
+            raise HTTPException(409, "Kayıtlar değişti. Sayfayı yenileyip tekrar deneyin.")
     statement = session.get(Statement, statement_id)
     if statement is None:
         raise HTTPException(status_code=404, detail="Ekstre bulunamadı.")
@@ -310,6 +317,8 @@ def mark_paid(
         old_status = "Ödendi" if statement.is_paid else "Ödenmedi"
         statement.is_paid = is_paid
         session.add(statement)
+        session.flush()
+        signature = dashboard_revision(session)
         session.commit()
         write_activity_log(
             "payment.changed",
@@ -318,6 +327,10 @@ def mark_paid(
             ),
             request,
         )
+    elif revision is not None:
+        raise HTTPException(409, "Ödeme durumu değişti. Sayfayı yenileyin.")
+    if revision is not None:
+        return {"paid": is_paid, "signature": signature}
     redirect_url = "/?year=" + year if year else "/"
     return RedirectResponse(url=redirect_url, status_code=303)
 

@@ -1,5 +1,5 @@
 import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
 import { redirectWithFlash } from "./navigation.js?v=20261225-10";
 
 function initializePasswordPair(form) {
@@ -41,7 +41,7 @@ function initializePasswordPair(form) {
 }
 
 export function initializePasswordForm() {
-    document.querySelectorAll("#changePasswordForm, #managedUserForm").forEach(initializePasswordPair);
+    document.querySelectorAll("#changePasswordForm, #managedUserForm, #resetUserForm").forEach(initializePasswordPair);
     const changePasswordForm = document.getElementById("changePasswordForm");
     const edit = document.getElementById("editPassword");
     const overview = document.getElementById("securityOverview");
@@ -91,6 +91,7 @@ export function initializePasswordForm() {
                 },
                 "Şifre güncellenemedi.",
             );
+            changePasswordForm.reset();
             redirectWithFlash(
                 data.redirect || "/login",
                 data.message || "Şifreniz başarıyla güncellendi.",

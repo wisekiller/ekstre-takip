@@ -30,9 +30,7 @@ def _review_notice(statement):
         if bank_name_is_unknown(statement.bank_name) and uid.isdigit()
         else _statement_label(statement)
     )
-    if statement.total_debt is not None and statement.total_debt < 0:
-        return f"💳 {name}\n⚠️ Kontrol Gerekli"
-    return f"💳 {name}\n⚠️ Eksik Veri"
+    return f"💳 {name}\n⚠️ Kontrol gerekli"
 
 
 def new_statement_notification(
@@ -128,4 +126,4 @@ def build_delayed_mail_message(warnings: list[dict]) -> str:
         f"• {item['bank_name']} — beklenen kesim: {item['next_statement_date']}"
         for item in warnings
     )
-    return f"⚠️ Geciken ekstre mailleri\n\n{lines}\n\nEkstreler beklenen hesap kesim tarihinden üç gün sonra hâlâ ulaşmadı."
+    return f"⚠️ Beklenen ekstreler\n\n{lines}\n\nEkstreler beklenen hesap kesim tarihinden üç gün sonra hâlâ ulaşmadı."

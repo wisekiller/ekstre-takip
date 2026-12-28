@@ -136,7 +136,7 @@ STATIC_MESSAGES = [
     "Mail boyutu/içeriği geçersiz.",
     "Mail giriş bilgileri doğrulanamadı.",
     "Mail içeriği alınamadı.",
-    "Mail klasörü açılamadı.",
+    "Gmail klasörü açılamadı.",
     "Mail listesi alınamadı.",
     "Mail sunucusu geçerli UIDVALIDITY bilgisi döndürmedi.",
     "Mail tarama ilerlemesi kaydedilemedi.",

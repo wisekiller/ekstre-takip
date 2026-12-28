@@ -1,4 +1,4 @@
-export function showToast(scope, message, type = "success") {
+export function showToast(scope, message, type = "success", undo) {
     const container = document.getElementById(scope + "ToastContainer");
     if (!container) return;
     const login = scope === "login";
@@ -47,6 +47,18 @@ export function showToast(scope, message, type = "success") {
         title.className = "me-auto";
         body.className = "toast-body";
         content.append(icon, title, copy, close);
+        if (undo) {
+            const action = document.createElement("button");
+            action.type = "button";
+            action.className = "btn btn-sm btn-modal-cancel ms-2";
+            action.textContent = "Geri al";
+            action.addEventListener("click", () => {
+                action.disabled = true;
+                toast.hide();
+                undo();
+            }, { once: true });
+            body.append(action);
+        }
         element.append(content, body);
     }
     const progress = document.createElement("span");
@@ -62,7 +74,9 @@ export function showToast(scope, message, type = "success") {
     container.append(element);
     bootstrap.Tooltip.getOrCreateInstance(copy, { customClass: "app-tooltip", animation: false });
     const toast = bootstrap.Toast.getOrCreateInstance(element, { autohide: false });
-    const timer = window.setTimeout(() => toast.hide(), 3000);
+    const duration = undo ? 8000 : 3000;
+    progress.style.animationDuration = duration + "ms";
+    const timer = window.setTimeout(() => toast.hide(), duration);
     element.addEventListener(
         "hide.bs.toast",
         () => {

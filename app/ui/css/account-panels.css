@@ -1,4 +1,24 @@
 /* Ayarlar içindeki hesap ve ekstre görünümleri */
+#personalIntegrationsForm [data-connection] [role="status"] {
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+#telegramPreferences .settings-preference-row {
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--border-light);
+    border-radius: 0;
+    padding-inline: 0;
+}
+@container (width < 25rem) {
+    #telegramPreferences .settings-entry-icon {
+        display: none;
+    }
+    #telegramPreferences .settings-entry-copy {
+        overflow-wrap: anywhere;
+    }
+}
 :is(.security-content, .settings-statistics, #revokeModal) {
     font-size: 13px;
     color: var(--text);

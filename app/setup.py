@@ -70,6 +70,11 @@ def prompt(values):
     except (TypeError, ValueError):
         raise ValueError("MIN_PASSWORD_LENGTH tam sayı olmalı.") from None
     checked_integer("MIN_PASSWORD_LENGTH", minimum)
+    if sys.argv[1:] == ["--wizard"]:
+        name, password = sys.stdin.buffer.read(8192).decode("utf-8").split("\n", 1)
+        validate_new_username(name)
+        validate_new_password(password, minimum)
+        return {"APP_USER": name, "HTTPS": "false"}, password
     while True:
         name = input(paint(name_prompt)).strip() or default
         try:

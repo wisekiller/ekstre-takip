@@ -1,17 +1,21 @@
 import { configureNestedModal } from "./modals.js?v=20261225-16";
 import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
-import { initializePasswordForm } from "./password.js?v=20261225-16";
+import { initializePasswordForm } from "./password.js?v=130";
 import { initializeSecurity } from "./security.js?v=20261225-10";
 import { initializeStatistics } from "./statistics.js?v=20261225-10";
-import { initializeBanks, bankImage } from "./banks.js?v=20261225-10";
+import { initializeBanks, bankImage } from "./banks.js?v=130";
 import { apiRequest } from "../api.js?v=20261225-10";
 import {
     setButtonLoading,
     setListMessage,
     showAppFeedback,
     showSettingsToast,
-} from "./feedback.js?v=20261225-10";
+} from "./feedback.js?v=130";
 import { APP_FLASH_STORAGE_KEY } from "./navigation.js?v=20261225-10";
+
+import { registerDraft, guardSettings } from "./drafts.js?v=130";
+
+import { money } from "../money.js?v=20261225-10";
 
 const SETTINGS_PAGE_SIZE = 10;
 const sortCachedSettingsItems = (items, sortBy, direction) => {
@@ -62,6 +66,37 @@ function bankNameCell(image, name, showTip = false) {
     return cell;
 }
 
+function initializeVersionPanel() {
+    const panel = document.getElementById("versionPanel");
+    if (!panel) return;
+    const button = panel.querySelector("button");
+    const status = panel.querySelector("[role=status]");
+    const link = panel.querySelector("a");
+    const tab = document.querySelector('[data-settings-tab="storage"]');
+    async function refresh(manual = false) {
+        if (button.disabled) return;
+        button.disabled = true;
+        status.textContent = "Güncellemeler kontrol ediliyor…";
+        try {
+            const data = await apiRequest("/settings/version", { method: manual ? "POST" : "GET", cache: "no-store" });
+            if (!data.current) throw new Error();
+            const guide = data.windows ? "Sistem tepsisinden Bakım menüsünü açın." : "Kurulum dizininde bash update.sh çalıştırın.";
+            status.textContent = "v" + data.current + " · " + (data.failed ? "GitHub’a ulaşılamadı." :
+                data.available ? "v" + data.latest + " mevcut. " + guide : "Güncel");
+            document.getElementById("updateDot").hidden = !data.available;
+            tab.classList.toggle("text-primary", !!data.available);
+            link.hidden = !data.available;
+        } catch {
+            status.textContent = "Sürüm bilgisi alınamadı.";
+        } finally {
+            button.disabled = false;
+        }
+    }
+    button.addEventListener("click", () => refresh(true));
+    refresh();
+    window.setInterval(refresh, 86400000);
+}
+
 export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskUsage }) {
     const settingsModal = document.getElementById("settingsModal");
     const settingsModalInstance = settingsModal
@@ -96,7 +131,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         : null;
     const confirmSettingsDeleteBtn = document.getElementById("confirmSettingsDeleteBtn");
     const settingsDeleteSummary = document.getElementById("settingsDeleteSummary");
-    const saveAccountSettingsBtn = document.getElementById("saveAccountSettingsBtn");
+
     const telegramChatEnabledSetting = document.getElementById("telegramChatEnabledSetting");
     const telegramNotificationsEnabledSetting = document.getElementById(
         "telegramNotificationsEnabledSetting",
@@ -106,12 +141,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const parameterSettingsError = document.getElementById("parameterSettingsError");
     const editableParameterList = document.getElementById("editableParameterList");
     const saveParameterSettingsBtn = document.getElementById("saveParameterSettingsBtn");
-    const parameterSettingsConfirmModalElement = document.getElementById("parameterSettingsConfirmModal");
-    const parameterSettingsConfirmModal = parameterSettingsConfirmModalElement
-        ? bootstrap.Modal.getOrCreateInstance(parameterSettingsConfirmModalElement, { focus: false })
-        : null;
-    const parameterSettingsConfirmSummary = document.getElementById("parameterSettingsConfirmSummary");
-    const confirmParameterSettingsBtn = document.getElementById("confirmParameterSettingsBtn");
     const failedNotificationsToggle = document.getElementById("failedNotificationsToggle");
     const failedNotificationsModalElement = document.getElementById("failedNotificationsModal");
     const failedNotificationsModal = failedNotificationsModalElement
@@ -150,17 +179,14 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const days = () =>
         Array.from(reminders.querySelectorAll("input:checked"), (input) => Number(input.value));
     let savedDays = days();
-    const updateTelegramSaveButton = () => {
+    const telegramDirty = () => telegramChatEnabledSetting.checked !== savedTelegramChatEnabled ||
+        telegramNotificationsEnabledSetting.checked !== savedTelegramNotificationsEnabled || String(days()) !== String(savedDays);
+    const updateReminderControls = () => {
         reminders.disabled = !telegramNotificationsEnabledSetting.checked;
-        saveAccountSettingsBtn.disabled =
-            telegramChatEnabledSetting.checked === savedTelegramChatEnabled &&
-            telegramNotificationsEnabledSetting.checked === savedTelegramNotificationsEnabled &&
-            String(days()) === String(savedDays);
     };
     let parameterSettingsLoaded = false;
     let savedParameterValues = {};
-    let parameterLabels = {};
-    let pendingParameterBody = null;
+    let parameterSnapshot;
     const selectedFailedNotifications = new Set();
     let failedNotificationKeys = [];
     let currentFailedPage = 1;
@@ -170,7 +196,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         if (deleteCardBankNamesBtn) deleteCardBankNamesBtn.disabled = selectedCardMappings.size === 0;
     };
     const updateStatementButtons = () => {
-        if (deleteStatementsBtn) deleteStatementsBtn.disabled = selectedStatements.size === 0;
+        const count = selectedStatements.size;
+        deleteStatementsBtn.disabled = !count;
+        document.getElementById("selectionCount").textContent = count ? `Toplam ${count} seçili` : "";
     };
     const createSettingsPagination = (data, onPage) => {
         const page = Number(data.page) || 1,
@@ -411,20 +439,35 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             return false;
         }
     }
+    const recordYear = document.getElementById("recordYear");
+    const recordSearch = document.getElementById("recordSearch");
+    const recordAmount = item => item.amount == null ? "Bilinmiyor" : money(item.amount);
+    const filterRecords = () => {
+        currentStatementPage = 1;
+        renderStatementSettings();
+    };
+    recordSearch.addEventListener("input", filterRecords);
+    recordYear.addEventListener("change", filterRecords);
     function renderStatementSettings() {
         if (!statementSettingsList) return;
         disposeTips(statementSettingsList);
         statementSettingsList.replaceChildren();
         if (statementPagination) statementPagination.replaceChildren();
+        const query = recordSearch.value.trim().toLocaleLowerCase("tr");
+        const visible = statementItems.filter(item =>
+            (!recordYear.value || recordYear.value === item.year) &&
+            [item.id, item.bank_name, item.card_last_4, item.period].join(" ").toLocaleLowerCase("tr").includes(query)
+        );
         const sorted = sortCachedSettingsItems(
-            statementItems,
+            visible,
             currentStatementSort,
             currentStatementDirection,
         );
         const data = cachedPageData(sorted, currentStatementPage);
         currentStatementPage = data.page;
+        updateStatementButtons();
         if (!data.total) {
-            setListMessage(statementSettingsList, "Kayıtlı ekstre bulunmuyor.");
+            setListMessage(statementSettingsList, statementItems.length ? "Filtreyle eşleşen ekstre bulunamadı." : "Kayıtlı ekstre bulunmuyor.");
             return;
         }
         data.items.forEach((item) => {
@@ -445,7 +488,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 number && number !== "-" ? `•••• ${number}` : "-",
             );
             const created = element("span", "settings-created-date", item.created_at || "—");
-            row.append(checkbox, recordId, bankCell, card, created);
+            const period = element("span", "record-period", item.period);
+            if (item.needs_review) period.append(element("small", "d-block text-warning", "Kontrol gerekli"));
+            row.append(checkbox, recordId, bankCell, card, period, element("span", "record-amount", recordAmount(item)), created);
             statementSettingsList.appendChild(row);
         });
         setupTooltips(statementSettingsList);
@@ -470,6 +515,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 "Ekstre kayıtları alınamadı.",
             );
             statementItems = data.items || [];
+            recordSearch.value = "";
+            const years = [...new Set(statementItems.map(item => item.year).filter(Boolean))].sort().reverse();
+            recordYear.replaceChildren(new Option("Tüm yıllar", ""), ...years.map(y => new Option(y, y)));
             currentStatementPage = 1;
             renderStatementSettings();
             return true;
@@ -500,11 +548,11 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     document.addEventListener("pointerdown", (event) => {
         if (!event.target.closest(".parameter-time-control-wrap")) closeParameterTimePickers();
     });
-    const updateParameterSaveButton = () => {
-        if (!saveParameterSettingsBtn) return;
-        saveParameterSettingsBtn.disabled = !Array.from(
+    const timesChanged = () => Array.from(
             editableParameterList?.querySelectorAll("[data-parameter-key]") || [],
-        ).some((input) => input.value !== savedParameterValues[input.dataset.parameterKey]);
+    ).some((input) => input.value !== savedParameterValues[input.dataset.parameterKey]);
+    const updateParameterSaveButton = () => {
+        saveParameterSettingsBtn.disabled = !timesChanged();
     };
     const appendDefaultNote = (container, value) => {
         if (value == null || value === "") return;
@@ -516,7 +564,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const renderParameterSettings = (data) => {
         editableParameterList.replaceChildren();
         savedParameterValues = {};
-        parameterLabels = {};
+        parameterSnapshot = data;
         const editable = (data.editable || []).filter(
             (item) => !features.clocks || features.clocks.includes(item.key),
         );
@@ -530,7 +578,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         }
         editable.forEach((item) => {
             savedParameterValues[item.key] = item.value;
-            parameterLabels[item.key] = item.label;
             const row = document.createElement("div");
             row.className = "parameter-row editable";
             const copy = document.createElement("span");
@@ -629,7 +676,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             const data = await apiRequest(
                 "/settings/parameters",
                 { method: "GET" },
-                "Çalışma tercihleri yüklenemedi.",
+                "Otomatik işlemler yüklenemedi.",
             );
             renderParameterSettings(data);
             parameterSettingsLoaded = true;
@@ -638,7 +685,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         } catch (error) {
             parameterSettingsLoading.hidden = true;
             parameterSettingsError.querySelector("span").textContent =
-                error.message || "Çalışma tercihleri yüklenemedi.";
+                error.message || "Otomatik işlemler yüklenemedi.";
             parameterSettingsError.hidden = false;
         }
     };
@@ -728,10 +775,8 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         reveal("#scanForm,#firstScan", state.can_scan);
         reveal('[data-bs-target="#uploadModal"]', state.can_upload);
         reveal('[data-scan-history="no"]', state.mail_ready);
-        show("#telegramSetup", !state.telegram_ready);
-        updateTelegramSaveButton();
-        reveal("#telegramPreferences", state.telegram_ready);
-        show('[data-settings-panel="telegram"] .settings-section-actions', state.telegram_ready);
+        updateReminderControls();
+        document.getElementById("telegramTest").disabled = !state.can_send;
         show("#failedNotificationsToggle", state.show_failed);
         reveal("#telegramChatToggle", state.chat_visible);
         reveal("#telegramChatForm", state.can_send);
@@ -742,23 +787,22 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     };
     document.addEventListener("integrations:updated", (event) => applyFeatures(event.detail.features));
     const openIntegrations = () => settingsModal.querySelector('[data-settings-tab="integrations"]').click();
-    document.getElementById("connectTelegram").addEventListener("click", () => {
-        openIntegrations();
-        document.getElementById("telegramEnabled").focus();
-    });
     settingsModal?.addEventListener("shown.bs.modal", (event) => {
         if (["connectMail", "menuConnectMail"].includes(event.relatedTarget?.id))
             document.getElementById("mailEnabled")?.focus();
     });
     applyFeatures(features);
-    settingsModal?.addEventListener("show.bs.modal", (event) => {
+    const resetTelegram = () => {
         if (telegramChatEnabledSetting) telegramChatEnabledSetting.checked = savedTelegramChatEnabled;
         if (telegramNotificationsEnabledSetting)
             telegramNotificationsEnabledSetting.checked = savedTelegramNotificationsEnabled;
         reminders
             .querySelectorAll("input")
             .forEach((input) => (input.checked = savedDays.includes(Number(input.value))));
-        updateTelegramSaveButton();
+        updateReminderControls();
+    };
+    settingsModal?.addEventListener("show.bs.modal", (event) => {
+        resetTelegram();
         if (
             geminiSetup?.contains(event.relatedTarget) ||
             ["connectMail", "menuConnectMail"].includes(event.relatedTarget?.id)
@@ -770,13 +814,14 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             document.body.dataset.passwordError === "true"
                 ? "security"
                 : features.default_tab || "integrations";
-        if (tab === "integrations") openIntegrations();
+        if (tab === "integrations" || tab === "telegram") openIntegrations();
         else activateSettingsTab(tab);
     });
     [
         failedNotificationsModalElement,
         cardBankSettingsModalElement,
         statementSettingsModalElement,
+        document.getElementById("resetUserModal"),
         document.getElementById("managedUserActionsModal"),
         document.getElementById("bankManager"),
     ].forEach((element) => configureNestedModal(element, 1070, 1060));
@@ -788,7 +833,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         settingsDeleteModalElement,
         statementDeleteModalElement,
         failedNotificationDeleteModalElement,
-        parameterSettingsConfirmModalElement,
         document.getElementById("bankConfirm"),
         document.getElementById("bankDeleteModal"),
     ].forEach((element) => configureNestedModal(element, 1090, 1080));
@@ -807,54 +851,43 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         updateFailedNotificationActions();
         parameterSettingsLoaded = false;
     });
-    saveParameterSettingsBtn?.addEventListener("click", async () => {
+    guardSettings(settingsModal);
+    registerDraft("parameters", {
+        dirty: timesChanged,
+        save: saveTimes,
+        discard: () => renderParameterSettings(parameterSnapshot),
+    });
+    saveParameterSettingsBtn?.addEventListener("click", saveTimes);
+    async function saveTimes() {
+        if (saveParameterSettingsBtn.disabled) return false;
         const inputs = Array.from(editableParameterList.querySelectorAll("[data-parameter-key]"));
         if (inputs.some((input) => !/^\d{2}:\d{2}$/.test(input.value))) return;
         const changes = inputs.filter(
             (input) => input.value !== savedParameterValues[input.dataset.parameterKey],
         );
         if (!changes.length) return;
-        pendingParameterBody = {};
-        parameterSettingsConfirmSummary.replaceChildren();
-        changes.forEach((input) => {
-            const key = input.dataset.parameterKey;
-            pendingParameterBody[parameterFieldNames[key]] = input.value;
-            const row = document.createElement("div");
-            row.className = "settings-save-summary-item";
-            const label = document.createElement("strong");
-            label.textContent = parameterLabels[key] || key;
-            const values = document.createElement("span");
-            values.textContent = `${savedParameterValues[key]} → ${input.value}`;
-            row.append(label, values);
-            parameterSettingsConfirmSummary.appendChild(row);
-        });
-        parameterSettingsConfirmModal?.show();
-    });
-    confirmParameterSettingsBtn?.addEventListener("click", async () => {
-        if (!pendingParameterBody) return;
-        setButtonLoading(confirmParameterSettingsBtn, true, "Kaydediliyor...");
+        const body = Object.fromEntries(changes.map(input => [parameterFieldNames[input.dataset.parameterKey], input.value]));
+        setButtonLoading(saveParameterSettingsBtn, true, "Kaydediliyor...");
         try {
             const data = await apiRequest(
                 "/settings/parameters",
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(pendingParameterBody),
+                    body: JSON.stringify(body),
                 },
-                "Çalışma tercihleri kaydedilemedi.",
+                "Otomatik işlemler kaydedilemedi.",
             );
             renderParameterSettings(data);
-            parameterSettingsConfirmModal?.hide();
-            showSettingsToast(data.message || "Çalışma tercihleri kaydedildi.", "success");
-            pendingParameterBody = null;
+            showSettingsToast(data.message || "Otomatik işlemler kaydedildi.", "success");
+            return true;
         } catch (error) {
-            parameterSettingsConfirmModal?.hide();
-            showSettingsToast(error.message || "Çalışma tercihleri kaydedilemedi.", "danger");
+            showSettingsToast(error.message || "Otomatik işlemler kaydedilemedi.", "danger");
         } finally {
-            setButtonLoading(confirmParameterSettingsBtn, false);
+            setButtonLoading(saveParameterSettingsBtn, false);
             updateParameterSaveButton();
         }
-    });
+    }
     openCardBankSettingsBtn?.addEventListener("click", async () => {
         cardBankSettingsModal?.show();
         if (!cardMappingsLoaded) {
@@ -902,7 +935,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     };
     const loadFailedNotifications = async () => {
         if (!failedNotificationsList) return;
-        setListMessage(failedNotificationsList, "Başarısız bildirimler yükleniyor...", true);
+        setListMessage(failedNotificationsList, "Gönderilemeyen bildirimler yükleniyor...", true);
         if (failedNotificationsPagination) failedNotificationsPagination.replaceChildren();
         selectedFailedNotifications.clear();
         failedNotificationKeys = [];
@@ -912,7 +945,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             const data = await apiRequest(
                 `/settings/telegram/failed-notifications?page=${currentFailedPage}`,
                 { method: "GET" },
-                "Başarısız bildirimler alınamadı.",
+                "Gönderilemeyen bildirimler alınamadı.",
             );
             currentFailedPage = Number(data.page) || 1;
             failedNotificationsList.replaceChildren();
@@ -1040,7 +1073,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         } catch (error) {
             setListMessage(
                 failedNotificationsList,
-                error.message || "Başarısız bildirimler alınamadı.",
+                error.message || "Gönderilemeyen bildirimler alınamadı.",
                 false,
                 "error",
             );
@@ -1135,7 +1168,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 "Bildirimler silinemedi.",
             );
             failedNotificationDeleteModal?.hide();
-            showSettingsToast(data.message || "Başarısız bildirimler silindi.", "success");
+            showSettingsToast(data.message || "Gönderilemeyen bildirimler silindi.", "success");
             failedNotificationsLoaded = false;
             await loadFailedNotifications();
         } catch (error) {
@@ -1150,8 +1183,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         !document.documentElement.hasAttribute("data-private")
     )
         settingsModalInstance?.show();
-    saveAccountSettingsBtn?.addEventListener("click", async () => {
-        saveAccountSettingsBtn.disabled = true;
+    async function saveTelegram() {
         try {
             const preferences = {
                 telegram_chat_enabled: telegramChatEnabledSetting.checked,
@@ -1173,15 +1205,14 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             savedDays = data.telegram_reminder_days;
             applyFeatures(data.features);
             showSettingsToast("Telegram ayarları kaydedildi.");
+            return true;
         } catch (error) {
             showAppFeedback(error.message || "Hesap ayarları kaydedilemedi.", "Ayarlar kaydedilemedi");
         } finally {
-            updateTelegramSaveButton();
+            updateReminderControls();
         }
-    });
-    telegramChatEnabledSetting?.addEventListener("change", updateTelegramSaveButton);
-    reminders.addEventListener("change", updateTelegramSaveButton);
-    telegramNotificationsEnabledSetting?.addEventListener("change", updateTelegramSaveButton);
+    }
+    telegramNotificationsEnabledSetting?.addEventListener("change", updateReminderControls);
     deleteCardBankNamesBtn?.addEventListener("click", () => {
         if (selectedCardMappings.size) {
             settingsDeleteSummary.replaceChildren();
@@ -1236,9 +1267,11 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 id.textContent = `#${item.id}`;
                 const info = document.createElement("span");
                 info.textContent = `${item.bank_name || "-"} · ${item.card_last_4 && item.card_last_4 !== "-" ? `•••• ${item.card_last_4}` : "Kart bilgisi yok"}`;
+                info.append(element("small", "d-block", item.period + " · " + recordAmount(item)));
                 row.append(id, info);
                 statementDeleteSummary.appendChild(row);
             });
+        confirmStatementDeleteBtn.textContent = selectedStatements.size + " ekstreyi sil";
         statementDeleteModal?.show();
     });
     confirmStatementDeleteBtn?.addEventListener("click", async () => {
@@ -1267,5 +1300,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             setButtonLoading(confirmStatementDeleteBtn, false);
         }
     });
+    initializeVersionPanel();
     initializePasswordForm();
+    return { dirty: telegramDirty, save: saveTelegram, discard: resetTelegram };
 }

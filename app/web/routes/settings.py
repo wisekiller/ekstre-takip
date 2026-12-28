@@ -41,6 +41,9 @@ from app.statements.validation import (
     bank_identity,
     card_owner_name,
     format_datetime_display,
+    format_period,
+    is_valid_iso_date,
+    statement_needs_review,
 )
 from app.web.dashboard_data import year_statistics
 from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin, feature_state
@@ -215,7 +218,16 @@ def statement_settings(
             session,
             Statement,
             select(
-                Statement.id, Statement.bank_name, Statement.card_last_4, Statement.created_at
+                Statement.id,
+                Statement.bank_name,
+                Statement.card_last_4,
+                Statement.created_at,
+                Statement.statement_date,
+                Statement.total_debt_kurus,
+                Statement.due_date,
+                Statement.next_statement_date,
+                Statement.extraction_warnings,
+                Statement.manually_reviewed,
             ).order_by(*order),
             page,
             all_records,
@@ -223,15 +235,23 @@ def statement_settings(
     return {
         "items": [
             {
-                "id": record[0],
+                "id": record.id,
                 "bank_name": bank,
                 "bank_icon": bank_icon(slug) if slug else "",
-                "card_last_4": record[2] or "-",
-                "created_at": format_datetime_display(record[3]),
-                "created_at_sort": record[3].isoformat() if record[3] else "",
+                "card_last_4": record.card_last_4 or "-",
+                "period": format_period(record.statement_date)
+                if is_valid_iso_date(record.statement_date)
+                else "Dönem bilinmiyor",
+                "year": record.statement_date[:4]
+                if is_valid_iso_date(record.statement_date)
+                else "",
+                "amount": record.total_debt_kurus,
+                "needs_review": statement_needs_review(record),
+                "created_at": format_datetime_display(record.created_at),
+                "created_at_sort": record.created_at.isoformat() if record.created_at else "",
             }
             for record in records
-            for bank, slug in [bank_identity(record[1])]
+            for bank, slug in [bank_identity(record.bank_name)]
         ],
         "sort_by": sort_by,
         "direction": direction,
@@ -377,9 +397,7 @@ async def save_parameter_settings(
     try:
         body = ParameterSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError) as exc:
-        raise HTTPException(
-            status_code=400, detail="Çalışma tercihlerinden biri geçersiz."
-        ) from exc
+        raise HTTPException(status_code=400, detail="Otomatik işlemlernden biri geçersiz.") from exc
     return await run_in_threadpool(_save_times, body, request)
 
 
@@ -401,7 +419,7 @@ def _save_times(body, request):
         write_activity_log("settings.parameters", detail, request)
     return {
         "ok": True,
-        "message": "Çalışma tercihleri kaydedildi.",
+        "message": "Otomatik işlemler kaydedildi.",
         **_parameter_settings_payload(),
     }
 

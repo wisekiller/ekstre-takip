@@ -1,11 +1,11 @@
 import { initializeModalFocus } from "./dashboard/modals.js?v=20261225-16";
-import { initializeReviewForms } from "./dashboard/review.js?v=20261225-10";
-import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=20261225-10";
+import { initializeReviewForms } from "./dashboard/review.js?v=130";
+import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
 import { initializeHistory } from "./dashboard/history.js?v=20261225-10";
 import { initializeLogs } from "./dashboard/logs.js?v=20261225-10";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=20261225-17";
-import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=20261225-10";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=130";
+import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=130";
 import {
     ACTIVE_JOB_STORAGE_KEY,
     appendElapsedTime,
@@ -17,15 +17,15 @@ import {
     renderResultItems,
     startAndWait,
     waitForJob,
-} from "./dashboard/jobs.js?v=20261225-10";
+} from "./dashboard/jobs.js?v=130";
 import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=20261225-17";
+import { initializeSettings } from "./dashboard/settings.js?v=130";
 import {
     initializeSearch,
     paymentTooltip,
     sortTable,
     initializePrivacy,
-} from "./dashboard/statements.js?v=20261225-10";
+} from "./dashboard/statements.js?v=130";
 import { initializeCardHistory } from "./dashboard/card_history.js?v=20261226-2";
 import { initializeTelegramChat } from "./dashboard/telegram.js?v=20261225-10";
 
@@ -78,17 +78,63 @@ document.addEventListener("DOMContentLoaded", () => {
         requestAnimationFrame(() => window.scrollTo(0, parseInt(savedPos, 10) || 0));
     }
     let dashboardState = document.querySelector('meta[name="dashboard-state"]')?.content || "";
+    let updatingPayment = false;
+    async function changePayment(form, paid, expected, undo = false) {
+        if (updatingPayment) return showSettingsToast("Önceki ödeme işlemi sürüyor. Lütfen tekrar deneyin.", "danger");
+        if (!expected || expected !== dashboardState)
+            return showSettingsToast("Kayıtlar değişti. Lütfen sayfayı yenileyin.", "danger");
+        updatingPayment = true;
+        const button = form.querySelector("button");
+        button.disabled = true;
+        const data = new FormData(form);
+        data.set("is_paid", String(paid));
+        data.set("revision", expected);
+        try {
+            const result = await apiRequest(form.action, { method: "POST", body: data });
+            if (!result.signature) throw new Error("Ödeme durumu alınamadı. Sayfayı yenileyin.");
+            dashboardState = result.signature;
+            form.elements.is_paid.value = String(!paid);
+            form.closest("td").dataset.sort = paid ? "1" : "0";
+            button.classList.toggle("btn-paid", paid);
+            button.classList.toggle("btn-unpaid", !paid);
+            const icon = document.createElement("i");
+            icon.className = paid ? "bi bi-check-circle-fill" : "bi bi-exclamation-triangle-fill";
+            const label = paid ? "Ödendi" : "Ödenmedi";
+            button.replaceChildren(icon, label);
+            showSettingsToast(undo ? "Ödeme durumu geri alındı." : form.dataset.label + " · " + label + ". İşaretleme ödeme tutarını değiştirmez.",
+                "success", undo ? null : () => changePayment(form, !paid, result.signature, true));
+        } catch (error) {
+            showSettingsToast(error.message, "danger");
+        } finally {
+            updatingPayment = button.disabled = false;
+        }
+    }
+    document.querySelectorAll("[data-payment-toggle]").forEach(form => {
+        form.addEventListener("submit", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            changePayment(form, form.elements.is_paid.value === "true", dashboardState);
+        });
+    });
     const searchInput = document.getElementById("statementSearch");
     initializeSearch(searchInput);
+    if (location.hash === "#reviewStatements") {
+        const review = document.getElementById("reviewStatements");
+        review?.querySelector('.month-toggle[aria-expanded="false"]')?.click();
+        review?.scrollIntoView();
+        window.history.replaceState(null, "", location.pathname + location.search);
+    }
     initializeCardHistory();
     const refreshDashboardWhenIdle = async () => {
-        if (document.hidden) return;
+        if (document.hidden || updatingPayment) return;
+        const before = dashboardState;
         try {
             const data = await apiRequest(
                 "/dashboard-state",
                 { method: "GET", cache: "no-store" },
                 "Dashboard durumu alınamadı.",
             );
+            if (updatingPayment || dashboardState !== before) return;
             if (!dashboardState) {
                 dashboardState = data.signature || "";
                 return;
@@ -346,8 +392,8 @@ document.addEventListener("DOMContentLoaded", () => {
     initializeUpload();
     const telegramChat = initializeTelegramChat();
     initializePrivacy(telegramChat.closeTelegramChat);
-    initializeSettings({ closeTelegramChat: telegramChat.closeTelegramChat, setupTooltips, loadDiskUsage });
-    initializeAccountSettings();
+    const telegramPreferences = initializeSettings({ closeTelegramChat: telegramChat.closeTelegramChat, setupTooltips, loadDiskUsage });
+    initializeAccountSettings(telegramPreferences);
 });
 (() => {
     let lastActivitySent = 0;
@@ -367,6 +413,18 @@ document.addEventListener("DOMContentLoaded", () => {
         document.addEventListener(name, touch, { passive: true }),
     );
 })();
+
+function finishImport(container, button) {
+    const review = container.querySelector(".result-needs-review");
+    if (review) button.textContent = "Kontrol edilecekleri göster";
+    button.onclick = () => {
+        if (review) {
+            sessionStorage.removeItem("krediEkstreScrollPosition");
+            window.history.replaceState(null, "", "#reviewStatements");
+        } else saveScrollPosition();
+        window.location.reload();
+    };
+}
 
 function initializeConfirmModal() {
     let pendingForm = null;
@@ -400,7 +458,8 @@ function initializeConfirmModal() {
         const existingDoneBtn = document.getElementById("scanDoneBtn");
         if (existingDoneBtn) existingDoneBtn.remove();
     }
-    submitBtn?.addEventListener("click", async () => {
+    submitBtn?.addEventListener("click", runAction);
+    async function runAction() {
         if (!pendingForm) return;
         const dismissed = watchDismissal(confirmModalEl);
         if (pendingForm.dataset.showLoading === "true") {
@@ -483,12 +542,9 @@ function initializeConfirmModal() {
                 }
                 renderResultItems(bodyEl, data.result_items || [], "Yeni ekstre bulunamadı.");
                 appendElapsedTime(bodyEl, scanStartedAt);
-                footerEl.appendChild(
-                    createCompletionButton("scanDoneBtn", () => {
-                        saveScrollPosition();
-                        window.location.reload();
-                    }),
-                );
+                const done = createCompletionButton("scanDoneBtn", null);
+                finishImport(bodyEl, done);
+                footerEl.appendChild(done);
             } catch (error) {
                 if (dismissed())
                     return showSettingsToast(error.message || "Mail taraması tamamlanamadı.", "danger");
@@ -548,15 +604,22 @@ function initializeConfirmModal() {
             confirmModalInstance.hide();
             pendingForm.submit();
         }
-    });
+    }
     document.addEventListener("submit", (e) => {
         const form = e.target;
         const confirmMsg = form.dataset.confirm;
-        if (confirmMsg && form.dataset.confirmed !== "true") {
+        const isMailScan = form.id === "scanForm";
+        if ((isMailScan || confirmMsg) && form.dataset.confirmed !== "true") {
             e.preventDefault();
+            if (confirmModalEl.classList.contains("show")) return;
             pendingForm = form;
-            const isMailScan = new URL(form.action).pathname === "/fetch-mails-now";
             resetConfirmModal();
+            if (isMailScan) {
+                submitBtn.style.display = "none";
+                confirmModalInstance.show();
+                runAction();
+                return;
+            }
             const title = form.dataset.confirmTitle || "İşlem Onayı";
             const btnText = form.dataset.confirmBtn || "Onayla";
             const isDestructive = form.dataset.confirmBtnClass === "btn-danger";
@@ -569,10 +632,8 @@ function initializeConfirmModal() {
             }
             if (bodyEl) bodyEl.textContent = confirmMsg;
             if (submitBtn) {
-                submitBtn.className = `btn ${isDestructive ? "btn-modal-danger" : isMailScan ? "btn-primary-action" : "btn-modal-submit"}`;
-                if (isMailScan)
-                    submitBtn.innerHTML = `<i class="bi bi-envelope-check" aria-hidden="true"></i><span>${btnText}</span>`;
-                else submitBtn.textContent = btnText;
+                submitBtn.className = `btn ${isDestructive ? "btn-modal-danger" : "btn-modal-submit"}`;
+                submitBtn.textContent = btnText;
             }
             confirmModalInstance.show();
         } else if (form.method.toLowerCase() === "post" && !form.dataset.confirm) saveScrollPosition();
@@ -640,10 +701,7 @@ function initializeUpload() {
             showSubmitButton();
             submitBtn.type = "button";
             submitBtn.innerHTML = '<i class="bi bi-check2 me-1"></i><span>Tamam</span>';
-            submitBtn.onclick = () => {
-                saveScrollPosition();
-                window.location.reload();
-            };
+            finishImport(progressContainer, submitBtn);
         };
         picker.hidden = true;
         progressContainer.hidden = false;

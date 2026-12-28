@@ -1,0 +1,53 @@
+{% from "partials/bank_picker.html" import bank_picker with context %}
+
+{% macro statement_field(name, label, kind, value="", review_id=none, flagged=false, period="") %}
+{% set editing = review_id is none %}
+{% set payment = kind == "payment" %}
+{% set money = kind in ("amount", "payment") %}
+{% set id = "edit-" ~ name if editing else ("bank" if kind == "bank" else name) ~ "-" ~ review_id %}
+<div class="review-field"{% if editing %} data-edit-field="{{ name }}"{% endif %}>
+    {% if editing or payment %}<div class="edit-label">{% endif %}
+    <span class="review-label" id="{{ id }}-label">{{ label }}</span>
+    {% if payment %}
+        <button type="button" class="edit-link" data-payment-info data-period="{{ period }}" aria-label="Ödemenin yansıyacağı dönem">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+        </button>
+        {% if not editing and not value %}<small class="text-body-secondary ms-auto">İsteğe bağlı</small>{% endif %}
+    {% endif %}
+    {% if editing %}
+        <button type="button" class="edit-link ms-auto" data-undo="{{ name }}" aria-label="{{ label }} değişikliğini geri al" hidden>
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Geri al
+        </button>
+    {% endif %}
+    {% if editing or payment %}</div>{% endif %}
+    {% if kind == "bank" %}
+    {{ bank_picker(review_id, value, flagged=flagged) }}
+    {% else %}
+    <div class="review-control{% if not editing %} {{ 'is-missing' if flagged else 'is-complete' }}{% endif %}">
+        <input class="form-control review-input{{ ' review-numeric' if kind == 'card' }}" id="{{ id }}" type="text" name="{{ name }}"
+               aria-labelledby="{{ id }}-label" autocomplete="off"
+               {% if editing or money %}aria-describedby="{{ id }}-{{ 'error' if editing else 'help' }}{% if payment %} {{ id }}-period{% endif %}"{% endif %}
+               {% if not payment or value %}required{% endif %}
+               {% if not editing %}value="{{ value.split('-')|reverse|join('.') if kind == 'date' else value|replace('.', ',') }}"{% endif %}
+               {% if kind == "card" %}inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000"
+               {% elif kind == "date" %}inputmode="numeric" maxlength="10" placeholder="gg.aa.yyyy" data-review-date
+               data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-reference="parent" data-bs-offset="0,5" aria-expanded="false"
+               {% elif money %}inputmode="{{ 'decimal' if payment else 'text' }}" placeholder="{{ 'Okunamadı' if payment and not value else '0,00' }}"
+               {% if editing %}data-money maxlength="14"
+               {% elif payment %}pattern="[0-9]{1,9}([.,][0-9]{1,2})?"
+               {% else %}pattern="(-[0-9]{1,6}|[0-9]{1,9})([.,][0-9]{1,2})?"{% endif %}{% endif %}>
+        {% if kind == "date" %}
+        <div class="dropdown-menu review-calendar" role="group" aria-label="{{ label }}"></div>
+        {% elif money %}
+        <span class="review-input-addon">TL</span>
+        {% endif %}
+        {% if not editing %}
+        <span class="review-field-indicator" aria-hidden="true"><i class="bi {{ 'bi-exclamation-circle' if flagged else 'bi-check-lg' }}"></i></span>
+        {% endif %}
+    </div>
+    {% if payment %}<small id="{{ id }}-period" class="text-body-secondary d-block" data-payment-note></small>{% endif %}
+    {% if editing %}<small data-field-error id="{{ id }}-error" class="edit-field-error" role="status"></small>
+    {% elif money %}<small id="{{ id }}-help" class="review-amount-help" role="status"></small>{% endif %}
+    {% endif %}
+</div>
+{% endmacro %}

@@ -43,7 +43,7 @@ internal static class Desktop {
         }
     }
 
-    static void Register(bool remove, bool first) {
+    static void Register(bool remove, bool first, string[] options) {
         if (!remove) Directory.CreateDirectory(Links);
         if (Directory.Exists(Links)) {
             Link(Links, Title, "", remove);
@@ -56,7 +56,8 @@ internal static class Desktop {
             // Güncellemelerde kullanıcının kaldırdığı kısayolu yeniden oluşturma.
             try {
                 using (var key = Registry.CurrentUser.OpenSubKey(RemoveKey)) {
-                    if (remove || first || key == null || key.GetValue("DesktopLink") == null)
+                    if (remove || (first ? !Array.Exists(options, o => o == "--no-desktop") :
+                        key == null || key.GetValue("DesktopLink") == null))
                         Link(desktop, Title, "", remove);
                 }
                 desktopHandled = true;
@@ -69,7 +70,8 @@ internal static class Desktop {
         }
         using (var key = Registry.CurrentUser.CreateSubKey(AutoKey)) {
             if (remove && (string)key.GetValue("EkstreTakip") == Startup) key.DeleteValue("EkstreTakip", false);
-            if (!remove && first) key.SetValue("EkstreTakip", Startup);
+            if (!remove && first && !Array.Exists(options, o => o == "--no-startup"))
+                key.SetValue("EkstreTakip", Startup);
         }
         if (remove) {
             using (var key = Registry.CurrentUser.OpenSubKey(RemoveKey)) {
@@ -209,10 +211,10 @@ internal static class Desktop {
 
     [STAThread]
     public static int Main(string[] args) {
-        string arg = args.Length == 1 ? args[0] : "";
+        string arg = args.Length > 0 ? args[0] : "";
         try {
             if (arg == "--register" || arg == "--refresh" || arg == "--unregister") {
-                Register(arg == "--unregister", arg == "--register"); return 0;
+                Register(arg == "--unregister", arg == "--register", args); return 0;
             }
             if (arg == "--maintenance" || arg == "--uninstall") {
                 Maintenance(arg == "--uninstall" ? "uninstall" : "menu"); return 0;

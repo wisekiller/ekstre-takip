@@ -1,8 +1,10 @@
-import { initializeManagedUsers } from "./managed_users.js?v=20261225-16";
+import { initializeManagedUsers } from "./managed_users.js?v=130";
 import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
 
-export function initializeAccountSettings() {
+import { registerDraft } from "./drafts.js?v=130";
+
+export function initializeAccountSettings(preferences) {
     const integrationForm = document.getElementById("personalIntegrationsForm");
     const getData = (url) => apiRequest(url, { method: "GET" });
     const postData = (url, data) =>
@@ -32,6 +34,7 @@ export function initializeAccountSettings() {
     let saved = null;
     let saving = false;
     let revealVersion = 0;
+    let loadVersion = 0;
 
     function validateGmailAddress(complete = false) {
         if (!gmailAddress) return;
@@ -125,15 +128,14 @@ export function initializeAccountSettings() {
             mailPassword.setCustomValidity(
                 mailPassword.value && !mailPassword.value.trim() ? "Uygulama parolasını girin." : "",
             );
-            mailFolder.setCustomValidity(mailFolder.value.trim() ? "" : "Mail klasörünü boş bırakmayın.");
+            mailFolder.setCustomValidity(mailFolder.value.trim() ? "" : "Gmail klasörünü boş bırakmayın.");
         }
-        const { values, secrets } = readSettings();
-        const dirty =
-            Object.keys(values).some((key) => values[key] !== saved[key]) || Object.keys(secrets).length > 0;
-        save.disabled = saving || telegramIncomplete || !integrationForm.checkValidity() || !dirty;
+        save.disabled = saving || telegramIncomplete || !integrationForm.checkValidity() || !dirty();
     }
 
+    let snapshot;
     function renderIntegrations(data) {
+        snapshot = data;
         hideSecrets();
         configuredSecrets.clear();
         clearedSecrets.clear();
@@ -164,11 +166,25 @@ export function initializeAccountSettings() {
         updateIntegrationActions();
     }
 
-    document.querySelector('[data-settings-tab="integrations"]')?.addEventListener("click", () => {
+    document.querySelector('[data-settings-tab="integrations"]')?.addEventListener("click", async () => {
         if (saving) return;
+        const version = ++loadVersion;
         saved = null;
+        integrationForm.inert = true;
         save.disabled = true;
-        getData("/settings/integrations").then(renderIntegrations).catch(showError);
+        try {
+            const data = await getData("/settings/integrations");
+            if (version !== loadVersion) return;
+            for (const [service, item] of checks) {
+                const keys = [...groups[service], service + "_enabled"];
+                if (keys.some(key => data.values[key] !== snapshot?.values[key] ||
+                    data.configured[key] !== snapshot?.configured[key])) item.reset();
+            }
+            renderIntegrations(data);
+            integrationForm.inert = false;
+        } catch (error) {
+            if (version === loadVersion) showError(error);
+        }
     });
     gmailAddress?.addEventListener("input", () => validateGmailAddress(true));
     for (const toggle of [mailSwitch, telegramSwitch]) {
@@ -182,6 +198,7 @@ export function initializeAccountSettings() {
         const name = button.dataset.integrationSecret;
         const field = integrationForm.elements.namedItem(name);
         field.addEventListener("input", () => {
+            revealVersion++;
             if (!field.value && revealedSecrets.has(name)) clearedSecrets.add(name);
             if (field.value) clearedSecrets.delete(name);
         });
@@ -220,9 +237,88 @@ export function initializeAccountSettings() {
         .forEach((tab) => {
             tab.addEventListener("click", hideSecrets);
         });
-    integrationForm?.addEventListener("submit", async (event) => {
+    const dirty = () => {
+        if (!saved) return false;
+        const { values, secrets } = readSettings();
+        return (telegramSwitch.checked && preferences.dirty()) ||
+            Object.keys(values).some(key => values[key] !== saved[key]) || Object.keys(secrets).length > 0;
+    };
+    registerDraft("integrations", { dirty, save: saveSettings, discard() {
+        preferences.discard();
+        for (const item of checks.values()) item.reset();
+        renderIntegrations(snapshot);
+    } });
+    const groups = {
+        gemini: ["gemini_api_key"],
+        mail: ["email_user", "email_password", "mail_folder"],
+        telegram: ["telegram_bot_token", "telegram_chat_id"],
+    };
+    const checks = new Map();
+    for (const box of integrationForm.querySelectorAll("[data-connection]")) {
+        const service = box.dataset.connection;
+        const button = box.querySelector("[data-check]");
+        const status = box.querySelector("[role=status]");
+        let version = 0;
+        const reset = (clearFolders = true) => {
+            version++;
+            button.disabled = false;
+            status.className = "text-body-secondary";
+            status.textContent = "Doğrulanmadı";
+            if (service === "mail" && clearFolders) document.getElementById("mailFolders").replaceChildren();
+        };
+        for (const field of groups[service]) {
+            integrationForm.elements[field].addEventListener("input", () => reset(field !== "mail_folder"));
+        }
+        const toggle = document.getElementById(service + "Enabled");
+        toggle?.addEventListener("change", () => reset());
+        async function check() {
+            if (!saved || (toggle && !toggle.checked)) return;
+            const request = ++version;
+            const { values, secrets } = readSettings();
+            const payload = { ...values, ...secrets };
+            const fields = groups[service].filter(key => key in payload);
+            status.textContent = "Kontrol ediliyor…";
+            status.className = "text-body-secondary";
+            button.disabled = true;
+            try {
+                const result = await postData("/settings/integrations/check/" + service,
+                    Object.fromEntries(fields.map(key => [key, payload[key]])));
+                if (version !== request) return;
+                if (service === "mail" && result.folders) {
+                    document.getElementById("mailFolders").replaceChildren(...result.folders.map(name => new Option(name, name)));
+                }
+                status.className = result.ok ? "text-success" : "text-danger";
+                status.textContent = (result.ok ? "Bağlı · " + new Date().toLocaleString("tr-TR") + " · " : "") + result.message;
+            } catch (error) {
+                if (version !== request) return;
+                status.className = "text-danger";
+                status.textContent = error.message;
+            } finally {
+                if (version === request) button.disabled = false;
+            }
+        }
+        button.addEventListener("click", check);
+        checks.set(service, { reset, check });
+    }
+    const test = document.getElementById("telegramTest");
+    test.addEventListener("click", async () => {
+        if (dirty()) return showSettingsToast("Önce değişiklikleri kaydedin.", "danger");
+        test.disabled = true;
+        try {
+            await postData("/telegram/send", { message: "Ekstre Takip bağlantı testi" });
+            showSettingsToast("Test mesajı gönderildi.");
+        } catch (error) {
+            showError(error);
+        } finally {
+            test.disabled = false;
+        }
+    });
+    integrationForm?.addEventListener("submit", event => {
         event.preventDefault();
-        if (save.disabled || !integrationForm.reportValidity()) return;
+        saveSettings();
+    });
+    async function saveSettings() {
+        if (saving || !integrationForm.reportValidity() || save.disabled) return false;
         const { values, secrets } = readSettings();
         const changes = Object.fromEntries(
             Object.entries(values).filter(
@@ -230,18 +326,29 @@ export function initializeAccountSettings() {
             ),
         );
         saving = true;
+        integrationForm.inert = true;
         setButtonLoading(save, true, "Kaydediliyor...");
         try {
-            const data = await postData("/settings/integrations", { ...changes, ...secrets });
-            renderIntegrations(data);
-            document.dispatchEvent(new CustomEvent("integrations:updated", { detail: data }));
-            showSettingsToast("Entegrasyon ayarları kaydedildi.");
+            const payload = { ...changes, ...secrets };
+            if (Object.keys(payload).length) {
+                const data = await postData("/settings/integrations", payload);
+                renderIntegrations(data);
+                document.dispatchEvent(new CustomEvent("integrations:updated", { detail: data }));
+                for (const [service, item] of checks) {
+                    if ([...groups[service], service + "_enabled"].some(key => key in payload)) item.check();
+                }
+                showSettingsToast("Entegrasyon ayarları kaydedildi.");
+            }
+            if (telegramSwitch.checked && preferences.dirty() && !(await preferences.save())) return false;
+            if (!telegramSwitch.checked) preferences.discard();
+            return true;
         } catch (error) {
             showError(error);
         } finally {
             saving = false;
+            integrationForm.inert = false;
             setButtonLoading(save, false);
             updateIntegrationActions();
         }
-    });
+    }
 }

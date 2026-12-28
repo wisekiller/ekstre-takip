@@ -21,6 +21,7 @@ from app.core.auth import USERNAME_PATTERN, hash_password, validate_new_password
 from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
 from app.core.locking import file_lock
 from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
+from app.integrations.checks import check_service
 from app.integrations.telegram import ensure_telegram_webhook
 from app.persistence.account_deletion import LAST_DELETED_ID, delete_account
 from app.persistence.activity import log_application_activity
@@ -52,6 +53,11 @@ class UserChange(BaseModel):
 class UserCreate(BaseModel):
     username: str = Field(pattern=USERNAME_PATTERN)
     password: str = Field(max_length=1024)
+
+
+class ResetPassword(BaseModel):
+    password: str = Field(max_length=1024)
+    confirmation: str = Field(max_length=1024)
 
 
 class UserPermissions(BaseModel):
@@ -146,6 +152,30 @@ def create_user(body: UserCreate):
         result = _summary(user)
     log_application_activity("user.created", summary(result["username"], _role(result["role"])))
     return result
+
+
+@router.post(
+    "/users/{user_id}/password", dependencies=[Depends(require_admin), Depends(require_csrf)]
+)
+def reset_password(user_id: int, body: ResetPassword):
+    if body.password != body.confirmation:
+        raise HTTPException(400, "Şifreler eşleşmiyor.")
+    try:
+        validate_new_password(body.password, MIN_PASSWORD_LENGTH)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    with file_lock("auth-users"), Session(engine) as db:
+        user = db.get(AppUser, user_id)
+        if not user or user.deletion_pending:
+            raise HTTPException(404, "Kullanıcı bulunamadı.")
+        if user.role != "user" or _summary(user)["protected"]:
+            raise HTTPException(409, "Yalnızca standart kullanıcıların şifresi sıfırlanabilir.")
+        username = user.username
+        user.password_hash = hash_password(body.password)
+        _invalidate_sessions(db, user)
+        db.commit()
+    log_application_activity("user.password_reset", summary(username))
+    return {"message": "Şifre sıfırlandı."}
 
 
 @router.delete("/users/{user_id}", dependencies=[Depends(require_admin), Depends(require_csrf)])
@@ -281,7 +311,7 @@ def _integration_value(key, value):
     elif key in {"mail_folder", "gemini_api_key", "telegram_bot_token", "telegram_chat_id"}:
         value = value.strip()
         if key == "mail_folder" and not value:
-            raise HTTPException(400, "Mail klasörünü boş bırakmayın.")
+            raise HTTPException(400, "Gmail klasörünü boş bırakmayın.")
     elif key == "email_user":
         return _gmail_address(value)
     elif key.endswith("_time"):
@@ -302,6 +332,31 @@ def _check_bot_owner(bot_id):
                 with account_scope(user):
                     if integration_settings()["telegram_bot_token"].partition(":")[0] == bot_id:
                         raise HTTPException(409, "Bu Telegram botu başka bir hesaba bağlı.")
+
+
+CHECK_FIELDS = {
+    "mail": {"email_user", "email_password", "mail_folder"},
+    "gemini": {"gemini_api_key"},
+    "telegram": {"telegram_chat_id", "telegram_bot_token"},
+}
+
+
+@router.post(
+    "/integrations/check/{service}",
+    dependencies=[Depends(require_api_login), Depends(require_csrf)],
+)
+def test_connection(service: Literal["mail", "gemini", "telegram"], changes: dict):
+    fields = CHECK_FIELDS[service]
+    if fields & _hidden_integration_fields() or changes.keys() - fields:
+        raise HTTPException(403, "Bu bağlantıyı kontrol edemezsiniz.")
+    values = integration_settings()
+    for key, value in changes.items():
+        values[key] = "" if key == "mail_folder" and value == "" else _integration_value(key, value)
+    if any(not values.get(key) for key in fields - {"mail_folder"}):
+        raise HTTPException(400, "Bağlantı bilgilerini tamamlayın.")
+    if service == "telegram":
+        _check_bot_owner(values["telegram_bot_token"].partition(":")[0])
+    return JSONResponse(check_service(service, values), headers={"Cache-Control": "no-store"})
 
 
 @router.post("/integrations", dependencies=[Depends(require_api_login), Depends(require_csrf)])

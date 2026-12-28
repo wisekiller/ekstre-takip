@@ -1,7 +1,7 @@
 import { apiRequest } from "../api.js?v=20261225-10";
 import { saveScrollPosition } from "./navigation.js?v=20261225-10";
-import { showSettingsToast } from "./feedback.js?v=20261225-10";
-import { infoTooltip } from "./review.js?v=20261225-10";
+import { showSettingsToast } from "./feedback.js?v=130";
+import { infoTooltip } from "./review.js?v=130";
 
 function tagField(input, container, onChange, valid) {
     let fixed = [],
@@ -334,6 +334,7 @@ export function initializeBanks() {
         tags.commit();
         const rows = changes();
         if (!rows.length) return;
+        if (rows.length === 1 && rows[0][0] === "Banka logosu") return save("save");
         const summary = document.getElementById("bankChanges");
         summary.replaceChildren();
         for (const [field, before, after] of rows) {

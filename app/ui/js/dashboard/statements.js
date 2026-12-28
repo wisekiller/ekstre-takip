@@ -85,6 +85,14 @@ export function initializeSearch(input) {
                 const sum = (key) => matches.reduce((total, row) => total + Number(row.dataset[key]), 0);
                 figures[0].textContent = money(sum("debt"));
                 figures[1].textContent = money(sum("paid"));
+                const pending = card.querySelector("[data-payment-pending]");
+                const template = card.querySelector(".month-payment-tooltip-template");
+                if (pending && template) {
+                    const ids = new Set(matches.map(row => row.dataset.statementId));
+                    const count = [...template.content.querySelectorAll("[data-waiting]")].filter(line => ids.has(line.dataset.paymentFor)).length;
+                    pending.hidden = count === 0;
+                    pending.textContent = count + " ödeme bilgisi bekleniyor";
+                }
                 bootstrap.Tooltip.getInstance(card.querySelector(".month-payment-badge"))?.hide();
             }
         }

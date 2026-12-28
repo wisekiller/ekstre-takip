@@ -10,7 +10,7 @@
                                 <th class="col-w-12 sortable sort-active" tabindex="0" data-sort-index="2" data-sort-type="date" data-asc="true" aria-sort="ascending">Son Ödeme <i class="bi bi-arrow-up sort-icon"></i></th>
                                 <th class="col-w-13 sortable" tabindex="0" data-sort-index="3" data-sort-type="number" aria-sort="none">Borç <i class="bi bi-arrow-down-up sort-icon"></i></th>
                                 <th class="col-w-12 sortable" tabindex="0" data-sort-index="4" data-sort-type="date" aria-sort="none">Sonraki Kesim <i class="bi bi-arrow-down-up sort-icon"></i></th>
-                                <th class="col-w-13 sortable" tabindex="0" data-sort-index="5" data-sort-type="date" aria-sort="none">Eklenme Tarihi <i class="bi bi-arrow-down-up sort-icon"></i></th>
+                                <th class="col-w-13 sortable" tabindex="0" data-sort-index="5" data-sort-type="date" aria-sort="none">Eklenme zamanı <i class="bi bi-arrow-down-up sort-icon"></i></th>
                                 <th class="col-w-8 sortable" tabindex="0" data-sort-index="6" data-sort-type="text" aria-sort="none">Durum <i class="bi bi-arrow-down-up sort-icon"></i></th>
                                 <th>İşlemler</th>
                             </tr>
@@ -28,7 +28,7 @@
                                             <span class="bank-name">
                                                 {% if not item.needs_review and item.card_last_4|length == 4 %}
                                                 <button class="card-history-link" type="button" data-bs-toggle="modal" data-bs-target="#cardHistoryModal"
-                                                        aria-label="{{ item.bank_name }} kart geçmişi">{{ item.bank_name }}</button>
+                                                        data-panel-tooltip data-bs-title="Kart geçmişini görüntüle" aria-label="{{ item.bank_name }} kart geçmişi">{{ item.bank_name }} <i class="bi bi-graph-up small" aria-hidden="true"></i></button>
                                                 {% else %}{{ item.bank_name if item.bank_name != '-' else 'Banka bilinmiyor' }}{% endif %}
                                                 {% if item.file_missing %}
                                                 <span class="extract-warning" role="img" tabindex="0" data-bs-toggle="tooltip"
@@ -78,7 +78,7 @@
                                 <td data-label="Sonraki kesim" data-sort="{{ item.next_statement_date_raw }}">
                                     {% if item.next_statement_date_raw %}<span class="date-main">{{ item.next_statement_date }}</span>{% else %}<span class="missing-value" aria-label="Bilgi yok">—</span>{% endif %}
                                 </td>
-                                <td data-label="Eklenme tarihi" class="text-muted text-nowrap" data-sort="{{ item.created_at_sort }}">
+                                <td data-label="Eklenme zamanı" class="text-muted text-nowrap" data-sort="{{ item.created_at_sort }}">
                                     {% if item.created_at_sort %}{{ item.created_date }}{% else %}<span class="missing-value" aria-label="Bilgi yok">—</span>{% endif %}
                                     <span class="source-mark{% if item.source_type in ['M', 'ME'] %} source-manual{% endif %}"
                                           tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"
@@ -86,13 +86,14 @@
                                 </td>
                                 <td data-label="Durum" data-sort="{% if item.is_paid %}1{% else %}0{% endif %}">
                                     {% if item.needs_review %}
-                                    <button type="button" class="btn status-btn btn-review" data-bs-toggle="modal" data-bs-target="#reviewModal-{{ item.id }}"><i class="bi bi-search"></i>Kontrol Et</button>
+                                    <button type="button" class="btn status-btn btn-review" data-bs-toggle="modal" data-bs-target="#reviewModal-{{ item.id }}"><i class="bi bi-search"></i>Kontrol et</button>
                                     {% else %}
-                                    <form action="/mark-paid/{{ item.id }}" method="post" class="d-inline" data-confirm="{% if item.is_paid %}Bu ekstreyi 'Ödenmedi' olarak tekrar işaretlemek istiyor musunuz?{% else %}Bu ekstreyi 'Ödendi' olarak işaretlemek istiyor musunuz?{% endif %}" data-confirm-title="Ödeme Durumu Değiştirme" data-confirm-btn="Evet, Değiştir">
+                                    <form action="/mark-paid/{{ item.id }}" method="post" class="d-inline" data-payment-toggle data-label="{{ item.bank_name }} •{{ item.card_last_4 }}" aria-label="Ödeme takibi">
                                         <input type="hidden" name="is_paid" value="{{ 'false' if item.is_paid else 'true' }}">
                                         <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
                                         <input type="hidden" name="year" value="{{ selected_year }}">
-                                        <button type="submit" class="btn status-btn {% if item.is_paid %}btn-paid{% else %}btn-unpaid{% endif %}">
+                                        <button type="submit" data-bs-toggle="tooltip" data-bs-title="Bu düğme ödeme durumunu değiştirir. Ödenen tutar sonraki ekstreden alınır veya elle düzenlenir."
+                                                class="btn status-btn {% if item.is_paid %}btn-paid{% else %}btn-unpaid{% endif %}">
                                             <i class="bi {% if item.is_paid %}bi-check-circle-fill{% else %}bi-exclamation-triangle-fill{% endif %}"></i>{{ "Ödendi" if item.is_paid else "Ödenmedi" }}
                                         </button>
                                     </form>

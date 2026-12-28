@@ -25,7 +25,7 @@ LEGACY = {
     "settings": (
         "Hesap ayarları",
         "Parametre ayarları",
-        "Çalışma tercihleri",
+        "Otomatik işlemler",
         "Entegrasyon ayarları",
     ),
     "users": ("Kullanıcı",),
@@ -71,8 +71,9 @@ EVENTS = {
     "card.mapping": ("card", "Kart-banka eşlemesi silindi"),
     "notice.read": ("system", "Bildirimler okundu"),
     "settings.account": ("settings", "Hesap ayarları güncellendi"),
-    "settings.parameters": ("settings", "Çalışma tercihleri güncellendi"),
+    "settings.parameters": ("settings", "Otomatik işlemler güncellendi"),
     "settings.integrations": ("settings", "Entegrasyon ayarları güncellendi"),
+    "user.password_reset": ("users", "Kullanıcı şifresi sıfırlandı"),
     "user.deleted": ("users", "Kullanıcı silindi"),
     "user.created": ("users", "Kullanıcı oluşturuldu"),
     "user.status": ("users", "Kullanıcı durumu güncellendi"),
@@ -126,7 +127,7 @@ def file_detail(kind, size):
 def notification_type(key):
     return {
         "due-reminders": "Ödeme hatırlatması",
-        "delayed-mail-daily": "Geciken ekstre",
+        "delayed-mail-daily": "Beklenen ekstre",
         "mail-scan-error": "Mail tarama hatası",
         "statement": "Ekstre bildirimi",
     }.get(key.partition(":")[0], "Otomatik bildirim")
@@ -138,12 +139,12 @@ SETTINGS_LABELS = {
     "telegram_reminder_days": "Hatırlatma günleri",
     "mail_scan_time": "Mail tarama saati",
     "due_reminder_time": "Ödeme hatırlatma saati",
-    "delayed_mail_notification_time": "Geciken ekstre saati",
+    "delayed_mail_notification_time": "Beklenen ekstre bildirim saati",
     "pdf_max_pages": "PDF sayfa sınırı",
     "mail_enabled": "Gmail entegrasyonu",
     "email_user": "Mail hesabı",
     "email_password": "Mail parolası",
-    "mail_folder": "Mail klasörü",
+    "mail_folder": "Gmail klasörü",
     "gemini_api_key": "Gemini anahtarı",
     "telegram_enabled": "Telegram entegrasyonu",
     "telegram_bot_token": "Telegram botu",

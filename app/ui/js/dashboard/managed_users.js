@@ -1,5 +1,5 @@
 import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
 
 export function initializeManagedUsers({ getData, postData, showError }) {
     const userForm = document.getElementById("managedUserForm");
@@ -171,6 +171,7 @@ export function initializeManagedUsers({ getData, postData, showError }) {
             row.querySelector(".managed-role").textContent = admin ? "Yönetici" : "Kullanıcı";
             status.className = `managed-user-status ${user.active ? "is-active" : "is-inactive"}`;
             status.textContent = user.deletion_pending ? "Silme bekliyor" : user.active ? "Aktif" : "Pasif";
+            if (menu) menu.querySelector("[data-user-reset]").closest("li").hidden = admin || user.deletion_pending;
             if (statusAction) {
                 statusAction.textContent = user.active ? "Pasife al" : "Aktif et";
                 statusAction.classList.toggle("text-danger", user.active);
@@ -190,12 +191,51 @@ export function initializeManagedUsers({ getData, postData, showError }) {
         return row;
     }
 
+    const resetElement = document.getElementById("resetUserModal");
+    const resetModal = bootstrap.Modal.getOrCreateInstance(resetElement);
+    const resetForm = document.getElementById("resetUserForm");
+    const resetButton = resetForm.querySelector('[type="submit"]');
+    const resetError = resetForm.querySelector('[role="alert"]');
+    let resetTarget;
+    resetElement.addEventListener("shown.bs.modal", () => resetForm.elements.password.focus());
+    resetElement.addEventListener("hide.bs.modal", (event) => {
+        if (resetButton.disabled) event.preventDefault();
+    });
+    resetElement.addEventListener("hidden.bs.modal", () => {
+        resetForm.reset();
+        resetError.textContent = "";
+        resetTarget?.trigger.focus();
+        resetTarget = null;
+    });
+    resetForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!resetTarget || resetButton.disabled || !resetForm.reportValidity()) return;
+        setButtonLoading(resetButton, true, "Sıfırlanıyor…");
+        try {
+            await postData(`/settings/users/${resetTarget.id}/password`, Object.fromEntries(new FormData(resetForm)));
+        } catch (error) {
+            resetError.textContent = error.message;
+            return;
+        } finally {
+            setButtonLoading(resetButton, false);
+        }
+        resetModal.hide();
+        showSettingsToast("Kullanıcı şifresi sıfırlandı.");
+    });
+
     function bindActions(menu, user, features, refresh) {
         const statusAction = menu.querySelector("[data-user-status]");
         const trigger = menu.querySelector('[data-bs-toggle="dropdown"]');
         const operations = menu.querySelector("[data-user-operations]");
         const remove = menu.querySelector("[data-user-delete]");
         trigger.setAttribute("aria-label", `${user.username} için kullanıcı işlemleri`);
+        menu.querySelector("[data-user-reset]").addEventListener("click", () => {
+            if (user.role !== "user" || user.deletion_pending) return;
+            bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
+            resetTarget = { id: user.id, trigger };
+            document.getElementById("resetUsername").textContent = user.username;
+            resetModal.show(trigger);
+        });
         remove.addEventListener("click", () => {
             bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
             requestApproval(user, trigger);

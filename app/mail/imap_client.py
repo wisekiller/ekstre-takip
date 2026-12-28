@@ -1,3 +1,4 @@
+import base64
 import email
 import hashlib
 import imaplib
@@ -5,6 +6,7 @@ import json
 import logging
 import os
 import re
+import ssl
 import subprocess
 import sys
 import time
@@ -188,6 +190,17 @@ class MailItemError(str):
         return value
 
 
+def mailbox_argument(name):
+    """IMAP4rev1 modified UTF-7. Quote the result as a single mailbox."""
+
+    def encode(match):
+        data = match.group().encode("utf-16-be")
+        return "&" + base64.b64encode(data, altchars=b"+,").decode().rstrip("=") + "-"
+
+    value = re.sub(r"[^\x20-\x7e]+", encode, name.replace("&", "&-"))
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _list_messages(mail, email_user, email_pass, folder_name, report):
     report("authenticating", "Mail hesabında oturum açılıyor...")
     try:
@@ -198,9 +211,9 @@ def _list_messages(mail, email_user, email_pass, folder_name, report):
             raise PermanentMailError("Mail giriş bilgileri doğrulanamadı.") from exc
         raise
     report("listing", "Ekstre klasörü ve e-posta listesi hazırlanıyor...")
-    status, _ = mail.select(f'"{folder_name}"', readonly=True)
+    status, _ = mail.select(mailbox_argument(folder_name), readonly=True)
     if status != "OK":
-        raise PermanentMailError("Mail klasörü açılamadı.")
+        raise PermanentMailError("Gmail klasörü açılamadı.")
     _, validity_values = mail.response("UIDVALIDITY")
     validity = validity_values[0] if validity_values else None
     if not validity or not validity.isdigit():
@@ -465,7 +478,9 @@ def fetch_and_process_emails(
     mail = None
     try:
         scan.report("connecting", "Mail sunucusuna bağlanılıyor...")
-        mail = imaplib.IMAP4_SSL(IMAP_SERVER, IMAP_PORT, timeout=30)
+        mail = imaplib.IMAP4_SSL(
+            IMAP_SERVER, IMAP_PORT, timeout=30, ssl_context=ssl.create_default_context()
+        )
         uid_validity, messages = _list_messages(
             mail, email_user, email_pass, folder_name, scan.report
         )
