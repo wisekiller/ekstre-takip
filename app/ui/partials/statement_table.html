@@ -28,7 +28,7 @@
                                             <span class="bank-name">
                                                 {% if not item.needs_review and item.card_last_4|length == 4 %}
                                                 <button class="card-history-link" type="button" data-bs-toggle="modal" data-bs-target="#cardHistoryModal"
-                                                        data-panel-tooltip data-bs-title="Kart geçmişini görüntüle" aria-label="{{ item.bank_name }} kart geçmişi">{{ item.bank_name }} <i class="bi bi-graph-up-arrow small ms-1" aria-hidden="true"></i></button>
+                                                        data-panel-tooltip data-bs-title="Kart geçmişini görüntüle" aria-label="{{ item.bank_name }} kart geçmişi">{{ item.bank_name }} <i class="bi bi-bar-chart-fill small ms-1" aria-hidden="true"></i></button>
                                                 {% else %}{{ item.bank_name if item.bank_name != '-' else 'Banka bilinmiyor' }}{% endif %}
                                                 {% if item.file_missing %}
                                                 <span class="extract-warning" role="img" tabindex="0" data-bs-toggle="tooltip"

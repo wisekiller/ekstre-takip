@@ -3928,7 +3928,7 @@ summary:focus-visible,
     box-shadow: none;
 }
 #versionPanel {
-    margin-top: auto;
+    align-self: flex-start;
     padding: 10px 8px 5px;
     font-size: 12px;
     font-weight: 600;
@@ -3939,8 +3939,28 @@ summary:focus-visible,
 [data-bs-theme="light"] #versionPanel a {
     color: #a84900;
 }
-#mailFolders:empty {
-    display: none;
+#mailFolderPicker .field-group {
+    overflow: visible;
+}
+#integration-mail_folder {
+    padding-right: 2.5rem;
+}
+#mailFolderPicker .bi-chevron-down {
+    position: absolute;
+    right: 0;
+    pointer-events: none;
+    color: var(--muted);
+    font-size: 12px;
+}
+#settingsModal #mailFolders {
+    max-width: none;
+}
+.gmail-password-link {
+    font-size: 12px;
+    text-decoration: none;
+}
+.gmail-password-link:hover {
+    text-decoration: underline;
 }
 #statementSettingsContent .top-search-box {
     min-width: 0;
@@ -3953,4 +3973,11 @@ summary:focus-visible,
 }
 .settings-sidebar .settings-nav {
     align-self: stretch;
+}
+@media (min-width: 768px) and (min-height: 540px) {
+    .settings-sidebar {
+        position: sticky;
+        top: 0;
+        align-self: start;
+    }
 }

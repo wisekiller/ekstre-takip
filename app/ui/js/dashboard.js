@@ -4,7 +4,7 @@ import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
 import { initializeHistory } from "./dashboard/history.js?v=20261225-10";
 import { initializeLogs } from "./dashboard/logs.js?v=20261225-10";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=131";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=132";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=130";
 import {
     ACTIVE_JOB_STORAGE_KEY,

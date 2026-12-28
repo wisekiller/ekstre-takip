@@ -12,9 +12,6 @@
     padding-inline: 0;
 }
 @container (width < 25rem) {
-    #telegramPreferences .settings-entry-icon {
-        display: none;
-    }
     #telegramPreferences .settings-entry-copy {
         overflow-wrap: anywhere;
     }

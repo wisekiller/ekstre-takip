@@ -19,17 +19,21 @@ def folder_names(lines):
         return base64.b64decode(part + "===", altchars=b"+,").decode("utf-16-be")
 
     names = []
-    for line in lines or ():
+    for entry in lines or ():
+        line, literal = entry if isinstance(entry, tuple) and len(entry) == 2 else (entry, None)
         if not isinstance(line, bytes):
             continue
         match = re.fullmatch(rb'\(([^)]*)\) (?:"[^"]*"|NIL) (.+)', line)
         if not match or b"\\noselect" in match[1].lower():
             continue
         try:
-            value = match[2].decode("ascii")
-            if value.startswith('"') and value.endswith('"'):
+            raw = literal if isinstance(literal, bytes) else match[2]
+            value = raw.decode("utf-8")
+            if literal is None and value.startswith('"') and value.endswith('"'):
                 value = re.sub(r"\\(.)", r"\1", value[1:-1])
-            names.append(re.sub(r"&([A-Za-z0-9+,]*)-", decode, value))
+            name = re.sub(r"&([A-Za-z0-9+,]*)-", decode, value) if raw.isascii() else value
+            if name and not any(c in name for c in "\r\n\x00"):
+                names.append(name)
         except ValueError:
             continue
     return names
@@ -40,7 +44,7 @@ def _mail(values):
         IMAP_SERVER, IMAP_PORT, timeout=10, ssl_context=ssl.create_default_context()
     ) as mail:
         mail.login(values["email_user"], values["email_password"].replace(" ", ""))
-        status, lines = mail.list()
+        status, lines = mail.list('""', "*")
         folders = folder_names(lines) if status == "OK" else []
         folder = values["mail_folder"]
         if not folder:

@@ -43,9 +43,15 @@ export function initializeAccountSettings(preferences) {
             item.textContent = name;
             return item;
         }));
+        if (names && !names.length) {
+            const note = document.createElement("div");
+            note.className = "dropdown-item-text small text-body-secondary";
+            note.textContent = "Klasör listesi alınamadı. Klasör adını elle girebilirsiniz.";
+            folders.append(note);
+        }
     }
     mailFolder?.addEventListener("keydown", event => {
-        if (event.key !== "ArrowDown" || !folders.firstElementChild) return;
+        if (event.key !== "ArrowDown" || !folders.querySelector("button")) return;
         event.preventDefault();
         bootstrap.Dropdown.getOrCreateInstance(mailFolder).show();
         folders.firstElementChild.focus();
