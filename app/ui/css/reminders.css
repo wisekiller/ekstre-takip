@@ -9,14 +9,73 @@
     min-height: 0;
     scrollbar-gutter: stable;
 }
-#paymentTitle {
-    height: auto;
-    resize: vertical;
-    min-height: 110px;
+.reminder-description {
+    position: relative;
+    display: flex;
     flex: 1 0 auto;
 }
+#paymentTitle {
+    height: 132px;
+    min-height: 110px;
+    padding-bottom: 30px;
+    resize: none;
+}
+#titleCount {
+    position: absolute;
+    right: 15px;
+    bottom: 6px;
+    padding-inline: 4px;
+    border-radius: 4px;
+    background: var(--input);
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+}
+#paymentPreview:empty {
+    display: none;
+}
+#reminderQuestion {
+    overflow-wrap: anywhere;
+}
+#reminderDialog {
+    width: min(500px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 32px);
+    margin: auto;
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 13px;
+    box-shadow: 0 20px 60px rgb(0 0 0 / 25%);
+}
+#reminderDialog::backdrop {
+    background: rgb(0 0 0 / 55%);
+}
+.reminder-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
 #reminderHeading {
-    padding-bottom: 8px;
+    margin: 0;
+    font-weight: 600;
+}
+#editorFeedback:not(:empty), #telegramHint:not([hidden]), #paymentPreview:not(:empty) {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+}
+#telegramHint {
+    color: var(--muted);
+}
+#agendaDate, .reminder-dialog-header {
+    display: flex;
+    align-items: center;
+    min-height: 40px;
+    padding-bottom: 7px;
     border-bottom: 1px solid var(--border-light);
     margin-bottom: 14px;
 }
@@ -37,7 +96,7 @@
     font-size: 16px;
     font-weight: 600;
 }
-.reminder-layout small, .reminder-layout summary, .reminder-empty {
+.reminder-layout small, .reminder-empty {
     color: var(--muted);
     font-size: 12px;
 }
@@ -45,7 +104,7 @@
     display: block;
     margin-top: 5px;
 }
-#reminderForm {
+#reminderList {
     border-left: 1px solid var(--border-light);
     padding-left: 22px;
     min-width: 0;
@@ -73,20 +132,11 @@
     overflow-wrap: anywhere;
 }
 .reminder-date {
-    display: grid;
-    place-content: center;
-    flex: 0 0 48px;
-    min-height: 54px;
-    text-align: center;
+    padding: 5px 8px;
     color: var(--primary);
     background: color-mix(in srgb, var(--primary) 12%, transparent);
-    font-size: 11px;
-    border-radius: 10px;
+    border-radius: 8px;
     font-weight: 600;
-}
-.reminder-date strong {
-    font-size: 19px;
-    line-height: 1.2;
 }
 .reminder-copy {
     flex: 1;
@@ -96,62 +146,138 @@
     margin-top: 2px;
 }
 .reminder-row .dropdown-menu {
+    position: fixed;
+}
+#newReminder {
+    width: 100%;
+    margin-top: 18px;
+}
+.agenda-hint {
+    display: block;
+    margin-bottom: 14px;
+    color: var(--muted);
     font-size: 13px;
-    background: var(--card);
-    border-color: var(--border);
+    line-height: 1.5;
 }
-.reminder-row .dropdown-item {
+#paymentClock + .parameter-time-panel .parameter-time-option:disabled {
+    opacity: 0.35;
+    background: transparent;
+    cursor: not-allowed;
+}
+.reminder-agenda {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.agenda-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--border-light);
+}
+.agenda-nav h6 {
+    margin: 0 auto 0 0;
+}
+.agenda-nav button, #agendaDays button {
+    border: 0;
+    background: transparent;
     color: var(--text);
-    padding: 8px 14px;
+    border-radius: 8px;
+    min-width: 32px;
+    min-height: 32px;
+    font-size: 13px;
 }
-.reminder-row .dropdown-item:is(:hover, :focus) {
+#todayReminder {
+    border: var(--field-frame);
+    padding-inline: 10px;
+    color: var(--text-secondary);
+}
+.agenda-nav button:hover, #agendaDays button:hover {
     background: var(--hover);
 }
-#paidPayments summary, .reminder-empty {
-    border-top: 1px solid var(--border-light);
-    padding-block: 16px;
+.agenda-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    text-align: center;
 }
-#reminderFeedback:empty {
-    display: none;
-}
-#paymentNotices .reminder-row:first-child {
-    border-top: none;
-}
-#paymentNotices .reminder-row {
-    font-size: 14px;
-}
-#paymentNotices small {
-    display: block;
+.agenda-week {
+    font-size: 12px;
+    font-weight: 600;
     color: var(--muted);
+    margin-block: 12px 5px;
 }
-#paymentNotices .unread {
+#agendaDays {
+    grid-template-rows: repeat(6, 40px);
+    gap: 2px;
+}
+#agendaDays button {
+    position: relative;
+    font-variant-numeric: tabular-nums;
+    padding: 0 0 4px;
+}
+#agendaDays [aria-current] {
     color: var(--primary);
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px var(--primary);
+}
+#agendaDays button[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--card);
+    font-weight: 700;
+}
+#agendaDays .has-reminders::after {
+    content: "";
+    position: absolute;
+    left: calc(50% - 2px);
+    bottom: 4px;
+    border-radius: 50%;
+    width: 5px;
+    height: 5px;
+    background: var(--primary);
+}
+#agendaDays [aria-pressed="true"]::after {
+    background: currentColor;
+}
+#upcomingPayments {
+    min-height: 72px;
+}
+#upcomingPayments .reminder-row {
+    padding-block: 9px;
+}
+#upcomingPayments .reminder-row:first-child {
+    border: none;
+}
+.reminder-empty {
+    margin: 6px 0;
 }
 @media (min-width: 820px) {
     #notificationsModal .modal-body,
-    #reminderPane.active,
-    #reminderForm,
-    #reminderFields:not([hidden]) {
+    #reminderPane.active {
         display: flex;
         flex-direction: column;
     }
     #reminderPane.active,
-    .reminder-layout,
-    #reminderFields {
+    .reminder-layout {
         flex: 1 0 auto;
     }
     .reminder-agenda {
-        max-height: min(450px, calc(100dvh - 225px));
-        overflow-y: auto;
         padding-right: 6px;
     }
 }
 @media (max-width: 819.98px) {
     .reminder-layout {
         display: flex;
-        flex-direction: column-reverse;
+        flex-direction: column;
     }
-    #reminderForm {
+    #agendaDays {
+        grid-template-rows: none;
+        grid-auto-rows: 35px;
+    }
+    #newReminder {
+        margin-top: 12px;
+    }
+    #reminderList {
         border-left: none;
         padding-left: 0;
     }
@@ -162,6 +288,16 @@
     }
 }
 @media (max-width: 419.98px) {
+    #paymentTitle {
+        min-height: 94px;
+    }
+    #reminderDialog {
+        padding: 14px;
+    }
+    .reminder-dialog-header {
+        min-height: 32px;
+        margin-bottom: 10px;
+    }
     .reminder-pair {
         grid-template-columns: minmax(0, 1fr);
     }
@@ -187,10 +323,12 @@
     padding-inline-end: 35px;
 }
 .reminder-date-input:has(input:disabled) {
-    opacity: 0.55;
+    opacity: 0.8;
     background: var(--hover);
 }
 .reminder-date-input input:disabled {
+    opacity: 1;
+    color: var(--text-secondary);
     cursor: not-allowed;
 }
 .reminder-date-input .review-calendar button:disabled {

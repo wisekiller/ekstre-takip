@@ -264,7 +264,7 @@ export function initializeLogs() {
         find(".title.act").hidden = system;
         find(".line.title:not(.act)").hidden = !system;
         modal.querySelectorAll("[data-technical]").forEach((item) => (item.hidden = !system));
-        search.placeholder = system ? "Sistem loglarında ara..." : "İşlem geçmişinde ara...";
+        search.placeholder = system ? "Sistem kayıtlarında ara..." : "İşlem kayıtlarında ara...";
         search.value = "";
         updateLive();
         load();
@@ -285,7 +285,10 @@ export function initializeLogs() {
         else load();
     });
     find("[data-reset-logs]").addEventListener("click", () => {
-        for (const menu of modal.querySelectorAll(".filter-menu:not([hidden])")) {
+        const filters = [...modal.querySelectorAll(".filter-menu:not([hidden])")];
+        const isDefault = menu => menu.querySelector("input").value === menu.querySelector("[data-value]").dataset.value;
+        if (!search.value && filters.every(isDefault) && ![...dates].some(input => input.value)) return;
+        for (const menu of filters) {
             setFilterValue(menu, menu.querySelector("[data-value]").dataset.value);
         }
         search.value = "";

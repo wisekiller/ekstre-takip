@@ -21,7 +21,7 @@ class PaymentInput(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     version: int | None = None
-    title: str = Field(min_length=1, max_length=90, pattern=r"^[^\r\n\x00]+$")
+    title: str = Field(min_length=1, max_length=150, pattern=r"^[^\r\n\x00]+$")
     amount: int | None = Field(default=None, strict=True, gt=0, le=99999999999)
     due: date | None = None
     clock: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
@@ -61,7 +61,7 @@ def listing():
                 for item in rows
             ],
             "telegram": telegram_is_configured() and telegram_notifications_enabled(db),
-            "now": local_now().isoformat(timespec="minutes"),
+            "now": local_now().isoformat(timespec="seconds"),
         }
 
 

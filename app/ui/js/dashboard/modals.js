@@ -26,6 +26,7 @@ export function initializeModalFocus() {
     });
     document.addEventListener("keydown", (event) => {
         if (event.key !== "Tab" || event.defaultPrevented || !openModals.size) return;
+        if (event.target.closest("dialog[open]")) return;
         const modal = Array.from(openModals).at(-1);
         // Bootstrap's focus trap can be disabled for stacked settings dialogs.
         const tabbable = Array.from(

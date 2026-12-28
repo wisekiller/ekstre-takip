@@ -7,7 +7,6 @@ from sqlmodel import func, select
 from app.persistence.database import Session, engine
 from app.persistence.models import (
     DashboardNotification,
-    PaymentReminder,
     ScanHistory,
     Statement,
     TelegramMessage,
@@ -150,14 +149,8 @@ def notification_page(session, offset=0, limit=10):
 
 
 def unread_notification_total(session):
-    reminders = session.exec(
-        select(func.count()).select_from(PaymentReminder).where(PaymentReminder.unread.is_(True))
+    return session.exec(
+        select(func.count(func.distinct(DashboardNotification.scan_id)))
+        .select_from(DashboardNotification)
+        .where(DashboardNotification.read_at.is_(None))
     ).one()
-    return (
-        reminders
-        + session.exec(
-            select(func.count(func.distinct(DashboardNotification.scan_id)))
-            .select_from(DashboardNotification)
-            .where(DashboardNotification.read_at.is_(None))
-        ).one()
-    )

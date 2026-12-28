@@ -544,6 +544,13 @@
     color: var(--text-secondary);
     border-color: var(--bs-border-color);
 }
+#reminderDays .btn-check:not(:checked) + .btn:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+#reminderDays .btn-check:checked + .btn:hover {
+    background: color-mix(in srgb, var(--switch-on) 88%, var(--text));
+}
 #reminderDays .btn i {
     display: grid;
     place-items: center;

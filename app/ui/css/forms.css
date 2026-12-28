@@ -335,7 +335,15 @@ html.escape-return :is(button, .btn, a, summary, [tabindex], [role="button"]):fo
     color: var(--muted);
     font-size: 14px;
 }
-.filter-toolbar .filter-reset:focus:not(:focus-visible) {
+.filter-toolbar .filter-reset:is(:hover, :active) {
+    border: var(--field-frame);
+    background: var(--hover);
+    color: var(--muted);
+    box-shadow: none;
+}
+.filter-toolbar .filter-reset.is-released {
+    background: var(--input);
+    color: var(--muted);
     box-shadow: none;
 }
 .filter-menu .dropdown-toggle {

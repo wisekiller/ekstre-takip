@@ -11,13 +11,13 @@
 <link href="/static/vendor/bootstrap-5.3.9/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css">
 <link rel="stylesheet" href="/static/css/typography.css?v=20261225-10">
-<link rel="stylesheet" href="/static/css/forms.css?v=20261225-10">
-<link rel="stylesheet" href="/static/css/dashboard.css?v=132d">
-<link rel="stylesheet" href="/static/css/reminders.css?v=4">
+<link rel="stylesheet" href="/static/css/forms.css?v=141">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=140c">
+<link rel="stylesheet" href="/static/css/reminders.css?v=141">
 <link rel="stylesheet" href="/static/css/account-panels.css?v=132">
 <link rel="stylesheet" href="/static/css/banks.css?v=20261225-10">
 <link rel="stylesheet" href="/static/css/statement_edit.css?v=130">
-<link rel="stylesheet" href="/static/css/overview.css?v=130">
+<link rel="stylesheet" href="/static/css/overview.css?v=140c">
 <link rel="stylesheet" href="/static/css/review_calendar.css?v=20261225-10">
 <link rel="stylesheet" href="/static/css/theme.css?v=20261226-1">
 <link rel="stylesheet" href="/static/css/logs.css?v=132a">
@@ -86,7 +86,7 @@
                         {% if can_upload_pdf %}
                         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#uploadModal" {% if needs_gemini_key %}hidden{% endif %}><i class="bi bi-upload me-2"></i>Ekstre Yükle</button></li>
                         {% endif %}
-                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#activityLogModal"><i class="bi bi-journal-text me-2"></i>Log kayıtları</button></li>
+                        <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#activityLogModal"><i class="bi bi-journal-text me-2"></i>Log Kayıtları</button></li>
                         <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#settingsModal"><i class="bi bi-gear me-2"></i>Ayarlar</button></li>
                         <li><hr class="dropdown-divider"></li>
                         <li>
@@ -349,7 +349,7 @@
 </section>
 <script src="/static/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js"></script>
 {% include "partials/card_history.html" %}
-<script type="module" src="/static/js/dashboard.js?v=132c"></script>
+<script type="module" src="/static/js/dashboard.js?v=141"></script>
 {% include "partials/statement_edit.html" %}
 </body>
 </html>

@@ -97,7 +97,7 @@ def run_personal_reminders(now=None):
         connected = any(item.telegram for item in ready) and telegram_is_configured()
         for item in ready:
             item.notified = today
-            item.unread = True
+            item.unread = False
             advance_schedule(item, today)
             if connected and item.telegram:
                 planned = datetime.combine(today, time.fromisoformat(item.clock), TURKEY_TIMEZONE)

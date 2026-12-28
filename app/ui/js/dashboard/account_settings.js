@@ -30,6 +30,17 @@ export function initializeAccountSettings(preferences) {
     const mailFolder = document.getElementById("integration-mail_folder");
     const picker = document.getElementById("mailFolderPicker");
     const folders = document.getElementById("mailFolders");
+    if (mailFolder) {
+        bootstrap.Dropdown.getOrCreateInstance(mailFolder, {
+            boundary: "viewport",
+            popperConfig: defaults => ({ ...defaults, strategy: "fixed" }),
+        });
+        mailFolder.addEventListener("show.bs.dropdown", () => {
+            for (const option of folders.querySelectorAll("button")) {
+                option.classList.toggle("active", option.textContent === mailFolder.value);
+            }
+        });
+    }
     function setFolders(names) {
         if (!picker) return;
         bootstrap.Dropdown.getInstance(mailFolder)?.hide();

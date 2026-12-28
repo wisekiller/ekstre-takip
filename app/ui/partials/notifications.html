@@ -2,7 +2,7 @@
 {% macro reminder_date(id, label) %}
 <label class="form-label" for="{{ id }}">{{ label }}</label>
 <div class="review-control reminder-date-input">
-    <input class="form-control" type="text" id="{{ id }}" inputmode="numeric" maxlength="10"
+    <input class="form-control" type="text" id="{{ id }}" aria-describedby="paymentPreview" inputmode="numeric" maxlength="10"
            placeholder="gg.aa.yyyy" data-bs-toggle="dropdown" data-bs-reference="parent"
            data-bs-auto-close="outside" data-bs-offset="0,5" aria-expanded="false" required>
     <i class="bi bi-calendar3" aria-hidden="true"></i>
@@ -22,58 +22,70 @@
             </div>
             <div class="modal-body tab-content">
                 <div class="tab-pane active" id="inboxPane" role="tabpanel" aria-labelledby="inboxTab" tabindex="0">
-                    <div id="paymentNotices"></div>
                     <div id="notificationList"></div>
                 </div>
                 <div class="tab-pane" id="reminderPane" role="tabpanel" aria-labelledby="reminderTab">
+                    <small class="agenda-hint" id="agendaHint"></small>
                     <div class="reminder-layout">
-                        <section class="reminder-agenda" aria-label="Son hatırlatmalar">
-                            <h6>Son hatırlatmalar</h6>
-                            <div id="upcomingPayments"></div>
-                            <details id="paidPayments" hidden>
-                                <summary>Tamamlananlar</summary>
-                                <div></div>
-                            </details>
+                        <section class="reminder-agenda" aria-label="Hatırlatma takvimi">
+                            <div class="agenda-nav">
+                                <h6 id="agendaMonth" aria-live="polite"></h6>
+                                <button type="button" id="todayReminder">Bugün</button>
+                                <button type="button" id="previousReminderMonth" aria-label="Önceki ay"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                                <button type="button" id="nextReminderMonth" aria-label="Sonraki ay"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                            </div>
+                            <div class="agenda-grid agenda-week" aria-hidden="true">
+                                <span>Pzt</span><span>Sal</span><span>Çar</span><span>Per</span><span>Cum</span><span>Cmt</span><span>Paz</span>
+                            </div>
+                            <div class="agenda-grid" id="agendaDays" role="group" aria-labelledby="agendaMonth"></div>
+                            <button type="button" class="btn btn-modal-submit" id="newReminder" aria-controls="reminderDialog" aria-haspopup="dialog" disabled>
+                                <i class="bi bi-plus-lg me-2" aria-hidden="true"></i>Yeni hatırlatma
+                            </button>
                         </section>
-                        <form id="reminderForm" autocomplete="off">
-                            <h6 id="reminderHeading">Yeni hatırlatma</h6>
-                            <div id="reminderFields">
-                                <label class="form-label" for="paymentTitle">Açıklama</label>
-                                <textarea class="form-control" id="paymentTitle" rows="3" maxlength="90" required placeholder="Örn. Elektrik faturasını öde"></textarea>
-                                <div class="mt-3">
-                                    <div class="form-label">Tekrar</div>
-                                    {{ filter_menu("paymentRepeat","Tekrar","arrow-repeat",[("once","Tek sefer"),("daily","Her gün"),("weekly","Her hafta"),("monthly","Her ay"),("yearly","Her yıl")]) }}
-                                </div>
-                                <div class="reminder-pair">
-                                    <div>
-                                        {{ reminder_date("paymentDue", "Bildirim tarihi") }}
-                                    </div>
-                                    <div>
-                                        <label class="form-label" for="paymentClock">Bildirim saati</label>
-                                        <div class="parameter-time-control-wrap">
-                                            <button type="button" class="parameter-time-control" id="paymentClock" value="09:00"></button>
-                                        </div>
-                                    </div>
-                                </div>
-                                <small id="telegramHint" hidden>Telegram gönderimi kapalı. Hatırlatmayı yalnızca uygulamada göreceksiniz.</small>
-                            </div>
-                            <div id="reminderAction" hidden>
-                                <p id="reminderQuestion"></p>
-                                <div id="snoozeFields" hidden>
-                                    {{ reminder_date("snoozeDate", "Tekrar hatırlat") }}
-                                    <small>Yalnızca bu bildirim ertelenir.</small>
-                                </div>
-                            </div>
-                            <small id="paymentPreview" class="d-block mt-2" role="status"></small>
-                            <div class="d-flex gap-2 justify-content-end mt-3">
-                                <button type="button" class="btn btn-modal-cancel" id="cancelReminder">Vazgeç</button>
-                                <button type="submit" class="btn btn-modal-submit" id="saveReminder" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i><span>Kaydet</span></button>
-                            </div>
-                        </form>
+                        <section id="reminderList" aria-labelledby="agendaDate">
+                            <h6 id="agendaDate" aria-live="polite"></h6>
+                            <div id="upcomingPayments"></div>
+                        </section>
                     </div>
                 </div>
-                <div id="reminderFeedback" class="small mt-2" role="status"></div>
             </div>
         </div>
     </div>
+    <dialog id="reminderDialog" aria-labelledby="reminderHeading">
+        <form id="reminderForm" autocomplete="off" aria-labelledby="reminderHeading">
+            <div class="reminder-dialog-header"><h6 id="reminderHeading">Yeni hatırlatma</h6><button type="button" class="btn-close" id="closeReminder" aria-label="Kapat"></button></div>
+            <div id="reminderFields">
+                <label class="form-label" for="paymentTitle">Açıklama</label>
+                <div class="reminder-description">
+                    <textarea class="form-control" id="paymentTitle" rows="3" maxlength="150" required aria-describedby="titleCount" placeholder="Örn. Elektrik faturasını öde"></textarea>
+                    <span id="titleCount">0 / 150</span>
+                </div>
+                <div class="mt-3">
+                    <div class="form-label">Tekrar</div>
+                    {{ filter_menu("paymentRepeat","Tekrar","arrow-repeat",[("once","Tek sefer"),("daily","Her gün"),("weekly","Her hafta"),("monthly","Her ay"),("yearly","Her yıl")]) }}
+                </div>
+                <div class="reminder-pair">
+                    <div>
+                        {{ reminder_date("paymentDue", "Bildirim tarihi") }}
+                    </div>
+                    <div>
+                        <label class="form-label" for="paymentClock">Bildirim saati</label>
+                        <div class="parameter-time-control-wrap">
+                            <button type="button" class="parameter-time-control" id="paymentClock" aria-describedby="paymentPreview" value="09:00"></button>
+                        </div>
+                    </div>
+                </div>
+                <small id="paymentPreview" class="text-danger" role="status"></small>
+                <small id="telegramHint" hidden>Telegram gönderimi kapalı. Hatırlatma yalnızca takvimde görünür.</small>
+            </div>
+            <div id="reminderAction" hidden>
+                <p id="reminderQuestion"></p>
+            </div>
+            <div id="editorFeedback" class="small text-danger" role="alert"></div>
+            <div class="d-flex gap-2 justify-content-end mt-3">
+                <button type="button" class="btn btn-modal-cancel" id="cancelReminder">Vazgeç</button>
+                <button type="submit" class="btn btn-modal-submit" id="saveReminder" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i><span>Kaydet</span></button>
+            </div>
+        </form>
+    </dialog>
 </div>

@@ -1,5 +1,6 @@
 {% macro integration_field(label, name, icon, kind="text", help="", help_url="", width="col-sm-6") %}
 <div class="{{ width }}"{% if name == "mail_folder" %} id="mailFolderPicker" hidden{% endif %}>
+    {% if name == "email_password" %}<div class="gmail-password-heading">{% endif %}
     <label class="form-label" for="integration-{{ name }}">{{ label }}</label>
     {% if help_url %}
     <a class="integration-help text-decoration-none" href="{{ help_url }}" target="_blank" rel="noopener noreferrer"
@@ -7,13 +8,13 @@
     {% elif help %}
     <button type="button" class="integration-help" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="{{ help }}" aria-label="{{ help }}"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
     {% endif %}
-    {% if name == "email_password" %}<a class="gmail-password-link ms-1" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google’da uygulama şifresi oluştur <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>{% endif %}
-    <div class="field-group{% if name == "mail_folder" %} dropdown filter-menu{% endif %}">
+    {% if name == "email_password" %}<a class="gmail-password-link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google’da uygulama şifresi oluştur <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></div>{% endif %}
+    <div class="field-group{% if name == "mail_folder" %} dropdown filter-menu year-filter-wrap{% endif %}">
         <span class="field-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
-        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% elif name == "mail_folder" %} data-bs-toggle="dropdown" aria-expanded="false" aria-controls="mailFolders" readonly aria-haspopup="true" placeholder="Klasör seçin"{% endif %} autocomplete="off">
+        <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% elif name == "mail_folder" %} data-bs-toggle="dropdown" data-bs-reference="parent" aria-expanded="false" aria-controls="mailFolders" readonly aria-haspopup="true" placeholder="Klasör seçin"{% endif %} autocomplete="off">
         {% if name == "mail_folder" %}
-        <i class="bi bi-chevron-down pe-3" aria-hidden="true"></i>
-        <div class="dropdown-menu w-100" id="mailFolders" role="group" aria-label="Gmail klasörleri"></div>
+        <span class="dropdown-toggle mail-folder-arrow" aria-hidden="true"></span>
+        <div class="dropdown-menu" id="mailFolders" role="group" aria-label="Gmail klasörleri"></div>
         {% endif %}
         {% if kind == "password" %}
         <button class="password-toggle" type="button" data-integration-secret="{{ name }}" aria-label="{{ label }} göster" aria-pressed="false" title="Göster"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
@@ -23,9 +24,9 @@
 {% endmacro %}
 
 {% macro connection(service) %}
-<div class="d-flex align-items-center flex-wrap gap-2 mt-2" data-connection="{{ service }}">
+<div class="connection-row mt-3" data-connection="{{ service }}">
     <small role="status" class="text-body-secondary">Doğrulanmadı</small>
-    <button type="button" class="btn ms-auto account-control" data-check><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Bağlantıyı test et</button>
+    <button type="button" class="btn account-control" data-check><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Bağlantıyı test et</button>
 </div>
 {% endmacro %}
 

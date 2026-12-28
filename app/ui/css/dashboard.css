@@ -2340,14 +2340,10 @@ summary:focus-visible,
 .parameter-time-control:not(:focus) > .bi {
     color: #fff;
 }
-.parameter-time-control:enabled:is(:hover, :active),
-.reminder-date-input:has(> input:enabled:is(:hover, :active)) {
+.parameter-time-control:enabled:is(:hover, :active, :focus),
+.reminder-date-input:has(> input:enabled:is(:hover, :active, :focus)) {
     background-color: var(--hover);
-    border-color: var(--primary);
-}
-.parameter-time-control:enabled:active,
-.reminder-date-input:has(> input:enabled:active) {
-    background-color: color-mix(in srgb, var(--primary) 14%, var(--input));
+    border-color: var(--field-border);
 }
 .parameter-time-panel.dropdown-menu {
     position: absolute;
@@ -3957,25 +3953,68 @@ summary:focus-visible,
 }
 #mailFolderPicker .field-group {
     overflow: visible;
+    container-type: inline-size;
+    cursor: pointer;
+}
+#mailFolderPicker .field-group:is(:hover, :focus-within) {
+    background: var(--hover);
+    border-color: var(--field-border);
+    box-shadow: none;
 }
 #integration-mail_folder {
     cursor: pointer;
     text-overflow: ellipsis;
-    padding-right: 2.5rem;
+    padding-inline: 40px 32px;
+    font-weight: 600;
 }
-#mailFolderPicker .bi-chevron-down {
+#mailFolderPicker .field-icon,
+#mailFolderPicker .mail-folder-arrow {
     position: absolute;
-    right: 0;
     pointer-events: none;
     color: var(--muted);
-    font-size: 12px;
+}
+#settingsModal #mailFolderPicker .mail-folder-arrow {
+    inset-inline-end: 14px;
+    display: grid;
+    place-items: center;
+    width: auto;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    padding: 0;
 }
 #settingsModal #mailFolders {
+    width: calc(100cqi + 2px);
     max-width: none;
 }
+.gmail-password-heading, .connection-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.gmail-password-heading {
+    gap: 4px;
+    margin-bottom: 6px;
+}
+.gmail-password-heading .form-label {
+    margin: 0;
+}
 .gmail-password-link {
+    margin-inline-start: auto;
+    text-align: right;
     font-size: 12px;
     text-decoration: none;
+}
+.connection-row {
+    justify-content: flex-end;
+    gap: 8px 14px;
+}
+.connection-row [role="status"] {
+    text-align: right;
+    flex: 0 1 auto;
+}
+.connection-row [data-check] {
+    flex: none;
 }
 .gmail-password-link:hover {
     text-decoration: underline;

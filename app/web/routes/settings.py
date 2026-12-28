@@ -400,7 +400,7 @@ async def save_parameter_settings(
     try:
         body = ParameterSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError) as exc:
-        raise HTTPException(status_code=400, detail="Otomatik işlemlernden biri geçersiz.") from exc
+        raise HTTPException(status_code=400, detail="Çalışma tercihlerinden biri geçersiz.") from exc
     return await run_in_threadpool(_save_times, body, request)
 
 
@@ -422,7 +422,7 @@ def _save_times(body, request):
         write_activity_log("settings.parameters", detail, request)
     return {
         "ok": True,
-        "message": "Otomatik işlemler kaydedildi.",
+        "message": "Çalışma tercihleri kaydedildi.",
         **_parameter_settings_payload(),
     }
 

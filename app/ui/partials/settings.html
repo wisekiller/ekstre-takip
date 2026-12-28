@@ -40,19 +40,19 @@
                         <div class="settings-sidebar">
                             <nav class="settings-nav" aria-label="Ayar kategorileri">
                                 <button type="button" class="btn settings-nav-item" data-settings-tab="integrations" aria-selected="false"><i class="bi bi-plug"></i><span>Entegrasyonlar</span></button>
-                                <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Otomatik işlemler</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Çalışma Tercihler</span></button>
                                 <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-collection"></i><span>Kayıt Yönetimi</span></button>
                                 <button type="button" class="btn settings-nav-item" data-settings-tab="statistics" aria-selected="false"><i class="bi bi-bar-chart-line"></i><span>İstatistikler</span></button>
                                 <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
                                 {% if is_admin %}
                                 <button type="button" class="btn settings-nav-item" data-settings-tab="users" aria-selected="false"><i class="bi bi-people"></i><span>Kullanıcı Yönetimi</span></button>
-                                <button type="button" class="btn settings-nav-item" data-settings-tab="storage" aria-selected="false"><i class="bi bi-device-ssd"></i><span>Disk kullanımı</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="storage" aria-selected="false"><i class="bi bi-device-ssd"></i><span>Disk Kullanımı</span></button>
                                 {% endif %}
                             </nav>
                             {% if is_admin %}<small id="versionPanel" role="status"><span></span><a hidden target="_blank" rel="noopener noreferrer"></a></small>{% endif %}
                         </div>
                         <section class="settings-section" data-settings-panel="parameters" hidden>
-                            <div class="settings-section-heading"><span><i class="bi bi-toggles"></i></span><div><strong>Otomatik işlemler</strong><small>Güvenli çalışma saatlerini düzenleyin, diğer sistem bilgilerini görüntüleyin.</small></div></div>
+                            <div class="settings-section-heading"><span><i class="bi bi-toggles"></i></span><div><strong>Çalışma Tercihler</strong><small>Güvenli çalışma saatlerini düzenleyin, diğer sistem bilgilerini görüntüleyin.</small></div></div>
                             <div class="settings-section-content">
                                 <div id="parameterSettingsLoading" class="statistics-loading"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span><span>Tercihler yükleniyor...</span></div>
                                 <div id="parameterSettingsContent" hidden>
@@ -115,7 +115,7 @@
                         {% include "partials/account_settings.html" %}
                         {% if is_admin %}
                         <section class="settings-section" data-settings-panel="storage" hidden>
-                            <div class="settings-section-heading"><span><i class="bi bi-device-ssd"></i></span><div><strong>Disk kullanımı</strong><small>Sunucu kapasitesini ve hesapların kullandığı alanı inceleyin.</small></div></div>
+                            <div class="settings-section-heading"><span><i class="bi bi-device-ssd"></i></span><div><strong>Disk Kullanımı</strong><small>Sunucu kapasitesini ve hesapların kullandığı alanı inceleyin.</small></div></div>
                             <div class="settings-section-content">
                                 <div id="diskUsageLoading" class="d-flex align-items-center justify-content-center gap-2 py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><span>Disk bilgileri alınıyor...</span></div>
                                 <div id="diskUsageContent" class="d-none">
@@ -148,7 +148,7 @@
                                         <div><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><div>Ekstre dosyaları<br><strong id="uploadsSize"></strong> · <span id="uploadsPdfCount"></span> PDF</div></div>
                                         <div><i class="bi bi-database" aria-hidden="true"></i><div>Veritabanı<br><strong id="databaseSize"></strong></div></div>
                                         <div><i class="bi bi-images" aria-hidden="true"></i><div>Banka logoları<br><strong id="diskLogoSize"></strong></div></div>
-                                        <div><i class="bi bi-journal-text" aria-hidden="true"></i><div>Sistem logları<br><strong id="diskLogsSize"></strong></div></div>
+                                        <div><i class="bi bi-journal-text" aria-hidden="true"></i><div>Sistem Kayıtları<br><strong id="diskLogsSize"></strong></div></div>
                                     </div>
                                     <div class="table-responsive">
                                         <table class="table align-middle mb-0 disk-account-table">

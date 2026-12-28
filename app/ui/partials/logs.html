@@ -4,14 +4,14 @@
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fs-6" id="logTitle">Log kayıtları</h5>
+                <h5 class="modal-title fs-6" id="logTitle">Log Kayıtları</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
             <div class="modal-body">
                 <div class="log-tabs">
-                    <button data-view="activity" class="on" aria-pressed="true">İşlem geçmişi</button>
+                    <button data-view="activity" class="on" aria-pressed="true">İşlem Kayıtları</button>
                     {% if is_admin %}
-                    <button data-view="system" aria-pressed="false">Sistem logları</button>
+                    <button data-view="system" aria-pressed="false">Sistem Kayıtları</button>
                     <div class="log-live-controls" hidden>
                         <span class="live"><span></span>Canlı takip</span>
                         <button class="tool" data-live><i class="bi bi-pause-fill"></i>Duraklat</button>
@@ -21,7 +21,7 @@
                 <div class="log-tools filter-toolbar">
                     <div class="field-group top-search-box">
                         <i class="bi bi-search field-icon" aria-hidden="true"></i>
-                        <input type="search" class="form-control" autocomplete="off" aria-label="Kayıtlarda ara" placeholder="İşlem geçmişinde ara..." maxlength="120">
+                        <input type="search" class="form-control" autocomplete="off" aria-label="Kayıtlarda ara" placeholder="İşlem kayıtlarında ara..." maxlength="120">
                         <button type="button" class="btn btn-sm clear-search" aria-label="Aramayı temizle">
                             <i class="bi bi-x-lg" aria-hidden="true"></i>
                         </button>

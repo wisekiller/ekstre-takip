@@ -1,6 +1,6 @@
 import { element, icon } from "./panel_controls.js?v=20261225-10";
 
-export function setupTimePicker(trigger, label) {
+export function setupTimePicker(trigger, label, minimum) {
     const text = element("span");
     const panel = element("div", "parameter-time-panel dropdown-menu dropdown-menu-end");
     trigger.replaceChildren(text, icon("clock"));
@@ -46,9 +46,14 @@ export function setupTimePicker(trigger, label) {
         }
         column.addEventListener("click", event => {
             const option = event.target.closest("button");
-            if (!option) return;
+            if (!option || option.disabled) return;
+            applyMinimum();
+            if (option.disabled) return;
             select(column, Number(option.textContent));
-            if (!index) return;
+            if (!index) {
+                applyMinimum();
+                return;
+            }
             setTime(columns.map(part => part.querySelector(".selected").textContent).join(":"));
             dropdown.hide();
             trigger.focus({ preventScroll: true });
@@ -59,19 +64,37 @@ export function setupTimePicker(trigger, label) {
             event.preventDefault();
             event.stopPropagation();
             const step = event.key === "ArrowUp" ? -1 : 1;
-            column.children[(Number(event.target.textContent) + step + count) % count].focus();
+            let next = Number(event.target.textContent);
+            do {
+                next = (next + step + count) % count;
+            } while (column.children[next].disabled);
+            column.children[next].focus();
         });
         panel.append(column);
         return column;
     });
 
+    function applyMinimum() {
+        if (!minimum) return;
+        const [hour, minute] = minimum().split(":").map(Number);
+        columns.forEach((column, index) => {
+            const limit = index === 0 ? hour :
+                Number(columns[0].querySelector(".selected").textContent) === hour ? minute : 0;
+            Array.from(column.children).forEach((option, i) => { option.disabled = i < limit; });
+            if (column.querySelector(".selected").disabled) select(column, limit);
+        });
+    }
+
+    let timer;
+    trigger.addEventListener("hidden.bs.dropdown", () => clearInterval(timer));
     trigger.addEventListener("shown.bs.dropdown", () => {
-        trigger.value.split(":").forEach((part, index) => {
-            const column = columns[index];
-            select(column, Number(part));
+        trigger.value.split(":").forEach((part, index) => select(columns[index], Number(part)));
+        applyMinimum();
+        if (minimum) timer = setInterval(applyMinimum, 1000);
+        for (const column of columns) {
             const option = column.querySelector(".selected");
             column.scrollTop = option.offsetTop - column.offsetTop - (column.clientHeight - option.offsetHeight) / 2;
-        });
+        }
     });
     trigger.parentElement.addEventListener("focusout", event => {
         if (event.relatedTarget && !trigger.parentElement.contains(event.relatedTarget)) dropdown.hide();

@@ -212,6 +212,7 @@ export function initializeSecurity(setupTooltips) {
         if (user) setFilterValue(user, "");
     }
     reset.addEventListener("click", () => {
+        if (filter.querySelector("input").value === "all" && !username()) return;
         resetFilters();
         load();
     });

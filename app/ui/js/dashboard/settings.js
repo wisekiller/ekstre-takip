@@ -1,9 +1,9 @@
-import { setupTimePicker } from "./time_picker.js?v=1";
+import { setupTimePicker } from "./time_picker.js?v=2";
 import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
 import { configureNestedModal } from "./modals.js?v=20261225-16";
 import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
 import { initializePasswordForm } from "./password.js?v=130";
-import { initializeSecurity } from "./security.js?v=20261225-10";
+import { initializeSecurity } from "./security.js?v=140a";
 import { initializeStatistics } from "./statistics.js?v=20261225-10";
 import { initializeBanks, bankImage } from "./banks.js?v=130";
 import { apiRequest } from "../api.js?v=20261225-10";
@@ -648,7 +648,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             const data = await apiRequest(
                 "/settings/parameters",
                 { method: "GET" },
-                "Otomatik işlemler yüklenemedi.",
+                "Çalışma tercihleri yüklenemedi.",
             );
             renderParameterSettings(data);
             parameterSettingsLoaded = true;
@@ -657,7 +657,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         } catch (error) {
             parameterSettingsLoading.hidden = true;
             parameterSettingsError.querySelector("span").textContent =
-                error.message || "Otomatik işlemler yüklenemedi.";
+                error.message || "Çalışma tercihleri yüklenemedi.";
             parameterSettingsError.hidden = false;
         }
     };
@@ -849,13 +849,13 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(body),
                 },
-                "Otomatik işlemler kaydedilemedi.",
+                "Çalışma tercihleri kaydedilemedi.",
             );
             renderParameterSettings(data);
-            showSettingsToast(data.message || "Otomatik işlemler kaydedildi.", "success");
+            showSettingsToast(data.message || "Çalışma tercihleri kaydedildi.", "success");
             return true;
         } catch (error) {
-            showSettingsToast(error.message || "Otomatik işlemler kaydedilemedi.", "danger");
+            showSettingsToast(error.message || "Çalışma tercihleri kaydedilemedi.", "danger");
         } finally {
             setButtonLoading(saveParameterSettingsBtn, false);
             updateParameterSaveButton();
