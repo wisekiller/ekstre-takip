@@ -9,7 +9,7 @@ from app.persistence.models.account import (
     NotificationRead,
 )
 from app.persistence.models.job import BackgroundJob, ProcessedMail, ScheduledRun
-from app.persistence.models.payment import PaymentReminder
+from app.persistence.models.payment import Reminder, ReminderOccurrence
 from app.persistence.models.statement import (
     CardBankName,
     CardClosure,
@@ -43,8 +43,9 @@ __all__ = [
     "MonthPanel",
     "NotificationOutbox",
     "NotificationRead",
-    "PaymentReminder",
     "ProcessedMail",
+    "Reminder",
+    "ReminderOccurrence",
     "ScanHistory",
     "ScheduledRun",
     "Statement",

@@ -1,7 +1,7 @@
 import { apiRequest } from "../api.js?v=20261225-10";
 import { setListMessage } from "./feedback.js?v=20261225-10";
 import { formatDateDisplay, reviewLast, missingBankName, reviewLabel } from "./jobs.js?v=20261225-10";
-import { initializeReminders } from "./reminders.js?v=141";
+import { initializeReminders } from "./reminders.js?v=142";
 
 export function initializeHistory() {
     function createMoreButton(handler) {

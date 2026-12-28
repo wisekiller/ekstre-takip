@@ -12,7 +12,11 @@ from app.core.account_scope import account_uploads_dir
 from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock, release_file_lock, try_file_lock
 from app.core.system_log import event
-from app.integrations.telegram import telegram_is_configured, telegram_notifications_enabled
+from app.integrations.telegram import (
+    telegram_is_configured,
+    telegram_notifications_enabled,
+    telegram_target,
+)
 from app.jobs.queue import JobCancelledError
 from app.mail.imap_client import fetch_and_process_emails
 from app.notifications.messages import scan_notification_entry
@@ -138,6 +142,7 @@ class _ScanNotifications:
                 session.add(
                     NotificationOutbox(
                         notification_key=self.batch_keys[-1],
+                        target=telegram_target(),
                         message=message,
                         status="collecting",
                         intended_at=time.time(),

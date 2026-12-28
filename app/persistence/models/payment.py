@@ -4,19 +4,21 @@ from uuid import uuid4
 from sqlmodel import Field, SQLModel
 
 
-class PaymentReminder(SQLModel, table=True):
+class Reminder(SQLModel, table=True):
     id: str = Field(default_factory=lambda: uuid4().hex, primary_key=True)
     title: str
-    amount: int | None = None  # kuruş
     due: date = Field(index=True)
     clock: str
     repeat: str
     anchor: int
-    days: str  # Empty for a direct alert, otherwise offsets from a payment due date.
-    telegram: bool
+    stop: date | None = None  # Exclusive end of a series.
     version: int = 1
-    paid: bool = False
-    paused: bool = False
-    until: date | None = None
-    notified: date | None = None
-    unread: bool = False
+    telegram: bool = True
+    paused: bool = False  # Preserve disabled legacy schedules until explicitly edited.
+
+
+class ReminderOccurrence(SQLModel, table=True):
+    reminder_id: str = Field(primary_key=True, foreign_key="reminder.id")
+    day: date = Field(primary_key=True, index=True)
+    status: str
+    delivery_key: str | None = None

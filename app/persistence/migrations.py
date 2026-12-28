@@ -66,6 +66,8 @@ def _upgrade(connection):
         (33, _migrate_33),
         (34, _migrate_34),
         (35, _migrate_35),
+        (36, _migrate_36),
+        (37, _migrate_37),
     ):
         if version not in applied:
             migrate(connection)
@@ -883,3 +885,74 @@ def _migrate_35(connection):
     if "deletion_pending" not in {row[1] for row in sql("PRAGMA table_info(appuser)")}:
         sql("ALTER TABLE appuser ADD COLUMN deletion_pending BOOLEAN NOT NULL DEFAULT 0")
     sql("INSERT INTO schema_migration(version, applied_at) VALUES (35,CURRENT_TIMESTAMP)")
+
+
+def _migrate_36(connection):
+    """Copy 1.4.x schedules once. Keep the source intact for rollback."""
+    from datetime import date, timedelta
+
+    from app.persistence.models import Reminder, ReminderOccurrence
+
+    sql = connection.exec_driver_sql
+    sql("CREATE INDEX IF NOT EXISTS ix_statement_due_date ON statement(due_date)")
+    if sql("PRAGMA table_info(paymentreminder)").first():
+        for row in sql("SELECT * FROM paymentreminder").mappings().all():
+            due = date.fromisoformat(row["due"])
+            snooze = date.fromisoformat(row["until"]) if row["until"] else None
+            notified = date.fromisoformat(row["notified"]) if row["notified"] else None
+            # Offset-based payments used manual renewal. Preserve their planned alerts
+            # as separate one-time entries, never convert them to automatic renewals.
+            offsets = {int(n) for n in row["days"].split(",") if n}
+            days = {due - timedelta(days=n) for n in offsets} if offsets else {due}
+            if snooze:
+                days = {d for d in days if offsets and d > snooze} | {snooze}
+            if notified and (offsets or notified != due):
+                days = {d for d in days if d > notified} | {notified}
+            for day in sorted(days):
+                historical = day == notified and day != due
+                repeat = "once" if offsets or historical or row["paid"] else row["repeat"]
+                key = row["id"] if day == due or len(days) == 1 else uuid.uuid4().hex
+                connection.execute(
+                    Reminder.__table__.insert().values(
+                        id=key,
+                        title=row["title"],
+                        due=day,
+                        clock=row["clock"],
+                        repeat=repeat,
+                        anchor=row["anchor"],
+                        version=row["version"],
+                        telegram=bool(row["telegram"]),
+                        paused=bool(row["paused"]),
+                        stop=day if row["paid"] else None,
+                    )
+                )
+                if day == notified and not row["paid"]:
+                    delivery = f"payment:{row['id']}:{row['version']}:{day}"
+                    connection.execute(
+                        ReminderOccurrence.__table__.insert().values(
+                            reminder_id=key,
+                            day=day,
+                            status="legacy",
+                            delivery_key=delivery,
+                        )
+                    )
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (36,CURRENT_TIMESTAMP)")
+
+
+def _migrate_37(connection):
+    """SQLite requires a table rebuild to replace the old two-column UNIQUE constraint."""
+    from app.persistence.models import TelegramMessage
+
+    sql = connection.exec_driver_sql
+    if "target" not in {row[1] for row in sql("PRAGMA table_info(notificationoutbox)")}:
+        sql("ALTER TABLE notificationoutbox ADD COLUMN target VARCHAR")
+    sql("DROP INDEX IF EXISTS ux_telegrammessage_direction_message")
+    if "chat_id" not in {row[1] for row in sql("PRAGMA table_info(telegrammessage)")}:
+        sql("ALTER TABLE telegrammessage RENAME TO telegrammessage_old")
+        for index in TelegramMessage.__table__.indexes:
+            sql(f'DROP INDEX IF EXISTS "{index.name}"')
+        TelegramMessage.__table__.create(connection)
+        sql("""INSERT INTO telegrammessage(id,chat_id,telegram_message_id,direction,text,sent_at)
+            SELECT id,'',telegram_message_id,direction,text,sent_at FROM telegrammessage_old""")
+        sql("DROP TABLE telegrammessage_old")
+    sql("INSERT INTO schema_migration(version, applied_at) VALUES (37,CURRENT_TIMESTAMP)")

@@ -1,12 +1,14 @@
+import hmac
 import json
 import re
+from contextlib import nullcontext
 from datetime import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func
+from sqlalchemy import delete, func, update
 from sqlmodel import Session, select
 
 from app.core.account_scope import account_scope, current_account, feature_allowed
@@ -21,13 +23,13 @@ from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
 from app.core.locking import file_lock
 from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
 from app.integrations.checks import check_service
-from app.integrations.telegram import ensure_telegram_webhook
+from app.integrations.telegram import ensure_telegram_webhook, telegram_target
 from app.persistence.account_deletion import LAST_DELETED_ID, delete_account
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import setting_detail, summary
 from app.persistence.database import Session as AccountSession
 from app.persistence.database import engine
-from app.persistence.models import AppSetting, AppUser, AuthSession
+from app.persistence.models import AppSetting, AppUser, AuthSession, NotificationOutbox
 from app.persistence.models.account import DeletedAccount
 from app.web.dependencies import feature_state, require_admin, require_api_login, require_csrf
 
@@ -268,6 +270,7 @@ def get_integrations():
         "values": {
             key: value for key, value in values.items() if key not in SECRET_FIELDS | hidden
         },
+        "mail_revision": _mail_revision(values) if "email_user" not in hidden else None,
         "configured": {key: bool(values[key]) for key in SECRET_FIELDS - hidden},
         "gemini_model": SETTINGS.gemini_model,
         "gemini_ready": "gemini_api_key" not in hidden and features["gemini_ready"],
@@ -347,6 +350,8 @@ def test_connection(service: Literal["mail", "gemini", "telegram"], changes: dic
     if fields & _hidden_integration_fields() or changes.keys() - fields:
         raise HTTPException(403, "Bu bağlantıyı kontrol edemezsiniz.")
     values = integration_settings()
+    if service == "mail" and _new_mail_account(values, changes):
+        values.update(email_password="", mail_folder="")
     for key, value in changes.items():
         values[key] = "" if key == "mail_folder" and value == "" else _integration_value(key, value)
     if any(not values.get(key) for key in fields - {"mail_folder"}):
@@ -356,36 +361,90 @@ def test_connection(service: Literal["mail", "gemini", "telegram"], changes: dic
     return JSONResponse(check_service(service, values), headers={"Cache-Control": "no-store"})
 
 
+MAIL_FIELDS = CHECK_FIELDS["mail"] | {"mail_enabled"}
+TELEGRAM_FIELDS = CHECK_FIELDS["telegram"] | {"telegram_enabled"}
+
+
+def _mail_revision(values):
+    snapshot = json.dumps({key: values.get(key) for key in sorted(MAIL_FIELDS)})
+    return hmac.digest(SETTINGS.secret_key.encode(), snapshot.encode(), "sha256").hex()
+
+
+def _check_mail_revision(values, changes, revision):
+    if changes.keys() & MAIL_FIELDS and revision != _mail_revision(values):
+        raise HTTPException(409, "Gmail ayarları değişti. Ayarları yenileyip tekrar deneyin.")
+
+
+def _bind_legacy_notifications(before):
+    # Older releases did not store the destination on queued messages.
+    with AccountSession(engine) as db:
+        db.exec(
+            update(NotificationOutbox)
+            .where(NotificationOutbox.target.is_(None))
+            .values(target=telegram_target(before))
+        )
+        db.commit()
+
+
+def _new_mail_account(values, changes):
+    if "email_user" not in changes:
+        return False
+    address = _integration_value("email_user", changes["email_user"])
+    return address.casefold() != values["email_user"].casefold()
+
+
+def _verify_mail_account(changes):
+    fields = CHECK_FIELDS["mail"]
+    if not fields <= changes.keys():
+        raise HTTPException(400, "Yeni hesabın uygulama şifresini girin ve Gmail klasörünü seçin.")
+    mail = {key: _integration_value(key, changes[key]) for key in fields}
+    if not all(value.strip() for value in mail.values()):
+        raise HTTPException(400, "Yeni hesabın bağlantı bilgilerini tamamlayın.")
+    result = check_service("mail", mail)
+    if not result["ok"] or mail["mail_folder"] not in result.get("folders", []):
+        raise HTTPException(400, "Yeni hesabın bağlantısını ve Gmail klasörünü doğrulayın.")
+
+
+def _merge_integrations(before, changes):
+    editable = before.keys() - {"card_owners", "card_owners_enabled"}
+    if changes.keys() - editable:
+        raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
+    values = {**before, **{key: _integration_value(key, value) for key, value in changes.items()}}
+    if MAIL_FIELDS & changes.keys() and values["mail_enabled"] and not mail_ready(values):
+        raise HTTPException(400, "Gmail adresini ve uygulama parolasını girin.")
+    if (
+        TELEGRAM_FIELDS & changes.keys()
+        and values["telegram_enabled"]
+        and not (values["telegram_bot_token"].strip() and values["telegram_chat_id"].strip())
+    ):
+        raise HTTPException(400, "Telegram sohbet kimliğini ve bot anahtarını girin.")
+    return values
+
+
 @router.post("/integrations", dependencies=[Depends(require_api_login), Depends(require_csrf)])
 def update_integrations(changes: dict):
-    with file_lock("auth-users"):
-        values = integration_settings()
-        if changes.keys() & _hidden_integration_fields():
-            raise HTTPException(403, "Bu ayarı değiştirme yetkiniz yok.")
-        editable = values.keys() - {"card_owners", "card_owners_enabled"}
-        if changes.keys() - editable:
-            raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
-        before = values.copy()
-        for key, value in changes.items():
-            values[key] = _integration_value(key, value)
-        if (
-            {"mail_enabled", "email_user", "email_password", "mail_folder"} & changes.keys()
-            and values["mail_enabled"]
-            and not mail_ready(values)
-        ):
-            raise HTTPException(400, "Gmail adresini ve uygulama parolasını girin.")
-        telegram_changed = bool(
-            {"telegram_enabled", "telegram_bot_token", "telegram_chat_id"} & changes.keys()
-        )
-        if (
-            telegram_changed
-            and values["telegram_enabled"]
-            and not (values["telegram_bot_token"].strip() and values["telegram_chat_id"].strip())
-        ):
-            raise HTTPException(400, "Telegram sohbet kimliğini ve bot anahtarını girin.")
+    if changes.keys() & _hidden_integration_fields():
+        raise HTTPException(403, "Bu ayarı değiştirme yetkiniz yok.")
+    changes = changes.copy()
+    revision = changes.pop("mail_revision", None)
+    if changes.keys() & MAIL_FIELDS:
+        snapshot = integration_settings()
+        _check_mail_revision(snapshot, changes, revision)
+        if _new_mail_account(snapshot, changes):
+            _verify_mail_account(changes)
+    telegram_changed = bool(TELEGRAM_FIELDS & changes.keys())
+    with (
+        file_lock("auth-users"),
+        file_lock("notification-delivery") if telegram_changed else nullcontext(),
+    ):
+        before = integration_settings()
+        _check_mail_revision(before, changes, revision)
+        values = _merge_integrations(before, changes)
         bot_id = values["telegram_bot_token"].partition(":")[0]
         _check_bot_owner(bot_id)
         detail = setting_detail(before, {key: values[key] for key in changes})
+        if telegram_changed:
+            _bind_legacy_notifications(before)
         save_integration_settings(values)
     if telegram_changed and values["telegram_enabled"]:
         ensure_telegram_webhook(force=True)

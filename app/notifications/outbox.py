@@ -14,11 +14,11 @@ from app.integrations.telegram import (
     send_telegram_message_detailed,
     telegram_is_configured,
     telegram_notifications_enabled,
+    telegram_target,
 )
 from app.notifications.delayed import query_delayed_mail_warnings
-from app.notifications.history import build_outgoing_telegram_message
+from app.notifications.history import record_outgoing_message
 from app.notifications.messages import build_delayed_mail_message, due_reminder_message
-from app.notifications.personal import payment_message
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import notification_type, summary
 from app.persistence.database import Session, engine
@@ -39,6 +39,7 @@ def enqueue_notification_in_session(db, statement_id, key, message, intended_at=
         sqlite_insert(NotificationOutbox)
         .values(
             notification_key=key,
+            target=telegram_target(),
             statement_id=statement_id,
             message=message,
             intended_at=float(intended_at if intended_at is not None else time.time()),
@@ -124,7 +125,8 @@ def _pending_message(key):
             return None
         statement = db.get(Statement, item.statement_id) if item.statement_id is not None else None
         if (
-            (item.statement_id is not None and not statement)
+            (item.target is not None and item.target != telegram_target())
+            or (item.statement_id is not None and not statement)
             or (statement and ":due:" in item.notification_key and statement.is_paid)
             or db.get(TelegramNotification, key)
         ):
@@ -139,12 +141,6 @@ def _pending_message(key):
                 db.commit()
                 return None
             message = build_delayed_mail_message(warnings)
-        if key.startswith("payment:"):
-            message = payment_message(db, key)
-            if not message:
-                db.delete(item)
-                db.commit()
-                return None
         if key.startswith("due-reminders:"):
             today = datetime.now(TURKEY_TIMEZONE).date()
             current_key = f"due-reminders:{today.isoformat()}"
@@ -170,7 +166,7 @@ def _record_delivery(key, success, error, result, message):
         if success:
             if not db.get(TelegramNotification, key):
                 db.add(TelegramNotification(notification_key=key, statement_id=item.statement_id))
-                db.add(build_outgoing_telegram_message(result, message))
+                record_outgoing_message(db, result, message)
                 activity = (
                     "tg.sent",
                     notification_type(key),

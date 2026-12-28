@@ -49,6 +49,12 @@ def _telegram_credentials(settings=None) -> tuple[str, str]:
     return settings["telegram_bot_token"], settings["telegram_chat_id"]
 
 
+def telegram_target(settings=None):
+    token, chat = _telegram_credentials(settings)
+    bot_id, _, _ = token.partition(":")
+    return f"{bot_id}:{chat}" if bot_id and chat else ""
+
+
 def telegram_is_configured(settings=None) -> bool:
     token, chat_id = _telegram_credentials(settings)
     return bool(token and chat_id)
@@ -183,10 +189,12 @@ def send_telegram_file(
     )
 
 
-def delete_telegram_message(message_id: int) -> tuple[bool, str | None]:
+def delete_telegram_message(message_id: int, expected_chat: str) -> tuple[bool, str | None]:
     token, chat_id = _telegram_credentials()
     if not token or not chat_id:
         return False, "TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID tanımlı değil."
+    if chat_id != expected_chat:
+        return False, "Mesaj farklı bir Telegram sohbetine ait."
     success, error, _ = _post(
         token, "deleteMessage", timeout=10, json={"chat_id": chat_id, "message_id": message_id}
     )

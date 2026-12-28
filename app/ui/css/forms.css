@@ -126,14 +126,12 @@ input.form-control {
     transition: color 0.16s ease;
 }
 .field-group:focus-within .field-icon,
-.parameter-time-control:focus > .bi,
 .review-bank-toggle:focus .bi-chevron-down {
     color: var(--field-focus);
 }
 .form-control:focus:not(:where(.field-group *, .review-control *)),
 .field-group:focus-within,
-.review-control:focus-within,
-.parameter-time-control:focus {
+.review-control:focus-within {
     border-color: var(--field-focus);
     background-color: color-mix(in srgb, var(--field-focus) 7%, var(--input));
 }

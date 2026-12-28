@@ -1,6 +1,7 @@
 import logging
 from datetime import UTC, datetime
 
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import func, select
 
@@ -22,7 +23,9 @@ def telegram_result_datetime(value) -> datetime:
 
 def build_outgoing_telegram_message(result: dict | None, text: str) -> TelegramMessage:
     result = result if isinstance(result, dict) else {}
+    chat = result.get("chat") or {}
     return TelegramMessage(
+        chat_id=str(chat.get("id", "")),
         telegram_message_id=result.get("message_id"),
         direction="outgoing",
         text=text,
@@ -30,10 +33,19 @@ def build_outgoing_telegram_message(result: dict | None, text: str) -> TelegramM
     )
 
 
+def record_outgoing_message(session, result, text):
+    message = build_outgoing_telegram_message(result, text)
+    session.exec(
+        sqlite_insert(TelegramMessage)
+        .values(**message.model_dump(exclude={"id"}))
+        .on_conflict_do_nothing(index_elements=["chat_id", "direction", "telegram_message_id"])
+    )
+
+
 def store_outgoing_message(result: dict | None, text: str):
     try:
         with Session(engine) as session:
-            session.add(build_outgoing_telegram_message(result, text))
+            record_outgoing_message(session, result, text)
             session.commit()
     except SQLAlchemyError:
         logging.getLogger(__name__).exception(

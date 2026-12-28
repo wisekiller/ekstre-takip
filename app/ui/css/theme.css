@@ -269,7 +269,6 @@
         .settings-sort-option.active .sort-icon,
         .settings-entry-button:hover .settings-entry-chevron,
         .parameter-value,
-        .parameter-time-control:not(:focus) > .bi,
         .telegram-selection-bar strong,
         .telegram-selection-cancel,
         #managedUserActionsName,

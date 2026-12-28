@@ -41,11 +41,16 @@ export function initializeAccountSettings(preferences) {
             }
         });
     }
+    function changedMailAccount() {
+        return saved && gmailAddress && gmailAddress.value.trim().toLowerCase() !== (saved.email_user || "").toLowerCase();
+    }
+
     function setFolders(names) {
         if (!picker) return;
         bootstrap.Dropdown.getInstance(mailFolder)?.hide();
         picker.hidden = !names;
-        if (!names && saved) mailFolder.value = saved.mail_folder ?? "";
+        if (saved && !names) mailFolder.value = changedMailAccount() ? "" : saved.mail_folder ?? "";
+        if (names && changedMailAccount() && !names.includes(mailFolder.value)) mailFolder.value = "";
         folders.replaceChildren(...(names || []).map(name => {
             const item = document.createElement("button");
             item.type = "button";
@@ -169,11 +174,17 @@ export function initializeAccountSettings(preferences) {
         if (mailEditor) {
             mailEditor.hidden = mailEditor.disabled = !mailSwitch.checked;
             gmailAddress.required = mailSwitch.checked;
-            mailPassword.required = mailSwitch.checked && needsSecret(mailPassword);
+            mailPassword.required = mailSwitch.checked && (changedMailAccount() || needsSecret(mailPassword));
             mailPassword.setCustomValidity(
                 mailPassword.value && !mailPassword.value.trim() ? "Uygulama parolasını girin." : "",
             );
-
+            if (mailSwitch.checked && changedMailAccount() && (
+                !readSettings().secrets.email_password || picker.hidden || !mailFolder.value ||
+                !Array.from(folders.querySelectorAll("button")).some(item => item.textContent === mailFolder.value)
+            )) {
+                save.disabled = true;
+                return;
+            }
         }
         save.disabled = saving || telegramIncomplete || !integrationForm.checkValidity() || !dirty();
     }
@@ -226,7 +237,18 @@ export function initializeAccountSettings(preferences) {
             if (version === loadVersion) showError(error);
         }
     });
-    gmailAddress?.addEventListener("input", () => validateGmailAddress(true));
+    gmailAddress?.addEventListener("input", () => {
+        validateGmailAddress(true);
+        if (!saved) return;
+        mailPassword.value = "";
+        const button = secretButtons.find(button => button.dataset.integrationSecret === "email_password");
+        if (button) setSecretVisibility(button, mailPassword, false);
+        revealedSecrets.delete("email_password");
+        clearedSecrets.delete("email_password");
+        revealVersion++;
+        mailPassword.placeholder = changedMailAccount() ? "Yeni hesabın uygulama şifresi" :
+            configuredSecrets.has("email_password") ? "Kayıtlı" : "Tanımlı değil";
+    });
     for (const toggle of [mailSwitch, telegramSwitch]) {
         toggle?.addEventListener("change", () => {
             if (!toggle.checked) hideSecrets();
@@ -250,7 +272,8 @@ export function initializeAccountSettings(preferences) {
                 updateIntegrationActions();
                 return;
             }
-            if (!field.value && configuredSecrets.has(name) && !clearedSecrets.has(name)) {
+            if (!field.value && configuredSecrets.has(name) && !clearedSecrets.has(name) &&
+                !(field === mailPassword && changedMailAccount())) {
                 const version = revealVersion;
                 button.disabled = true;
                 try {
@@ -308,7 +331,10 @@ export function initializeAccountSettings(preferences) {
             button.disabled = false;
             status.className = "text-body-secondary";
             status.textContent = "Doğrulanmadı";
-            if (service === "mail" && clearFolders) setFolders(null);
+            if (service === "mail" && clearFolders) {
+                setFolders(null);
+                if (changedMailAccount()) status.textContent = "Bağlantıyı test edin ve yeni hesabın klasörünü seçin.";
+            }
         };
         for (const field of groups[service]) {
             integrationForm.elements[field].addEventListener("input", () => reset(field !== "mail_folder"));
@@ -329,13 +355,19 @@ export function initializeAccountSettings(preferences) {
                 const result = await postData("/settings/integrations/check/" + service,
                     Object.fromEntries(fields.map(key => [key, payload[key]])));
                 if (version !== request) return;
-                if (service === "mail") setFolders(result.folders);
+                if (service === "mail") {
+                    setFolders(result.folders);
+                    updateIntegrationActions();
+                }
                 status.className = result.ok ? "text-success" : "text-danger";
                 status.textContent = (result.ok ? "Bağlı · " + new Date().toLocaleString("tr-TR") + " · " : "") + result.message;
             } catch (error) {
                 if (version !== request) return;
                 status.className = "text-danger";
-                if (service === "mail") setFolders(null);
+                if (service === "mail") {
+                    setFolders(null);
+                    updateIntegrationActions();
+                }
                 status.textContent = error.message;
             } finally {
                 if (version === request) button.disabled = false;
@@ -361,6 +393,10 @@ export function initializeAccountSettings(preferences) {
         setButtonLoading(save, true, "Kaydediliyor...");
         try {
             const payload = { ...changes, ...secrets };
+            if (changedMailAccount() && mailSwitch?.checked) payload.mail_folder = mailFolder.value;
+            if (["mail_enabled", ...groups.mail].some(key => key in payload)) {
+                payload.mail_revision = snapshot.mail_revision;
+            }
             if (Object.keys(payload).length) {
                 const data = await postData("/settings/integrations", payload);
                 renderIntegrations(data);

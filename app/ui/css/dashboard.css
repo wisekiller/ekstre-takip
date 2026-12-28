@@ -2337,10 +2337,11 @@ summary:focus-visible,
     font-size: 15px;
     line-height: 1;
 }
-.parameter-time-control:not(:focus) > .bi {
-    color: #fff;
+.parameter-time-control > .bi {
+    color: var(--muted);
 }
-.parameter-time-control:enabled:is(:hover, :active, :focus),
+.parameter-time-control:enabled:hover:not(.is-released),
+.parameter-time-control:enabled:active,
 .reminder-date-input:has(> input:enabled:is(:hover, :active, :focus)) {
     background-color: var(--hover);
     border-color: var(--field-border);

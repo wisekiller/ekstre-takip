@@ -1,10 +1,10 @@
 import { setupCalendar, parseDate } from "./review_calendar.js?v=132c";
-import { setupTimePicker } from "./time_picker.js?v=2";
+import { setupTimePicker } from "./time_picker.js?v=142";
 import { apiRequest } from "../api.js?v=20261225-10";
 import { showSettingsToast } from "./feedback.js?v=132c";
-import { money } from "../money.js?v=20261225-10";
+import { showToast } from "../toast.js?v=142";
 import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
-import { element, icon } from "./panel_controls.js?v=20261225-10";
+import { element, icon } from "./panel_controls.js?v=142";
 
 const repeats = { once: "Tek sefer", daily: "Her gün", weekly: "Her hafta", monthly: "Her ay", yearly: "Her yıl" };
 const actions = { edit: "Düzenle", delete: "Sil" };
@@ -19,38 +19,38 @@ const utcDay = iso => new Date(iso + "T00:00Z");
 const monthLabel = new Intl.DateTimeFormat("tr-TR", { month: "long", year: "numeric", timeZone: "UTC" });
 const dayLabel = new Intl.DateTimeFormat("tr-TR", { dateStyle: "full", timeZone: "UTC" });
 
-// Ay sonu ve artık yıl davranışı sunucudaki next_due ile aynı kalır.
-function occurs(item, iso, lastDay) {
-    if (item.paid) return false;
-    const first = item.until || item.due;
-    if (iso === first || iso === item.notified) return true;
-    if (iso < first || item.paused) return false;
-    switch (item.repeat) {
-        case "daily": return true;
-        case "weekly": return (utcDay(iso) - utcDay(item.due)) % (7 * 86400000) === 0;
-        case "yearly":
-            if (iso.slice(5, 7) !== item.due.slice(5, 7)) return false;
-            // Yıllık kayıtlar da ayın son gününe göre uyarlanır.
-        case "monthly":
-            return Number(iso.slice(8)) === Math.min(item.anchor || Number(item.due.slice(8)), lastDay);
-        default: return false;
-    }
-}
+const statuses = {
+    paused: "Duraklatıldı", pending: "Gönderim bekliyor", processing: "Gönderiliyor",
+    sent: "Gönderildi", dead: "Gönderilemedi", uncertain: "Teslim durumu belirsiz",
+    skipped: "Telegram kapalıydı", cancelled: "Gönderim iptal edildi", legacy: "Geçmiş kayıt",
+};
 
 const post = (path, data) => apiRequest("/reminders" + path, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
 });
 
-function paymentRow(item, editor) {
-    const row = element("div", "reminder-row");
+function deadlineRow(statement) {
+    const row = element("div", "reminder-row statement-deadline");
+    const badge = element("span", "reminder-date");
+    badge.append(icon("credit-card"));
     const copy = element("div", "reminder-copy");
-    const detail = [repeats[item.repeat], item.amount ? money(item.amount) : "", item.paused ? "Duraklatıldı" : ""];
-    copy.append(element("strong", "", item.title), element("small", "", detail.filter(Boolean).join(" · ")));
-    row.append(element("time", "reminder-date", item.clock), copy, actionMenu(item, editor));
+    const card = statement.card ? " · •••• " + statement.card : "";
+    copy.append(element("strong", "", statement.bank + card), element("small", "", "Ekstre son ödeme tarihi"));
+    row.append(badge, copy);
     return row;
 }
 
-function actionMenu(item, choose) {
+function reminderRow(item, editor, expired) {
+    const row = element("div", "reminder-row");
+    row.classList.toggle("expired", expired);
+    const copy = element("div", "reminder-copy");
+    const detail = [repeats[item.repeat], statuses[item.status]];
+    copy.append(element("strong", "", item.title), element("small", "", detail.filter(Boolean).join(" · ")));
+    row.append(element("time", "reminder-date", item.clock), copy, actionMenu(item, editor, expired));
+    return row;
+}
+
+function actionMenu(item, choose, expired) {
     const menu = element("div", "dropdown statement-actions");
     const trigger = element("button", "btn action-menu-button");
     trigger.type = "button";
@@ -59,7 +59,7 @@ function actionMenu(item, choose) {
     trigger.setAttribute("aria-label", item.title + " işlemleri");
     trigger.append(icon("three-dots-vertical"));
     const list = element("div", "dropdown-menu dropdown-menu-end");
-    for (const action of Object.keys(actions)) {
+    for (const action of expired ? ["delete"] : Object.keys(actions)) {
         const button = element("button", "dropdown-item", actions[action]);
         button.type = "button";
         const glyph = icon(action === "delete" ? "trash" : "pencil");
@@ -82,16 +82,24 @@ export function initializeReminders(modal) {
     const dialog = get("reminderDialog");
     const form = get("reminderForm");
     const create = get("newReminder");
-    const title = get("paymentTitle");
-    const due = get("paymentDue");
-    const clock = get("paymentClock");
+    const title = get("reminderTitle");
+    const due = get("reminderDate");
+    const clock = get("reminderTime");
     const repeat = form.querySelector(".filter-menu");
-    const preview = get("paymentPreview");
+    const preview = get("reminderValidation");
     const submit = get("saveReminder");
     const editorFeedback = get("editorFeedback");
     const days = get("agendaDays");
-    const upcoming = get("upcomingPayments");
+    const upcoming = get("selectedDayReminders");
+    const deadlines = new Map();
+    const entries = new Map();
+    const scope = get("reminderScope");
+    const following = get("reminderFollowing");
+    let autoClock = false;
+    let clockTimer;
+    let warnedTime;
     let activeDay;
+    let expiryTimer;
     let state, selected, mode;
     let busy = false;
     let loadId = 0;
@@ -101,52 +109,78 @@ export function initializeReminders(modal) {
     let timeOffset;
     const now = () => new Date(Date.now() + timeOffset).toISOString().slice(0, 16);
     function minimumTime() {
-        if (!state || frequency.value === "daily") return "00:00";
+        if (!state) return "00:00";
         const current = now();
         return isoDate(due) === current.slice(0, 10) ? current.slice(11) : "00:00";
     }
     const setTime = setupTimePicker(clock, "Bildirim saati", minimumTime);
     setupCalendar(due);
-    let previousDate = "";
-    function syncDate() {
-        const daily = frequency.value === "daily";
-        if (daily && due.value) {
-            previousDate = due.value;
-            due.value = "";
-        } else if (!daily && !due.value) {
-            due.value = previousDate;
+    function syncScope() {
+        const single = !scope.hidden && !following.checked;
+        get("repeatField").hidden = single;
+        due.disabled = mode !== "edit" || (!single && frequency.value === "daily");
+        if (mode === "delete") {
+            const target = following.checked ? "bu ve sonraki tüm tekrarları" : fieldDate(selected.due) + " tarihli kaydı";
+            get("reminderQuestion").textContent = "“" + selected.title + "” için " + target + " silinsin mi?";
         }
-        due.disabled = daily || mode !== "edit";
-        due.placeholder = daily ? "Her gün" : "gg.aa.yyyy";
     }
-    frequency.addEventListener("change", syncDate);
+    frequency.addEventListener("change", syncScope);
+    following.addEventListener("change", syncScope);
+    clock.addEventListener("change", () => { autoClock = false; });
 
+    let lastMinute;
+    function updateClock() {
+        const current = now();
+        if (current === lastMinute) return;
+        lastMinute = current;
+        due.min = due.dataset.today = current.slice(0, 10);
+        if (autoClock) setTime(current.slice(11));
+        validate();
+    }
     const pastTime = "Geçmiş bir saat seçtiniz. Bildirim tarihini ve saatini kontrol edin.";
+    function warnPastTime(when) {
+        if (warnedTime === when) return;
+        warnedTime = when;
+        showToast("settings", pastTime, "danger", get("reminderToasts"));
+    }
+
     function validate() {
         get("titleCount").textContent = title.value.length + " / " + title.maxLength;
-        const daily = frequency.value === "daily";
         const date = isoDate(due);
         const when = date + "T" + clock.value;
-        const past = state && !daily && date && when < now() &&
-            when !== selected?.due + "T" + selected?.clock;
+        const past = state && mode !== "delete" && date && when < now();
+        if (past) warnPastTime(when);
+        else warnedTime = null;
         const tooLong = title.value.length > title.maxLength;
         get("titleCount").classList.toggle("text-danger", tooLong);
-        preview.textContent = past ? pastTime : !daily && due.value.length === 10 && !date ?
+        preview.textContent = due.value.length === 10 && !date ?
             "Geçerli bir bildirim tarihi seçin." : "";
         submit.disabled = !state || (mode !== "delete" &&
-            (tooLong || !title.value.trim() || !clock.value || (!daily && !date) || Boolean(preview.textContent)));
+            (past || tooLong || !title.value.trim() || !clock.value || !date || Boolean(preview.textContent)));
     }
 
     function showList() {
+        clearInterval(clockTimer);
         for (const trigger of dialog.querySelectorAll('[data-bs-toggle="dropdown"]')) {
             bootstrap.Dropdown.getInstance(trigger)?.hide();
         }
+        for (const toast of get("reminderToasts").children) bootstrap.Toast.getInstance(toast)?.hide();
         dialog.close();
         create.disabled = !state || activeDay < now().slice(0, 10);
     }
 
+    function isExpired(item, current = now()) {
+        return item.due + "T" + item.clock < current ||
+            Boolean(item.status && !["scheduled", "paused"].includes(item.status));
+    }
+
     function editor(item = null, action = "new") {
-        if (!state) return;
+        if (!state || busy) return;
+        ++loadId;
+        if (action === "edit" && isExpired(item)) {
+            showDay(activeDay);
+            return;
+        }
         selected = item;
         mode = action;
         editorFeedback.textContent = "";
@@ -157,63 +191,103 @@ export function initializeReminders(modal) {
         get("reminderAction").hidden = !confirm;
         get("reminderHeading").textContent = ({ new: "Yeni hatırlatma", edit: "Hatırlatmayı düzenle",
             delete: "Hatırlatmayı sil" })[mode];
-        get("reminderQuestion").textContent = mode === "delete" ?
-            "“" + item.title + "” kaydı kalıcı olarak silinsin mi?" : item?.title ?? "";
+        scope.hidden = !item || item.repeat === "once" || isExpired(item);
         submit.querySelector("span").textContent = confirm ? actions[mode] : "Kaydet";
         submit.className = "btn " + (mode === "delete" ? "btn-modal-danger" : "btn-modal-submit");
         const today = now().slice(0, 10);
         due.dataset.today = today;
         title.value = item?.title ?? "";
         due.min = item && item.due < today ? item.due : today;
-        previousDate = "";
+        autoClock = !item;
+        lastMinute = now();
         due.max = "9998-12-31";
         due.value = fieldDate(item?.due ?? activeDay);
         setTime(item?.clock ?? now().slice(11));
         setFilterValue(repeat, item?.repeat ?? "once");
-        syncDate();
-        get("telegramHint").hidden = state.telegram;
+        syncScope();
+        get("newReminderHint").hidden = mode !== "new";
+        get("newReminderHint").textContent = get("agendaHint").textContent;
+        get("telegramHint").hidden = state.telegram || mode === "new";
         validate();
         dialog.showModal();
+        if (!confirm) clockTimer = setInterval(updateClock, 1000);
         dialog.scrollTop = 0;
         (confirm ? get("cancelReminder") : title).focus({ preventScroll: true });
     }
 
     function draw(day) {
         if (!state) return;
-        const cursor = utcDay(day);
-        if (cursor.getUTCFullYear() < 1000 || cursor.getUTCFullYear() > 9998) return;
-        activeDay = day;
-        const today = now().slice(0, 10);
         const first = utcDay(day.slice(0, 8) + "01");
-        const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-        create.disabled = day < today;
+        const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
         get("agendaMonth").textContent = monthLabel.format(first);
         days.replaceChildren();
-        for (const trigger of upcoming.querySelectorAll(".action-menu-button")) bootstrap.Dropdown.getInstance(trigger)?.dispose();
-        upcoming.replaceChildren();
-        for (let n = 1; n <= lastDay; n++) {
+        for (let n = 1; n <= last; n++) {
             const iso = day.slice(0, 8) + String(n).padStart(2, "0");
-            const entries = state.items.filter(item => occurs(item, iso, lastDay));
+            const count = entries.get(iso)?.length || 0;
+            const bills = deadlines.get(iso)?.length || 0;
             const button = element("button", "", n);
             button.type = "button";
             button.dataset.date = iso;
-            button.tabIndex = iso === day ? 0 : -1;
-            button.setAttribute("aria-pressed", String(iso === day));
-            button.setAttribute("aria-label", dayLabel.format(utcDay(iso)) + ", " + entries.length + " hatırlatma");
-            if (iso === today) button.setAttribute("aria-current", "date");
+            button.tabIndex = -1;
+            button.setAttribute("aria-pressed", "false");
+            const label = dayLabel.format(utcDay(iso)) + ", " + count + " hatırlatma";
+            button.setAttribute("aria-label", bills ? label + ", " + bills + " ekstre" : label);
             if (n === 1) button.style.gridColumnStart = (first.getUTCDay() + 6) % 7 + 1;
-            if (entries.length) button.classList.add("has-reminders");
+            if (count || bills) button.classList.add("has-reminders");
             days.append(button);
-            if (iso !== day) continue;
-            get("agendaDate").textContent = dayLabel.format(cursor);
-            entries.sort((a, b) => a.clock.localeCompare(b.clock));
-            for (const item of entries) upcoming.append(paymentRow(item, editor));
-            if (!entries.length) upcoming.append(element("p", "reminder-empty", "Bu gün için hatırlatma yok."));
         }
+        showDay(day);
     }
 
-    function selectDay(day) {
-        draw(day);
+    function showDay(day) {
+        clearTimeout(expiryTimer);
+        activeDay = day;
+        const current = now();
+        const today = current.slice(0, 10);
+        create.disabled = day < today;
+        const marked = days.querySelector("[aria-current]");
+        if (marked?.dataset.date !== today) {
+            marked?.removeAttribute("aria-current");
+            days.querySelector('[data-date="' + today + '"]')?.setAttribute("aria-current", "date");
+        }
+        const previous = days.querySelector('[aria-pressed="true"]');
+        if (previous) {
+            previous.tabIndex = -1;
+            previous.setAttribute("aria-pressed", "false");
+        }
+        const button = days.querySelector('[data-date="' + day + '"]');
+        button.tabIndex = 0;
+        button.setAttribute("aria-pressed", "true");
+        for (const trigger of upcoming.querySelectorAll(".action-menu-button")) bootstrap.Dropdown.getInstance(trigger)?.dispose();
+        upcoming.replaceChildren();
+        get("agendaDate").textContent = dayLabel.format(utcDay(day));
+        for (const statement of deadlines.get(day) || []) upcoming.append(deadlineRow(statement));
+        let nextExpiry;
+        for (const item of entries.get(day) || []) {
+            const when = day + "T" + item.clock;
+            const expired = isExpired(item, current);
+            if (!expired && !nextExpiry) nextExpiry = when;
+            upcoming.append(reminderRow(item, editor, expired));
+        }
+        const midnight = Date.parse(today + "T00:00Z") + 86400000;
+        const refresh = nextExpiry && day === today ? Date.parse(nextExpiry + "Z") + 60000 : midnight;
+        expiryTimer = setTimeout(() => showDay(day), refresh - (Date.now() + timeOffset));
+        if (!upcoming.childElementCount) upcoming.append(element("p", "reminder-empty", "Bu gün için kayıt yok."));
+    }
+
+    async function selectDay(day) {
+        if (!state || day < "1000-01-01" || day > "9998-12-31") return;
+        if (day.slice(0, 7) === activeDay.slice(0, 7)) {
+            ++loadId;
+            showDay(day);
+        } else {
+            try {
+                if (!await load(day)) return;
+            } catch (error) {
+                showSettingsToast(error.message, "danger");
+                return;
+            }
+        }
         days.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
     days.addEventListener("click", event => {
@@ -233,7 +307,7 @@ export function initializeReminders(modal) {
         if (!state) return;
         const next = utcDay(activeDay);
         next.setUTCMonth(next.getUTCMonth() + step, 1);
-        draw(isoDay(next));
+        selectDay(isoDay(next));
     }
     get("previousReminderMonth").onclick = () => moveMonth(-1);
     get("nextReminderMonth").onclick = () => moveMonth(1);
@@ -243,15 +317,25 @@ export function initializeReminders(modal) {
     async function load(day) {
         const id = ++loadId;
         submit.disabled = true;
-        const result = await apiRequest("/reminders", { cache: "no-store" });
-        if (id !== loadId) return;
+        const query = day ? "?month=" + day.slice(0, 7) : "";
+        const result = await apiRequest("/reminders" + query, { cache: "no-store" });
+        if (id !== loadId) return false;
         state = result;
+        for (const [map, rows] of [[deadlines, result.statements], [entries, result.items]]) {
+            map.clear();
+            for (const row of rows) {
+                if (!map.has(row.due)) map.set(row.due, []);
+                map.get(row.due).push(row);
+            }
+        }
+        for (const group of entries.values()) group.sort((a, b) => a.clock.localeCompare(b.clock));
         get("agendaHint").textContent = result.telegram
             ? "Hatırlatmalar seçtiğiniz gün ve saatte Telegram üzerinden gönderilir."
             : "Hatırlatmaları Telegram’dan almak için Ayarlar → Entegrasyonlar bölümünden Telegram’ı etkinleştirin.";
         timeOffset = Date.parse(result.now.split("+")[0] + "Z") - Date.now();
         draw(day || now().slice(0, 10));
         showList();
+        return true;
     }
 
     async function mutate(path, payload, success) {
@@ -262,7 +346,7 @@ export function initializeReminders(modal) {
             await post(path, payload);
             showList();
             try {
-                await load(payload.due || (payload.repeat === "daily" ? undefined : activeDay));
+                await load(payload.due || activeDay);
             } catch {
                 showSettingsToast(success + " Listeyi yenilemek için pencereyi yeniden açın.", "danger");
                 return;
@@ -270,7 +354,7 @@ export function initializeReminders(modal) {
             showSettingsToast(success);
         } catch (error) {
             if (error.message.startsWith("Geçmiş bir saat")) {
-                preview.textContent = pastTime;
+                warnPastTime(payload.due + "T" + payload.clock);
                 submit.disabled = true;
             } else editorFeedback.textContent = error.message;
         } finally {
@@ -293,16 +377,14 @@ export function initializeReminders(modal) {
         event.preventDefault();
         validate();
         if (!state || busy || submit.disabled) return;
-        if (mode === "delete") {
-            return mutate("/" + selected.id, { action: mode, version: selected.version }, "Hatırlatma silindi.");
-        }
+        const change = selected ? {
+            version: selected.version, occurrence: selected.due, following: following.checked,
+        } : {};
+        if (mode === "delete") return mutate("/" + selected.id, change, "Hatırlatma silindi.");
         const description = title.value.trim().replace(/\s*\n\s*/g, " ");
-        const daily = frequency.value === "daily";
-        const date = daily ? undefined : isoDate(due);
         mutate("", {
-            id: selected?.id, version: selected?.version, title: description,
-            amount: selected?.amount ?? null, due: date, clock: clock.value, repeat: frequency.value,
-            days: !daily && selected?.days?.length ? selected.days : undefined, telegram: selected?.telegram ?? true,
+            ...change, id: selected?.id, title: description, due: isoDate(due),
+            clock: clock.value, repeat: get("repeatField").hidden ? "once" : frequency.value,
         }, "Hatırlatma kaydedildi.");
     });
     function cancel() {
@@ -326,7 +408,13 @@ export function initializeReminders(modal) {
         editorFeedback.textContent = "";
         days.replaceChildren();
         upcoming.replaceChildren();
-        load().catch(error => showSettingsToast(error.message, "danger"));
+    });
+    get("reminderTab").addEventListener("shown.bs.tab", () => {
+        if (!state) load().catch(error => showSettingsToast(error.message, "danger"));
+    });
+    modal.addEventListener("hidden.bs.modal", () => {
+        ++loadId;
+        clearTimeout(expiryTimer);
     });
     modal.addEventListener("hide.bs.modal", event => {
         if (busy || dialog.open) event.preventDefault();

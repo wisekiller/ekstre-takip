@@ -130,6 +130,7 @@ async def delete_failed_notifications(
 
 @router.get("/messages")
 def telegram_messages(_: ApiLogin):
+    _, current_chat = _telegram_credentials()
     with Session(engine) as session:
         messages = session.exec(
             select(TelegramMessage).order_by(TelegramMessage.sent_at.desc()).limit(50)
@@ -142,6 +143,8 @@ def telegram_messages(_: ApiLogin):
                 "text": message.text,
                 "sent_at": format_datetime_display(message.sent_at),
                 "deletable": message.direction == "outgoing"
+                and bool(current_chat)
+                and message.chat_id == current_chat
                 and message.telegram_message_id is not None,
             }
             for message in reversed(messages)
@@ -151,11 +154,13 @@ def telegram_messages(_: ApiLogin):
 
 async def _delete_remote_messages(remote_items):
     deleted_ids, failures = [], []
-    for local_id, telegram_message_id in remote_items:
+    for local_id, telegram_message_id, chat_id in remote_items:
         if telegram_message_id is None:
             failures.append({"id": local_id, "reason": "Telegram mesaj kimliği bulunmuyor."})
             continue
-        success, error = await run_in_threadpool(delete_telegram_message, telegram_message_id)
+        success, error = await run_in_threadpool(
+            delete_telegram_message, telegram_message_id, chat_id
+        )
         if success:
             deleted_ids.append(local_id)
         else:
@@ -194,7 +199,9 @@ async def telegram_messages_delete(
             raise HTTPException(
                 status_code=400, detail="Yalnızca botun gönderdiği mesajlar silinebilir."
             )
-        remote_items = [(message.id, message.telegram_message_id) for message in messages]
+        remote_items = [
+            (message.id, message.telegram_message_id, message.chat_id) for message in messages
+        ]
     deleted_ids, failures = await _delete_remote_messages(remote_items)
     with Session(engine) as session:
         for message in (
@@ -363,6 +370,7 @@ async def _receive_webhook(request: Request):
     with Session(engine) as session:
         existing = session.exec(
             select(TelegramMessage).where(
+                TelegramMessage.chat_id == configured_chat_id,
                 TelegramMessage.telegram_message_id == message_id,
                 TelegramMessage.direction == "incoming",
             )
@@ -371,6 +379,7 @@ async def _receive_webhook(request: Request):
             telegram_date = message.get("date")
             session.add(
                 TelegramMessage(
+                    chat_id=configured_chat_id,
                     telegram_message_id=message_id,
                     direction="incoming",
                     text=text[:4000],

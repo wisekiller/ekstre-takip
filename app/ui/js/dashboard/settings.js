@@ -1,7 +1,7 @@
-import { setupTimePicker } from "./time_picker.js?v=2";
+import { setupTimePicker } from "./time_picker.js?v=142";
 import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
 import { configureNestedModal } from "./modals.js?v=20261225-16";
-import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
+import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=142";
 import { initializePasswordForm } from "./password.js?v=130";
 import { initializeSecurity } from "./security.js?v=140a";
 import { initializeStatistics } from "./statistics.js?v=20261225-10";

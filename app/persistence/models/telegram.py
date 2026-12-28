@@ -12,6 +12,7 @@ class NotificationOutbox(SQLModel, table=True):
         default=None, foreign_key="statement.id", index=True, ondelete="CASCADE"
     )
     message: str
+    target: str | None = None
     intended_at: float = Field(default=0, index=True)
     next_attempt: float = Field(default=0, index=True)
     attempts: int = 0
@@ -32,10 +33,14 @@ class TelegramNotification(SQLModel, table=True):
 class TelegramMessage(SQLModel, table=True):
     __table_args__ = (
         UniqueConstraint(
-            "direction", "telegram_message_id", name="ux_telegrammessage_direction_message"
+            "chat_id",
+            "direction",
+            "telegram_message_id",
+            name="ux_telegrammessage_chat_direction_message",
         ),
     )
     id: int | None = Field(default=None, primary_key=True)
+    chat_id: str = ""
     telegram_message_id: int | None = Field(default=None, index=True)
     direction: str = Field(index=True)
     text: str

@@ -1,10 +1,11 @@
+import { resetOnRelease } from "./dashboard/panel_controls.js?v=142";
 import { initializeModalFocus } from "./dashboard/modals.js?v=140c";
 import { initializeReviewForms } from "./dashboard/review.js?v=130";
 import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
-import { initializeHistory } from "./dashboard/history.js?v=141";
+import { initializeHistory } from "./dashboard/history.js?v=142";
 import { initializeLogs } from "./dashboard/logs.js?v=140a";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=140c";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=142";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=132c";
 import {
     ACTIVE_JOB_STORAGE_KEY,
@@ -19,7 +20,7 @@ import {
     waitForJob,
 } from "./dashboard/jobs.js?v=130";
 import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=140b";
+import { initializeSettings } from "./dashboard/settings.js?v=142";
 import {
     initializeSearch,
     paymentTooltip,
@@ -172,7 +173,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 customClass: "app-tooltip",
                 animation: root === document,
             };
-            if (element.closest(".owner-cell")) options.trigger = "hover";
+            const hoverOnly = element.matches("#notificationButton, #privacyToggle");
+            if (hoverOnly || element.closest(".owner-cell")) options.trigger = "hover";
             if (element.id === "privacyToggle") {
                 options.title = () =>
                     element.getAttribute("aria-pressed") === "true"
@@ -188,10 +190,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     customClass: "app-tooltip month-payment-tooltip",
                 });
             bootstrap.Tooltip.getOrCreateInstance(element, options);
-            if (element.matches(".filter-toolbar .filter-reset")) {
+            if (hoverOnly || element.matches(".filter-toolbar .filter-reset")) {
                 element.addEventListener("pointerdown", hideTip);
-                element.addEventListener("pointerup", () => element.classList.add("is-released"));
-                element.addEventListener("pointerleave", () => element.classList.remove("is-released"));
+                resetOnRelease(element);
                 element.addEventListener("show.bs.tooltip", event => {
                     if (element.matches(":active, .is-released")) event.preventDefault();
                 });

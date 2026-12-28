@@ -1,5 +1,4 @@
-export function showToast(scope, message, type = "success") {
-    const container = document.getElementById(scope + "ToastContainer");
+export function showToast(scope, message, type = "success", container = document.getElementById(scope + "ToastContainer")) {
     if (!container) return;
     const login = scope === "login";
     const success = type === "success";

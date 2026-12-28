@@ -14,7 +14,7 @@
     display: flex;
     flex: 1 0 auto;
 }
-#paymentTitle {
+#reminderTitle {
     height: 132px;
     min-height: 110px;
     padding-bottom: 30px;
@@ -32,8 +32,14 @@
     font-variant-numeric: tabular-nums;
     pointer-events: none;
 }
-#paymentPreview:empty {
+#reminderValidation:empty {
     display: none;
+}
+#reminderScope {
+    color: var(--text);
+}
+#reminderScope small {
+    margin-top: 4px;
 }
 #reminderQuestion {
     overflow-wrap: anywhere;
@@ -63,7 +69,7 @@
     margin: 0;
     font-weight: 600;
 }
-#editorFeedback:not(:empty), #telegramHint:not([hidden]), #paymentPreview:not(:empty) {
+#editorFeedback:not(:empty), #telegramHint:not([hidden]), #reminderValidation:not(:empty) {
     display: block;
     margin-top: 8px;
     font-size: 12px;
@@ -142,6 +148,19 @@
     flex: 1;
     min-width: 0;
 }
+.reminder-row.expired :is(strong, time, small) {
+    text-decoration: line-through;
+    color: var(--muted);
+}
+.statement-deadline .reminder-date {
+    display: grid;
+    place-items: center;
+    width: 54px;
+    font-size: 15px;
+}
+#reminderDialog .agenda-hint {
+    margin-bottom: 16px;
+}
 .reminder-copy small {
     margin-top: 2px;
 }
@@ -159,7 +178,7 @@
     font-size: 13px;
     line-height: 1.5;
 }
-#paymentClock + .parameter-time-panel .parameter-time-option:disabled {
+#reminderTime + .parameter-time-panel .parameter-time-option:disabled {
     opacity: 0.35;
     background: transparent;
     cursor: not-allowed;
@@ -239,13 +258,13 @@
 #agendaDays [aria-pressed="true"]::after {
     background: currentColor;
 }
-#upcomingPayments {
+#selectedDayReminders {
     min-height: 72px;
 }
-#upcomingPayments .reminder-row {
+#selectedDayReminders .reminder-row {
     padding-block: 9px;
 }
-#upcomingPayments .reminder-row:first-child {
+#selectedDayReminders .reminder-row:first-child {
     border: none;
 }
 .reminder-empty {
@@ -288,7 +307,7 @@
     }
 }
 @media (max-width: 419.98px) {
-    #paymentTitle {
+    #reminderTitle {
         min-height: 94px;
     }
     #reminderDialog {

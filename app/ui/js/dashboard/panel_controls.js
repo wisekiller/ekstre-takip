@@ -1,3 +1,8 @@
+export function resetOnRelease(button) {
+    button.addEventListener("pointerup", () => button.classList.add("is-released"));
+    button.addEventListener("pointerleave", () => button.classList.remove("is-released"));
+}
+
 export function element(tag, className = "", text = "") {
     const node = document.createElement(tag);
     node.className = className;

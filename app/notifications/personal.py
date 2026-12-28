@@ -1,4 +1,4 @@
-"""Account-local payments independent of statement totals and card schedules."""
+"""Calendar dates and dispatch share the same immutable reminder schedules."""
 
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
@@ -9,61 +9,37 @@ from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock
 from app.integrations.telegram import telegram_is_configured
 from app.persistence.database import Session
-from app.persistence.models import PaymentReminder
-from app.statements.validation import format_money
+from app.persistence.models import Reminder, ReminderOccurrence
+
+ONE_DAY = timedelta(days=1)
 
 
 def local_now():
     return datetime.now(TURKEY_TIMEZONE)
 
 
-def next_due(due: date, repeat: str, anchor: int):
-    if repeat == "daily":
-        return due + timedelta(days=1)
-    if repeat == "weekly":
-        return due + timedelta(days=7)
-    if repeat == "monthly":
-        year, month = due.year + due.month // 12, due.month % 12 + 1
-    else:
-        year, month = due.year + 1, due.month
-    return date(year, month, min(anchor, monthrange(year, month)[1]))
+def planned_time(day, clock):
+    return datetime.combine(day, time.fromisoformat(clock), TURKEY_TIMEZONE)
 
 
-def planned_days(item):
-    if not item.days:
-        return [item.until or item.due]
-    dates = [item.due - timedelta(days=int(n)) for n in item.days.split(",")]
-    if item.until:
-        dates = [item.until, *(day for day in dates if day > item.until)]
-    return dates
+def occurs(item, day):
+    if day < item.due or (item.stop and day >= item.stop):
+        return False
+    if day == item.due or item.repeat == "daily":
+        return True
+    if item.repeat == "weekly":
+        return (day - item.due).days % 7 == 0
+    if item.repeat == "once" or (item.repeat == "yearly" and day.month != item.due.month):
+        return False
+    return day.day == min(item.anchor, monthrange(day.year, day.month)[1])
 
 
-def reminder_message(item):
-    if not item.days:
-        return f"🔔 Hatırlatma\n\n{item.title}\n{item.notified:%d/%m/%Y} · {item.clock}"
-    amount = f"\n{format_money(item.amount / 100)}" if item.amount is not None else ""
-    return f"⏰ Ödeme hatırlatması\n\n{item.title}{amount}\nSon ödeme tarihi: {item.due:%d/%m/%Y}"
-
-
-def delivery_key(item):
-    return f"payment:{item.id}:{item.version}:{item.notified}"
-
-
-def payment_message(db, key):
-    item = db.get(PaymentReminder, key.split(":")[1])
-    if not item or item.paused or item.paid or not item.telegram or key != delivery_key(item):
-        return None
-    return reminder_message(item)
-
-
-def advance_schedule(item, today):
-    """Advance direct reminders without drifting from their original calendar day."""
-    if item.days or item.repeat == "once":
-        return
-    while item.due <= today:
-        item.due = next_due(item.due, item.repeat, item.anchor)
-    item.until = None
-    item.version += 1
+def schedules(first: date, last: date):
+    return select(Reminder).where(
+        Reminder.due <= last,
+        (Reminder.stop.is_(None)) | (Reminder.stop > first),
+        (Reminder.repeat != "once") | (Reminder.due >= first),
+    )
 
 
 def run_personal_reminders(now=None):
@@ -71,41 +47,42 @@ def run_personal_reminders(now=None):
 
     now = now or local_now()
     today = now.date()
-    with file_lock("personal-reminders"), Session() as db:
-        items = db.exec(
-            select(PaymentReminder).where(
-                PaymentReminder.paid.is_(False),
-                PaymentReminder.paused.is_(False),
-                PaymentReminder.clock <= now.strftime("%H:%M"),
-                (PaymentReminder.due.between(today, today + timedelta(days=7)))
-                | (PaymentReminder.until == today)
-                | (
-                    (PaymentReminder.days == "")
-                    & (PaymentReminder.repeat != "once")
-                    & (PaymentReminder.due < today)
-                ),
-            )
-        ).all()
-        for item in items:
-            if not item.days and (item.until or item.due) < today:
-                advance_schedule(item, today - timedelta(days=1))
-        ready = [item for item in items if item.notified != today and today in planned_days(item)]
-        if not ready:
-            if db.dirty:
-                db.commit()
-            return
-        connected = any(item.telegram for item in ready) and telegram_is_configured()
-        for item in ready:
-            item.notified = today
-            item.unread = False
-            advance_schedule(item, today)
-            if connected and item.telegram:
-                planned = datetime.combine(today, time.fromisoformat(item.clock), TURKEY_TIMEZONE)
-                enqueue_notification_in_session(
-                    db,
-                    None,
-                    delivery_key(item),
-                    reminder_message(item),
-                    intended_at=planned.timestamp(),
+    yesterday = today - ONE_DAY
+    with file_lock("personal-reminders"), file_lock("notification-outbox"), Session() as db:
+        eligible = schedules(yesterday, today).where(Reminder.paused.is_(False))
+        processed = set(
+            db.exec(
+                select(ReminderOccurrence.reminder_id, ReminderOccurrence.day).where(
+                    ReminderOccurrence.day.between(yesterday, today)
+                )
+            ).all()
+        )
+        connected = None
+        for item in db.exec(eligible):
+            for day in (yesterday, today):
+                if (item.id, day) in processed or not occurs(item, day):
+                    continue
+                planned = planned_time(day, item.clock)
+                if not now - ONE_DAY <= planned <= now:
+                    continue
+                if connected is None:
+                    connected = telegram_is_configured()
+                key = f"payment:{item.id}:{day}"
+                # Keep the original message even if the user edits the next occurrence.
+                message = f"🔔 Hatırlatma\n\n{item.title}\n{day:%d/%m/%Y} · {item.clock}"
+                queued = (
+                    connected
+                    and item.telegram
+                    and enqueue_notification_in_session(
+                        db, None, key, message, intended_at=planned.timestamp()
+                    )
+                )
+                db.add(
+                    ReminderOccurrence(
+                        reminder_id=item.id,
+                        day=day,
+                        status="queued" if queued else "skipped",
+                        delivery_key=key if queued else None,
+                    )
                 )
         db.commit()

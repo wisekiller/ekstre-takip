@@ -1,4 +1,4 @@
-import { element, icon } from "./panel_controls.js?v=20261225-10";
+import { element, icon, resetOnRelease } from "./panel_controls.js?v=142";
 
 export function setupTimePicker(trigger, label, minimum) {
     const text = element("span");
@@ -7,6 +7,7 @@ export function setupTimePicker(trigger, label, minimum) {
     trigger.dataset.bsToggle = "dropdown";
     trigger.setAttribute("aria-expanded", "false");
     trigger.after(panel);
+    resetOnRelease(trigger);
     const dropdown = bootstrap.Dropdown.getOrCreateInstance(trigger, {
         autoClose: "outside",
         boundary: "viewport",
@@ -50,14 +51,12 @@ export function setupTimePicker(trigger, label, minimum) {
             applyMinimum();
             if (option.disabled) return;
             select(column, Number(option.textContent));
-            if (!index) {
-                applyMinimum();
-                return;
-            }
+            if (!index) applyMinimum();
             setTime(columns.map(part => part.querySelector(".selected").textContent).join(":"));
+            trigger.dispatchEvent(new Event("change", { bubbles: true }));
+            if (!index) return;
             dropdown.hide();
             trigger.focus({ preventScroll: true });
-            trigger.dispatchEvent(new Event("change", { bubbles: true }));
         });
         column.addEventListener("keydown", event => {
             if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
