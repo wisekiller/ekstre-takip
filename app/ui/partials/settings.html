@@ -37,17 +37,20 @@
                 </div>
                 <div class="modal-body">
                     <div class="settings-layout">
-                        <nav class="settings-nav" aria-label="Ayar kategorileri">
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="integrations" aria-selected="false"><i class="bi bi-plug"></i><span>Entegrasyonlar</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Otomatik işlemler</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-collection"></i><span>Kayıt Yönetimi</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="statistics" aria-selected="false"><i class="bi bi-bar-chart-line"></i><span>İstatistikler</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
-                            {% if is_admin %}
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="users" aria-selected="false"><i class="bi bi-people"></i><span>Kullanıcı Yönetimi</span></button>
-                            <button type="button" class="btn settings-nav-item" data-settings-tab="storage" aria-selected="false"><i class="bi bi-device-ssd"></i><span>Disk ve sürüm</span></button>
-                            {% endif %}
-                        </nav>
+                        <div class="settings-sidebar">
+                            <nav class="settings-nav" aria-label="Ayar kategorileri">
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="integrations" aria-selected="false"><i class="bi bi-plug"></i><span>Entegrasyonlar</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="parameters" aria-selected="false"><i class="bi bi-toggles"></i><span>Otomatik işlemler</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="database" aria-selected="false"><i class="bi bi-collection"></i><span>Kayıt Yönetimi</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="statistics" aria-selected="false"><i class="bi bi-bar-chart-line"></i><span>İstatistikler</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="security" aria-selected="false"><i class="bi bi-shield-lock"></i><span>Şifre ve Güvenlik</span></button>
+                                {% if is_admin %}
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="users" aria-selected="false"><i class="bi bi-people"></i><span>Kullanıcı Yönetimi</span></button>
+                                <button type="button" class="btn settings-nav-item" data-settings-tab="storage" aria-selected="false"><i class="bi bi-device-ssd"></i><span>Disk kullanımı</span></button>
+                                {% endif %}
+                            </nav>
+                            {% if is_admin %}<small id="versionPanel" role="status"><span></span><a hidden target="_blank" rel="noopener noreferrer"></a></small>{% endif %}
+                        </div>
                         <section class="settings-section" data-settings-panel="parameters" hidden>
                             <div class="settings-section-heading"><span><i class="bi bi-toggles"></i></span><div><strong>Otomatik işlemler</strong><small>Güvenli çalışma saatlerini düzenleyin, diğer sistem bilgilerini görüntüleyin.</small></div></div>
                             <div class="settings-section-content">
@@ -112,12 +115,6 @@
                         {% include "partials/account_settings.html" %}
                         {% if is_admin %}
                         <section class="settings-section" data-settings-panel="storage" hidden>
-                            <div class="settings-option-row flex-wrap mb-3" id="versionPanel">
-                                <div class="settings-option-icon"><i class="bi bi-cloud-arrow-down"></i></div>
-                                <div class="settings-option-copy"><strong>Uygulama sürümü</strong><small role="status"></small>
-                                <a class="small" href="https://github.com/wisekiller/ekstre-takip/releases/latest" target="_blank" rel="noopener noreferrer">Yenilikleri gör</a></div>
-                                <button class="btn btn-modal-cancel btn-sm" type="button">Tekrar kontrol et</button>
-                            </div>
                             <div class="settings-section-heading"><span><i class="bi bi-device-ssd"></i></span><div><strong>Disk kullanımı</strong><small>Sunucu kapasitesini ve hesapların kullandığı alanı inceleyin.</small></div></div>
                             <div class="settings-section-content">
                                 <div id="diskUsageLoading" class="d-flex align-items-center justify-content-center gap-2 py-4 text-muted"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span><span>Disk bilgileri alınıyor...</span></div>
@@ -292,12 +289,14 @@
     <div class="modal fade settings-submodal" id="statementSettingsModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
             <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-receipt me-2"></i>Ekstre Yönetimi</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-            <div class="modal-body p-0"><div id="statementSettingsContent" class="settings-submodal-content settings-statement-content"><div class="d-flex gap-2 p-3 align-items-center">
-                <div class="field-group top-search-box flex-grow-1 w-auto"><i class="bi bi-search field-icon"></i>
-                    <input type="search" id="recordSearch" class="form-control" placeholder="ID, banka, kart veya dönem ara" aria-label="Ekstre ara"></div>
-                <select id="recordYear" class="form-select w-auto" aria-label="Ekstre yılı"></select>
+            <div class="modal-body p-0"><div id="statementSettingsContent" class="settings-submodal-content settings-statement-content"><div class="filter-toolbar d-flex flex-wrap gap-2 p-3 align-items-center">
+                <div class="field-group top-search-box flex-grow-1 w-auto"><i class="bi bi-search field-icon" aria-hidden="true"></i>
+                    <input type="search" id="recordSearch" class="form-control" autocomplete="off" placeholder="ID, banka, kart veya dönem ara" aria-label="Ekstre ara">
+                    <button type="button" class="btn btn-sm clear-search" aria-label="Aramayı temizle"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                </div>
+                {{ filter_menu("recordYear", "Ekstre yılı", "calendar3", [("", "Tüm yıllar")]) }}
             </div>
-            <div class="settings-sort-panel settings-statement-columns" role="tablist" aria-label="Ekstre kayıtları sıralaması"><span></span><button type="button" class="settings-sort-option active" data-statement-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><span class="small">Dönem</span><span class="small">Borç</span><button type="button" class="settings-sort-option" data-statement-sort="created_at" aria-selected="false">Eklenme zamanı <i class="bi bi-arrow-down-up sort-icon"></i></button></div><div id="statementSettingsList" class="settings-statement-table"><div class="scan-empty">Ekstre kayıtları yükleniyor...</div></div></div></div>
+            <div class="settings-sort-panel settings-statement-columns" role="tablist" aria-label="Ekstre kayıtları sıralaması"><span></span><button type="button" class="settings-sort-option active" data-statement-sort="id" aria-selected="true">ID <i class="bi bi-arrow-down sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="bank" aria-selected="false">Banka Adı <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="card" aria-selected="false">Kart No <i class="bi bi-arrow-down-up sort-icon"></i></button><button type="button" class="settings-sort-option" data-statement-sort="period" aria-selected="false">Dönem <i class="bi bi-arrow-down-up sort-icon" aria-hidden="true"></i></button><button type="button" class="settings-sort-option" data-statement-sort="amount" aria-selected="false">Borç <i class="bi bi-arrow-down-up sort-icon" aria-hidden="true"></i></button><button type="button" class="settings-sort-option" data-statement-sort="created_at" aria-selected="false">Eklenme zamanı <i class="bi bi-arrow-down-up sort-icon"></i></button></div><div id="statementSettingsList" class="settings-statement-table"><div class="scan-empty">Ekstre kayıtları yükleniyor...</div></div></div></div>
             <div class="modal-footer settings-data-footer"><div id="statementPagination" class="settings-footer-pagination"></div><div class="settings-mapping-actions"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><span class="small me-2" id="selectionCount" role="status"></span><button type="button" id="deleteStatementsBtn" class="btn btn-modal-danger" disabled><i class="bi bi-trash me-1"></i>Sil</button></div></div>
         </div></div>
     </div>

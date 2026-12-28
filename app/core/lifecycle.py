@@ -22,7 +22,6 @@ from app.core.account_settings import (
     gemini_service_key,
     integration_settings,
     mail_ready,
-    migrate_panel_name,
     save_integration_settings,
 )
 from app.core.auth import ensure_app_user as ensure_configured_user
@@ -133,7 +132,6 @@ def ensure_app_user():
             settings = integration_settings()
             if db.get(AccountIntegration, legacy.id) is None:
                 save_integration_settings(settings)
-            migrate_panel_name(db, settings)
 
 
 def cleanup_job(kind, payload):

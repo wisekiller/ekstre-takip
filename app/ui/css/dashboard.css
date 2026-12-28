@@ -3172,6 +3172,9 @@ summary:focus-visible,
     min-width: 40px;
     min-height: 40px;
 }
+.app-tooltip.sort-tooltip {
+    pointer-events: none;
+}
 .app-tooltip {
     --bs-tooltip-bg: #182538;
     --bs-tooltip-color: #e2e8f0;
@@ -3606,7 +3609,7 @@ summary:focus-visible,
         min-height: 36px;
     }
     .settings-sort-panel.settings-statement-columns {
-        grid-template-columns: 0.65fr 1.1fr 0.95fr 1.3fr !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
         gap: 2px;
     }
     .settings-statement-columns > span { display: none; }
@@ -3683,8 +3686,7 @@ summary:focus-visible,
 .settings-section-compact {
     align-self: start;
 }
-#personalIntegrationsForm .settings-option-copy small,
-.integration-note {
+#personalIntegrationsForm .settings-option-copy small {
     color: var(--muted);
     font-size: 12px;
     line-height: 1.45;
@@ -3918,4 +3920,37 @@ summary:focus-visible,
         gap: 3px;
         padding: 10px 12px;
     }
+}
+
+.action-menu-button.btn:active:not(:focus-visible) {
+    border-color: var(--border);
+    outline: none;
+    box-shadow: none;
+}
+#versionPanel {
+    margin-top: auto;
+    padding: 10px 8px 5px;
+    font-size: 12px;
+    font-weight: 600;
+}
+#versionPanel a {
+    color: #ffab54;
+}
+[data-bs-theme="light"] #versionPanel a {
+    color: #a84900;
+}
+#mailFolders:empty {
+    display: none;
+}
+#statementSettingsContent .top-search-box {
+    min-width: 0;
+    flex-basis: 220px;
+}
+.settings-sidebar {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.settings-sidebar .settings-nav {
+    align-self: stretch;
 }

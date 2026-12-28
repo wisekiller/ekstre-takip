@@ -15,7 +15,6 @@ from app.core.account_settings import (
     integration_settings,
     mail_ready,
     save_integration_settings,
-    shared_panel_name,
 )
 from app.core.auth import USERNAME_PATTERN, hash_password, validate_new_password
 from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
@@ -33,7 +32,7 @@ from app.persistence.models.account import DeletedAccount
 from app.web.dependencies import feature_state, require_admin, require_api_login, require_csrf
 
 router = APIRouter(prefix="/settings", tags=["settings"])
-ADMIN_INTEGRATION_FIELDS = {"app_name", "gemini_api_key"}
+ADMIN_INTEGRATION_FIELDS = {"gemini_api_key"}
 
 
 def _hidden_integration_fields():
@@ -265,8 +264,6 @@ def get_integrations():
     with AccountSession(engine) as db:
         features = feature_state(db, values)
     hidden = _hidden_integration_fields() | {"card_owners", "card_owners_enabled"}
-    if "app_name" not in hidden:
-        values["app_name"] = shared_panel_name()
     return {
         "values": {
             key: value for key, value in values.items() if key not in SECRET_FIELDS | hidden
@@ -365,13 +362,10 @@ def update_integrations(changes: dict):
         values = integration_settings()
         if changes.keys() & _hidden_integration_fields():
             raise HTTPException(403, "Bu ayarı değiştirme yetkiniz yok.")
-        if {"card_owners", "card_owners_enabled"} & changes.keys() or set(changes) - (
-            values.keys() | {"app_name"}
-        ):
+        editable = values.keys() - {"card_owners", "card_owners_enabled"}
+        if changes.keys() - editable:
             raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
         before = values.copy()
-        if "app_name" in changes:
-            before["app_name"] = shared_panel_name()
         for key, value in changes.items():
             values[key] = _integration_value(key, value)
         if (
@@ -391,11 +385,8 @@ def update_integrations(changes: dict):
             raise HTTPException(400, "Telegram sohbet kimliğini ve bot anahtarını girin.")
         bot_id = values["telegram_bot_token"].partition(":")[0]
         _check_bot_owner(bot_id)
-        panel_name = values.pop("app_name").strip() if "app_name" in changes else None
-        detail = setting_detail(
-            before, {key: panel_name if key == "app_name" else values[key] for key in changes}
-        )
-        save_integration_settings(values, panel_name=panel_name)
+        detail = setting_detail(before, {key: values[key] for key in changes})
+        save_integration_settings(values)
     if telegram_changed and values["telegram_enabled"]:
         ensure_telegram_webhook(force=True)
     if detail:

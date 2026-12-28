@@ -1,3 +1,4 @@
+import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
 import { configureNestedModal } from "./modals.js?v=20261225-16";
 import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
 import { initializePasswordForm } from "./password.js?v=130";
@@ -25,7 +26,13 @@ const sortCachedSettingsItems = (items, sortBy, direction) => {
         let result = 0;
         if (sortBy === "status")
             result = Number(left.status !== "active") - Number(right.status !== "active");
-        else if (sortBy === "closed_at") {
+        else if (sortBy === "amount") {
+            if ((left.amount == null) !== (right.amount == null)) return left.amount == null ? 1 : -1;
+            result = left.amount - right.amount;
+        } else if (sortBy === "period") {
+            if (!!left.period_sort !== !!right.period_sort) return left.period_sort ? -1 : 1;
+            result = (left.period_sort || "").localeCompare(right.period_sort || "");
+        } else if (sortBy === "closed_at") {
             if (Boolean(left.closed_at_sort) !== Boolean(right.closed_at_sort))
                 return left.closed_at_sort ? -1 : 1;
             result = (left.closed_at_sort || "").localeCompare(right.closed_at_sort || "");
@@ -66,35 +73,34 @@ function bankNameCell(image, name, showTip = false) {
     return cell;
 }
 
-function initializeVersionPanel() {
+function initializeVersionPanel(modal) {
     const panel = document.getElementById("versionPanel");
     if (!panel) return;
-    const button = panel.querySelector("button");
-    const status = panel.querySelector("[role=status]");
+    const status = panel.querySelector("span");
     const link = panel.querySelector("a");
-    const tab = document.querySelector('[data-settings-tab="storage"]');
-    async function refresh(manual = false) {
-        if (button.disabled) return;
-        button.disabled = true;
-        status.textContent = "Güncellemeler kontrol ediliyor…";
+    let request = 0;
+    modal.addEventListener("show.bs.modal", async () => {
+        const current = ++request;
+        link.hidden = true;
+        status.className = "text-body-secondary";
+        status.textContent = "Sürüm kontrol ediliyor…";
         try {
-            const data = await apiRequest("/settings/version", { method: manual ? "POST" : "GET", cache: "no-store" });
-            if (!data.current) throw new Error();
-            const guide = data.windows ? "Sistem tepsisinden Bakım menüsünü açın." : "Kurulum dizininde bash update.sh çalıştırın.";
-            status.textContent = "v" + data.current + " · " + (data.failed ? "GitHub’a ulaşılamadı." :
-                data.available ? "v" + data.latest + " mevcut. " + guide : "Güncel");
-            document.getElementById("updateDot").hidden = !data.available;
-            tab.classList.toggle("text-primary", !!data.available);
-            link.hidden = !data.available;
+            const data = await apiRequest("/settings/version", { method: "POST", cache: "no-store" });
+            if (current !== request) return;
+            if (!data.current || data.failed) throw new Error();
+            if (data.available) {
+                status.textContent = "";
+                link.textContent = "Yeni Güncelleme v" + data.latest;
+                link.href = "https://github.com/wisekiller/ekstre-takip/releases/tag/v" + encodeURIComponent(data.latest);
+                link.hidden = false;
+            } else {
+                status.className = "text-success";
+                status.textContent = "v" + data.current + " Güncel";
+            }
         } catch {
-            status.textContent = "Sürüm bilgisi alınamadı.";
-        } finally {
-            button.disabled = false;
+            if (current === request) status.textContent = "Sürüm kontrol edilemedi.";
         }
-    }
-    button.addEventListener("click", () => refresh(true));
-    refresh();
-    window.setInterval(refresh, 86400000);
+    });
 }
 
 export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskUsage }) {
@@ -439,13 +445,20 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             return false;
         }
     }
-    const recordYear = document.getElementById("recordYear");
+    const yearMenu = document.querySelector('[data-filter="recordYear"]');
+    initializeFilterMenus(yearMenu.parentElement);
+    const recordYear = yearMenu.querySelector("input");
     const recordSearch = document.getElementById("recordSearch");
     const recordAmount = item => item.amount == null ? "Bilinmiyor" : money(item.amount);
     const filterRecords = () => {
         currentStatementPage = 1;
         renderStatementSettings();
     };
+    recordSearch.nextElementSibling.addEventListener("click", () => {
+        recordSearch.value = "";
+        recordSearch.focus();
+        filterRecords();
+    });
     recordSearch.addEventListener("input", filterRecords);
     recordYear.addEventListener("change", filterRecords);
     function renderStatementSettings() {
@@ -517,7 +530,15 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             statementItems = data.items || [];
             recordSearch.value = "";
             const years = [...new Set(statementItems.map(item => item.year).filter(Boolean))].sort().reverse();
-            recordYear.replaceChildren(new Option("Tüm yıllar", ""), ...years.map(y => new Option(y, y)));
+            const options = yearMenu.querySelector(".dropdown-menu");
+            const all = options.firstElementChild;
+            options.replaceChildren(all, ...years.map(year => {
+                const option = all.cloneNode(false);
+                option.dataset.value = year;
+                option.textContent = year;
+                return option;
+            }));
+            setFilterValue(yearMenu, "");
             currentStatementPage = 1;
             renderStatementSettings();
             return true;
@@ -725,7 +746,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             bootstrap.Tooltip.getOrCreateInstance(item, {
                 trigger: "hover focus",
                 container: "body",
-                customClass: "app-tooltip",
+                customClass: "app-tooltip sort-tooltip",
                 title: () => item.dataset.bsTitle,
                 animation: false,
             }).hide();
@@ -776,7 +797,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         reveal('[data-bs-target="#uploadModal"]', state.can_upload);
         reveal('[data-scan-history="no"]', state.mail_ready);
         updateReminderControls();
-        document.getElementById("telegramTest").disabled = !state.can_send;
         show("#failedNotificationsToggle", state.show_failed);
         reveal("#telegramChatToggle", state.chat_visible);
         reveal("#telegramChatForm", state.can_send);
@@ -1300,7 +1320,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             setButtonLoading(confirmStatementDeleteBtn, false);
         }
     });
-    initializeVersionPanel();
+    initializeVersionPanel(settingsModal);
     initializePasswordForm();
     return { dirty: telegramDirty, save: saveTelegram, discard: resetTelegram };
 }

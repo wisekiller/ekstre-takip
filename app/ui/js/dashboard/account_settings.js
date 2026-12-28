@@ -28,6 +28,35 @@ export function initializeAccountSettings(preferences) {
     const chatId = document.getElementById("integration-telegram_chat_id");
     const botKey = document.getElementById("integration-telegram_bot_token");
     const mailFolder = document.getElementById("integration-mail_folder");
+    const picker = document.getElementById("mailFolderPicker");
+    const folders = document.getElementById("mailFolders");
+    function setFolders(names) {
+        if (!picker) return;
+        bootstrap.Dropdown.getInstance(mailFolder)?.hide();
+        picker.hidden = !names;
+        if (!names && !mailFolder.validity.valid) mailFolder.value = saved?.mail_folder ?? "";
+        mailFolder.setCustomValidity("");
+        folders.replaceChildren(...(names || []).map(name => {
+            const item = document.createElement("button");
+            item.type = "button";
+            item.className = "dropdown-item text-wrap text-break";
+            item.textContent = name;
+            return item;
+        }));
+    }
+    mailFolder?.addEventListener("keydown", event => {
+        if (event.key !== "ArrowDown" || !folders.firstElementChild) return;
+        event.preventDefault();
+        bootstrap.Dropdown.getOrCreateInstance(mailFolder).show();
+        folders.firstElementChild.focus();
+    });
+    folders?.addEventListener("click", event => {
+        const item = event.target.closest(".dropdown-item");
+        if (!item) return;
+        mailFolder.value = item.textContent;
+        mailFolder.dispatchEvent(new Event("input", { bubbles: true }));
+        mailFolder.focus();
+    });
     const configuredSecrets = new Set();
     const revealedSecrets = new Map();
     const clearedSecrets = new Set();
@@ -139,11 +168,6 @@ export function initializeAccountSettings(preferences) {
         hideSecrets();
         configuredSecrets.clear();
         clearedSecrets.clear();
-        if (data.values.app_name) {
-            document.title = data.values.app_name;
-            const header = document.querySelector(".brand-title");
-            if (header) header.textContent = data.values.app_name;
-        }
         for (const [name, value] of Object.entries(data.values)) {
             const field = integrationForm.elements.namedItem(name);
             if (field) field.value = value;
@@ -264,7 +288,7 @@ export function initializeAccountSettings(preferences) {
             button.disabled = false;
             status.className = "text-body-secondary";
             status.textContent = "Doğrulanmadı";
-            if (service === "mail" && clearFolders) document.getElementById("mailFolders").replaceChildren();
+            if (service === "mail" && clearFolders) setFolders(null);
         };
         for (const field of groups[service]) {
             integrationForm.elements[field].addEventListener("input", () => reset(field !== "mail_folder"));
@@ -273,6 +297,7 @@ export function initializeAccountSettings(preferences) {
         toggle?.addEventListener("change", () => reset());
         async function check() {
             if (!saved || (toggle && !toggle.checked)) return;
+            if (service === "mail" && (!gmailAddress.reportValidity() || !mailPassword.reportValidity())) return;
             const request = ++version;
             const { values, secrets } = readSettings();
             const payload = { ...values, ...secrets };
@@ -284,14 +309,13 @@ export function initializeAccountSettings(preferences) {
                 const result = await postData("/settings/integrations/check/" + service,
                     Object.fromEntries(fields.map(key => [key, payload[key]])));
                 if (version !== request) return;
-                if (service === "mail" && result.folders) {
-                    document.getElementById("mailFolders").replaceChildren(...result.folders.map(name => new Option(name, name)));
-                }
+                if (service === "mail") setFolders(result.folders);
                 status.className = result.ok ? "text-success" : "text-danger";
                 status.textContent = (result.ok ? "Bağlı · " + new Date().toLocaleString("tr-TR") + " · " : "") + result.message;
             } catch (error) {
                 if (version !== request) return;
                 status.className = "text-danger";
+                if (service === "mail") setFolders(null);
                 status.textContent = error.message;
             } finally {
                 if (version === request) button.disabled = false;
@@ -300,19 +324,6 @@ export function initializeAccountSettings(preferences) {
         button.addEventListener("click", check);
         checks.set(service, { reset, check });
     }
-    const test = document.getElementById("telegramTest");
-    test.addEventListener("click", async () => {
-        if (dirty()) return showSettingsToast("Önce değişiklikleri kaydedin.", "danger");
-        test.disabled = true;
-        try {
-            await postData("/telegram/send", { message: "Ekstre Takip bağlantı testi" });
-            showSettingsToast("Test mesajı gönderildi.");
-        } catch (error) {
-            showError(error);
-        } finally {
-            test.disabled = false;
-        }
-    });
     integrationForm?.addEventListener("submit", event => {
         event.preventDefault();
         saveSettings();

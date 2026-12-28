@@ -4,7 +4,7 @@ import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
 import { initializeHistory } from "./dashboard/history.js?v=20261225-10";
 import { initializeLogs } from "./dashboard/logs.js?v=20261225-10";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=130";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=131";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=130";
 import {
     ACTIVE_JOB_STORAGE_KEY,
@@ -19,13 +19,13 @@ import {
     waitForJob,
 } from "./dashboard/jobs.js?v=130";
 import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=130";
+import { initializeSettings } from "./dashboard/settings.js?v=131";
 import {
     initializeSearch,
     paymentTooltip,
     sortTable,
     initializePrivacy,
-} from "./dashboard/statements.js?v=130";
+} from "./dashboard/statements.js?v=131";
 import { initializeCardHistory } from "./dashboard/card_history.js?v=20261226-2";
 import { initializeTelegramChat } from "./dashboard/telegram.js?v=20261225-10";
 

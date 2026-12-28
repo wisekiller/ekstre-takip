@@ -242,6 +242,9 @@ def statement_settings(
                 "period": format_period(record.statement_date)
                 if is_valid_iso_date(record.statement_date)
                 else "Dönem bilinmiyor",
+                "period_sort": record.statement_date[:7]
+                if is_valid_iso_date(record.statement_date)
+                else "",
                 "year": record.statement_date[:4]
                 if is_valid_iso_date(record.statement_date)
                 else "",

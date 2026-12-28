@@ -115,16 +115,6 @@ def dashboard(
     last_mail_scan = session.exec(
         select(ScanHistory).order_by(ScanHistory.scanned_at.desc())
     ).first()
-    last_success = (
-        session.exec(
-            select(ScanHistory.scanned_at)
-            .where(ScanHistory.status == "success")
-            .order_by(ScanHistory.scanned_at.desc())
-            .limit(1)
-        ).first()
-        if feature_allowed(Feature.MAIL_PDF)
-        else None
-    )
     current_user = current_account.get()
     is_admin = bool(current_user and current_user.role == "admin")
     features = feature_state(session)
@@ -146,7 +136,6 @@ def dashboard(
             "available_years": available_years,
             "current_year": datetime.now(SETTINGS.timezone).year,
             "selected_year": active_year,
-            "last_success": format_datetime_display(last_success) if last_success else "",
             "last_mail_scan": last_mail_scan,
             "last_mail_scan_display": format_datetime_display(
                 last_mail_scan.scanned_at if last_mail_scan else None

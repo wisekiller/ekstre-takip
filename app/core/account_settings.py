@@ -11,10 +11,9 @@ from sqlmodel import Session, select
 from app.core.account_scope import account_scope, current_account
 from app.core.config import APP_USER, DEFAULTS, EDITABLE_PARAMETER_DEFAULTS, SETTINGS, runtime_clock
 from app.persistence.database import engine
-from app.persistence.models import AccountIntegration, AppSetting, AppUser
+from app.persistence.models import AccountIntegration, AppUser
 
 SECRET_FIELDS = {"gemini_api_key", "email_password", "telegram_bot_token"}
-PANEL_NAME_KEY = "global_panel_name"
 
 
 def account_cipher(user_id: int, purpose: str = "hesap"):
@@ -40,7 +39,6 @@ def integration_settings():
         "mail_folder": DEFAULTS["MAIL_FOLDER"],
         "telegram_bot_token": "",
         "telegram_chat_id": "",
-        "app_name": SETTINGS.app_name,
         **{key.lower(): value for key, value in EDITABLE_PARAMETER_DEFAULTS.items()},
     }
     if actor is None or actor.legacy:
@@ -73,6 +71,7 @@ def mail_ready(settings):
 def _account_preferences(settings):
     if not isinstance(settings, dict):
         raise TypeError("Geçersiz hesap ayarları.")
+    settings.pop("app_name", None)
     # Eski hesaplarda açık bir tercih yoksa mevcut bağlantıyı koru.
     settings.setdefault("mail_enabled", mail_ready(settings))
     settings.setdefault(
@@ -83,21 +82,7 @@ def _account_preferences(settings):
     return settings
 
 
-def shared_panel_name() -> str:
-    with Session(engine) as db:
-        setting = db.get(AppSetting, PANEL_NAME_KEY)
-        return (setting.value if setting else "") or SETTINGS.app_name
-
-
-def migrate_panel_name(db, legacy_settings):
-    if db.get(AppSetting, PANEL_NAME_KEY) is None:
-        previous_name = (legacy_settings.get("app_name") or "").strip()
-        if previous_name and previous_name != SETTINGS.app_name:
-            db.add(AppSetting(key=PANEL_NAME_KEY, value=previous_name))
-            db.commit()
-
-
-def save_integration_settings(values, *, panel_name: str | None = None):
+def save_integration_settings(values):
     account = current_account.get()
     if not account:
         raise RuntimeError("Hesap oturumu gerekli.")
@@ -110,12 +95,6 @@ def save_integration_settings(values, *, panel_name: str | None = None):
             record.encrypted_settings = encrypted
         else:
             db.add(AccountIntegration(user_id=account.id, encrypted_settings=encrypted))
-        if panel_name is not None:
-            setting = db.get(AppSetting, PANEL_NAME_KEY)
-            if setting:
-                setting.value = panel_name
-            else:
-                db.add(AppSetting(key=PANEL_NAME_KEY, value=panel_name))
         db.commit()
 
 
