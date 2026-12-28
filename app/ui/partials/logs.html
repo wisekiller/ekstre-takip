@@ -4,14 +4,14 @@
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title fs-6" id="logTitle"><i class="bi bi-journal-text me-2"></i>Log Kayıtları</h5>
+                <h5 class="modal-title fs-6" id="logTitle">Log kayıtları</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
             <div class="modal-body">
                 <div class="log-tabs">
-                    <button data-view="activity" class="on" aria-pressed="true"><i class="bi bi-clock-history"></i>İşlem Geçmişi</button>
+                    <button data-view="activity" class="on" aria-pressed="true">İşlem geçmişi</button>
                     {% if is_admin %}
-                    <button data-view="system" aria-pressed="false"><i class="bi bi-terminal"></i>Sistem Logları</button>
+                    <button data-view="system" aria-pressed="false">Sistem logları</button>
                     <div class="log-live-controls" hidden>
                         <span class="live"><span></span>Canlı takip</span>
                         <button class="tool" data-live><i class="bi bi-pause-fill"></i>Duraklat</button>

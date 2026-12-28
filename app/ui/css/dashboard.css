@@ -2331,17 +2331,31 @@ summary:focus-visible,
     justify-content: space-between;
     cursor: pointer;
 }
+.parameter-time-control > .bi,
+.reminder-date-input > .bi {
+    flex: none;
+    font-size: 15px;
+    line-height: 1;
+}
 .parameter-time-control:not(:focus) > .bi {
     color: #fff;
-    font-size: 15px;
 }
-.parameter-time-panel {
+.parameter-time-control:enabled:is(:hover, :active),
+.reminder-date-input:has(> input:enabled:is(:hover, :active)) {
+    background-color: var(--hover);
+    border-color: var(--primary);
+}
+.parameter-time-control:enabled:active,
+.reminder-date-input:has(> input:enabled:active) {
+    background-color: color-mix(in srgb, var(--primary) 14%, var(--input));
+}
+.parameter-time-panel.dropdown-menu {
     position: absolute;
     z-index: 30;
     top: 44px;
     right: 0;
     width: 158px;
-    height: 246px;
+    height: min(246px, calc(100dvh - 16px));
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 5px;
@@ -2351,7 +2365,7 @@ summary:focus-visible,
     background: #101827;
     box-shadow: 0 16px 34px rgba(0, 0, 0, 0.42);
 }
-.parameter-time-panel[hidden] {
+.parameter-time-panel:not(.show) {
     display: none;
 }
 .parameter-time-column {
@@ -3928,7 +3942,9 @@ summary:focus-visible,
     box-shadow: none;
 }
 #versionPanel {
-    align-self: flex-start;
+    align-self: stretch;
+    text-align: center;
+    min-height: 34px;
     padding: 10px 8px 5px;
     font-size: 12px;
     font-weight: 600;
@@ -3943,6 +3959,8 @@ summary:focus-visible,
     overflow: visible;
 }
 #integration-mail_folder {
+    cursor: pointer;
+    text-overflow: ellipsis;
     padding-right: 2.5rem;
 }
 #mailFolderPicker .bi-chevron-down {
@@ -3980,4 +3998,10 @@ summary:focus-visible,
         top: 0;
         align-self: start;
     }
+}
+
+#unsavedChanges {
+    overflow-wrap: anywhere;
+    max-height: 35dvh;
+    overflow-y: auto;
 }

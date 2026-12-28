@@ -18,6 +18,7 @@ from app.integrations.telegram import (
 from app.notifications.delayed import query_delayed_mail_warnings
 from app.notifications.history import build_outgoing_telegram_message
 from app.notifications.messages import build_delayed_mail_message, due_reminder_message
+from app.notifications.personal import payment_message
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import notification_type, summary
 from app.persistence.database import Session, engine
@@ -138,6 +139,12 @@ def _pending_message(key):
                 db.commit()
                 return None
             message = build_delayed_mail_message(warnings)
+        if key.startswith("payment:"):
+            message = payment_message(db, key)
+            if not message:
+                db.delete(item)
+                db.commit()
+                return None
         if key.startswith("due-reminders:"):
             today = datetime.now(TURKEY_TIMEZONE).date()
             current_key = f"due-reminders:{today.isoformat()}"

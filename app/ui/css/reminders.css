@@ -1,0 +1,199 @@
+#notificationsModal .modal-content {
+    height: min(618px, calc(100dvh - 2 * var(--bs-modal-margin)));
+}
+#notificationsModal .log-tabs {
+    flex: none;
+    margin: 0 24px 18px;
+}
+#notificationsModal .modal-body {
+    min-height: 0;
+    scrollbar-gutter: stable;
+}
+#paymentTitle {
+    height: auto;
+    resize: vertical;
+    min-height: 110px;
+    flex: 1 0 auto;
+}
+#reminderHeading {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-light);
+    margin-bottom: 14px;
+}
+#reminderForm .filter-menu {
+    container-type: inline-size;
+}
+#reminderForm .filter-menu .dropdown-menu {
+    width: 100cqi;
+    min-width: 0;
+}
+.reminder-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: 22px;
+    font-size: 13px;
+}
+.reminder-layout h6 {
+    font-size: 16px;
+    font-weight: 600;
+}
+.reminder-layout small, .reminder-layout summary, .reminder-empty {
+    color: var(--muted);
+    font-size: 12px;
+}
+.reminder-layout small {
+    display: block;
+    margin-top: 5px;
+}
+#reminderForm {
+    border-left: 1px solid var(--border-light);
+    padding-left: 22px;
+    min-width: 0;
+}
+#reminderForm .form-label {
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+.reminder-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+}
+.reminder-pair input {
+    width: 100%;
+    min-width: 0;
+}
+.reminder-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 0;
+    border-top: 1px solid var(--border-light);
+    overflow-wrap: anywhere;
+}
+.reminder-date {
+    display: grid;
+    place-content: center;
+    flex: 0 0 48px;
+    min-height: 54px;
+    text-align: center;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    font-size: 11px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+.reminder-date strong {
+    font-size: 19px;
+    line-height: 1.2;
+}
+.reminder-copy {
+    flex: 1;
+    min-width: 0;
+}
+.reminder-copy small {
+    margin-top: 2px;
+}
+.reminder-row .dropdown-menu {
+    font-size: 13px;
+    background: var(--card);
+    border-color: var(--border);
+}
+.reminder-row .dropdown-item {
+    color: var(--text);
+    padding: 8px 14px;
+}
+.reminder-row .dropdown-item:is(:hover, :focus) {
+    background: var(--hover);
+}
+#paidPayments summary, .reminder-empty {
+    border-top: 1px solid var(--border-light);
+    padding-block: 16px;
+}
+#reminderFeedback:empty {
+    display: none;
+}
+#paymentNotices .reminder-row:first-child {
+    border-top: none;
+}
+#paymentNotices .reminder-row {
+    font-size: 14px;
+}
+#paymentNotices small {
+    display: block;
+    color: var(--muted);
+}
+#paymentNotices .unread {
+    color: var(--primary);
+}
+@media (min-width: 820px) {
+    #notificationsModal .modal-body,
+    #reminderPane.active,
+    #reminderForm,
+    #reminderFields:not([hidden]) {
+        display: flex;
+        flex-direction: column;
+    }
+    #reminderPane.active,
+    .reminder-layout,
+    #reminderFields {
+        flex: 1 0 auto;
+    }
+    .reminder-agenda {
+        max-height: min(450px, calc(100dvh - 225px));
+        overflow-y: auto;
+        padding-right: 6px;
+    }
+}
+@media (max-width: 819.98px) {
+    .reminder-layout {
+        display: flex;
+        flex-direction: column-reverse;
+    }
+    #reminderForm {
+        border-left: none;
+        padding-left: 0;
+    }
+}
+@media (max-width: 760px) {
+    #notificationsModal .log-tabs {
+        margin: 0 14px 12px;
+    }
+}
+@media (max-width: 419.98px) {
+    .reminder-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+#reminderForm .parameter-time-control {
+    width: 100%;
+    padding-inline-end: var(--field-padding);
+}
+#reminderForm .parameter-time-control i,
+.reminder-date-input > i {
+    color: var(--muted);
+}
+.reminder-date-input > i {
+    position: absolute;
+    inset-inline-end: var(--field-padding);
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+.reminder-date-input input.form-control {
+    cursor: pointer;
+    padding-inline-end: 35px;
+}
+.reminder-date-input:has(input:disabled) {
+    opacity: 0.55;
+    background: var(--hover);
+}
+.reminder-date-input input:disabled {
+    cursor: not-allowed;
+}
+.reminder-date-input .review-calendar button:disabled {
+    opacity: 0.35;
+    background: none;
+}

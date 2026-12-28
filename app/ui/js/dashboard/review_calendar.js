@@ -27,20 +27,34 @@ export function setupCalendar(input, form) {
         }),
     });
     let cursor;
+    const bound = value => value ? parseDate(value.split("-").reverse().join(".")) : null;
+    const todayDate = () => bound(input.dataset.today) || new Date();
+    const clamp = date => {
+        const min = bound(input.min), max = bound(input.max);
+        if (min && date < min) return min;
+        if (max && date > max) return max;
+        return date;
+    };
 
     function render() {
+        cursor = clamp(cursor);
         const year = cursor.getFullYear(),
             month = cursor.getMonth();
-        const today = display(new Date());
+        const today = display(todayDate());
         const first = new Date(year, month, 1);
         const count = new Date(year, month + 1, 0).getDate();
         panel.querySelector("strong").textContent = monthLabel.format(first);
         const days = panel.querySelector(".calendar-days");
+        const min = bound(input.min), max = bound(input.max);
+        panel.querySelector('[data-step="-1"]').disabled = !!min && first <= min;
+        panel.querySelector('[data-step="1"]').disabled = !!max && new Date(year, month, count) >= max;
+        panel.querySelector("[data-today]").disabled = display(clamp(todayDate())) !== today;
         days.replaceChildren();
         for (let day = 1; day <= count; day++) {
             const date = new Date(year, month, day);
             const button = document.createElement("button");
             button.type = "button";
+            button.disabled = !!((min && date < min) || (max && date > max));
             button.dataset.day = day;
             button.textContent = day;
             button.tabIndex = day === cursor.getDate() ? 0 : -1;
@@ -71,7 +85,7 @@ export function setupCalendar(input, form) {
                 '<div class="calendar-days"></div>' +
                 '<div class="calendar-actions"><button type="button" data-clear>Temizle</button><button type="button" data-today>Bugün</button></div>';
         }
-        cursor = parseDate(input.value) || parseDate(form?.elements.statement_date?.value) || new Date();
+        cursor = parseDate(input.value) || parseDate(form?.elements.statement_date?.value) || todayDate();
         if (
             !input.value &&
             input.name === "next_statement_date" &&
@@ -92,7 +106,7 @@ export function setupCalendar(input, form) {
             cursor.setDate(Number(button.dataset.day));
             select(display(cursor));
         } else if (button.hasAttribute("data-clear")) select("");
-        else if (button.hasAttribute("data-today")) select(display(new Date()));
+        else if (button.hasAttribute("data-today")) select(display(todayDate()));
     });
     panel.addEventListener("keydown", (event) => {
         if (!event.target.hasAttribute("data-day")) return;

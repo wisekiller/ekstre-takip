@@ -5,7 +5,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import func, select
 
 from app.persistence.database import Session, engine
-from app.persistence.models import DashboardNotification, ScanHistory, Statement, TelegramMessage
+from app.persistence.models import (
+    DashboardNotification,
+    PaymentReminder,
+    ScanHistory,
+    Statement,
+    TelegramMessage,
+)
 from app.statements.validation import format_datetime_display, safe_json_list
 
 
@@ -144,8 +150,14 @@ def notification_page(session, offset=0, limit=10):
 
 
 def unread_notification_total(session):
-    return session.exec(
-        select(func.count(func.distinct(DashboardNotification.scan_id)))
-        .select_from(DashboardNotification)
-        .where(DashboardNotification.read_at.is_(None))
+    reminders = session.exec(
+        select(func.count()).select_from(PaymentReminder).where(PaymentReminder.unread.is_(True))
     ).one()
+    return (
+        reminders
+        + session.exec(
+            select(func.count(func.distinct(DashboardNotification.scan_id)))
+            .select_from(DashboardNotification)
+            .where(DashboardNotification.read_at.is_(None))
+        ).one()
+    )

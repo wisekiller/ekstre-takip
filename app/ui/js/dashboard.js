@@ -1,11 +1,11 @@
 import { initializeModalFocus } from "./dashboard/modals.js?v=20261225-16";
 import { initializeReviewForms } from "./dashboard/review.js?v=130";
 import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
-import { initializeHistory } from "./dashboard/history.js?v=20261225-10";
+import { initializeHistory } from "./dashboard/history.js?v=132c";
 import { initializeLogs } from "./dashboard/logs.js?v=20261225-10";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=132";
-import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=130";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=132c";
+import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=132c";
 import {
     ACTIVE_JOB_STORAGE_KEY,
     appendElapsedTime,
@@ -19,7 +19,7 @@ import {
     waitForJob,
 } from "./dashboard/jobs.js?v=130";
 import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=131";
+import { initializeSettings } from "./dashboard/settings.js?v=132c";
 import {
     initializeSearch,
     paymentTooltip,
@@ -79,7 +79,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     let dashboardState = document.querySelector('meta[name="dashboard-state"]')?.content || "";
     let updatingPayment = false;
-    async function changePayment(form, paid, expected, undo = false) {
+    async function changePayment(form, paid, expected) {
         if (updatingPayment) return showSettingsToast("Önceki ödeme işlemi sürüyor. Lütfen tekrar deneyin.", "danger");
         if (!expected || expected !== dashboardState)
             return showSettingsToast("Kayıtlar değişti. Lütfen sayfayı yenileyin.", "danger");
@@ -101,8 +101,7 @@ document.addEventListener("DOMContentLoaded", () => {
             icon.className = paid ? "bi bi-check-circle-fill" : "bi bi-exclamation-triangle-fill";
             const label = paid ? "Ödendi" : "Ödenmedi";
             button.replaceChildren(icon, label);
-            showSettingsToast(undo ? "Ödeme durumu geri alındı." : form.dataset.label + " · " + label + ". İşaretleme ödeme tutarını değiştirmez.",
-                "success", undo ? null : () => changePayment(form, !paid, result.signature, true));
+            showSettingsToast(form.dataset.label + " · " + label);
         } catch (error) {
             showSettingsToast(error.message, "danger");
         } finally {

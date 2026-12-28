@@ -1,24 +1,24 @@
-#activityLogModal .modal-dialog {
+:is(#activityLogModal, #notificationsModal) .modal-dialog {
     max-width: 920px;
 }
-#activityLogModal .modal-body {
+:is(#activityLogModal, #notificationsModal) .modal-body {
     padding: 0 24px 15px;
 }
-#activityLogModal .modal-header {
+:is(#activityLogModal, #notificationsModal) .modal-header {
     padding: 19px 24px;
 }
-#activityLogModal .modal-content {
+:is(#activityLogModal, #notificationsModal) .modal-content {
     font-size: 13px;
     color: var(--text);
 }
-#activityLogModal .log-tabs {
+:is(#activityLogModal, #notificationsModal) .log-tabs {
     display: flex;
     align-items: center;
     gap: 26px;
     margin-bottom: 18px;
     border-bottom: 1px solid var(--border-light);
 }
-#activityLogModal .log-tabs > button,
+:is(#activityLogModal, #notificationsModal) .log-tabs > button,
 #activityLogModal .tool,
 #activityLogModal .pager {
     display: inline-flex;
@@ -30,17 +30,14 @@
     border: 0;
     font-weight: 600;
 }
-#activityLogModal .log-tabs > button {
+:is(#activityLogModal, #notificationsModal) .log-tabs > button {
     height: 51px;
     padding: 0 3px;
     border-bottom: 2px solid transparent;
 }
-#activityLogModal .log-tabs > button.on {
+:is(#activityLogModal, #notificationsModal) .log-tabs > button:is(.on, .active) {
     border-color: var(--primary);
     color: var(--primary);
-}
-#activityLogModal .log-tabs > button i {
-    font-size: 15px;
 }
 #activityLogModal .tool {
     font-size: 12px;
@@ -307,19 +304,19 @@
     color: var(--muted);
 }
 #activityLogModal .pager:hover,
-#activityLogModal .log-tabs > button:hover {
+:is(#activityLogModal, #notificationsModal) .log-tabs > button:hover {
     color: var(--text);
 }
 @media (max-width: 760px) {
-    #activityLogModal .modal-body {
+    :is(#activityLogModal, #notificationsModal) .modal-body {
         padding: 0 14px 14px;
     }
-    #activityLogModal .log-tabs {
+    :is(#activityLogModal, #notificationsModal) .log-tabs {
         gap: 0 16px;
         flex-wrap: wrap;
         margin-bottom: 12px;
     }
-    #activityLogModal .log-tabs > button {
+    :is(#activityLogModal, #notificationsModal) .log-tabs > button {
         font-size: 12px;
         gap: 5px;
     }

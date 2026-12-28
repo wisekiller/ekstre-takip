@@ -1,6 +1,7 @@
 import { apiRequest } from "../api.js?v=20261225-10";
 import { setListMessage } from "./feedback.js?v=20261225-10";
 import { formatDateDisplay, reviewLast, missingBankName, reviewLabel } from "./jobs.js?v=20261225-10";
+import { initializeReminders } from "./reminders.js?v=3";
 
 export function initializeHistory() {
     function createMoreButton(handler) {
@@ -169,6 +170,7 @@ export function initializeHistory() {
     };
     window.setInterval(refreshNotificationBadge, 60000);
     if (notificationsModal) {
+        initializeReminders(notificationsModal, refreshNotificationBadge);
         let offset = 0;
         notificationsModal.addEventListener("show.bs.modal", async () => {
             offset = 0;

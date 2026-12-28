@@ -50,6 +50,7 @@ from app.jobs.status import ACTIVE
 from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
 from app.notifications.delayed import query_delayed_mail_warnings
 from app.notifications.outbox import flush_outbox
+from app.notifications.personal import run_personal_reminders
 from app.notifications.reminders import (
     notify_mail_scan_error,
     run_delayed_mail_notifications,
@@ -223,6 +224,23 @@ def _automatic_mail_schedule_key(now, configured_scan_time):
     return f"mail:{now.date().isoformat()}:{configured_scan_time.strftime('%H%M')}"
 
 
+def _run_reminders(now):
+    try:
+        run_personal_reminders(now)
+    except Exception:
+        logging.getLogger(__name__).exception("Kişisel hatırlatmalar işlenemedi.")
+    try:
+        run_due_date_notifications()
+    except Exception:
+        logging.getLogger(__name__).exception("Ödeme bildirimi bakımı başarısız oldu.")
+    try:
+        with account_session() as db:
+            delayed_warnings = query_delayed_mail_warnings(db)
+        run_delayed_mail_notifications(delayed_warnings)
+    except Exception:
+        logging.getLogger(__name__).exception("Geciken ekstre bildirimi bakımı başarısız oldu.")
+
+
 def maintenance_tick(app: FastAPI):
     with file_lock("maintenance", blocking=False) as acquired:
         if not acquired:
@@ -232,16 +250,7 @@ def maintenance_tick(app: FastAPI):
             recover_interrupted_mail_scans()
         except Exception:
             logging.getLogger(__name__).exception("Kesilen mail taraması kurtarılamadı.")
-        try:
-            run_due_date_notifications()
-        except Exception:
-            logging.getLogger(__name__).exception("Ödeme bildirimi bakımı başarısız oldu.")
-        try:
-            with account_session() as db:
-                delayed_warnings = query_delayed_mail_warnings(db)
-            run_delayed_mail_notifications(delayed_warnings)
-        except Exception:
-            logging.getLogger(__name__).exception("Geciken ekstre bildirimi bakımı başarısız oldu.")
+        _run_reminders(now)
         configured_scan_time = account_clock("MAIL_SCAN_TIME")
         key = _automatic_mail_schedule_key(now, configured_scan_time)
         try:

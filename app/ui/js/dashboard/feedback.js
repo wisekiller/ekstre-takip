@@ -1,4 +1,4 @@
-import { showToast } from "../toast.js?v=130";
+import { showToast } from "../toast.js?v=132c";
 
 function showAppFeedback(message, title = "İşlem tamamlanamadı", type = "error") {
     const modalElement = document.getElementById("appFeedbackModal");
@@ -53,8 +53,8 @@ function setListMessage(container, message, loading = false, type = "neutral") {
     container.appendChild(row);
 }
 
-function showSettingsToast(message, type, undo) {
-    showToast("settings", message, type, undo);
+function showSettingsToast(message, type) {
+    showToast("settings", message, type);
 }
 
 export { setButtonLoading, setListMessage, showAppFeedback, showSettingsToast };

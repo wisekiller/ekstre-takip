@@ -2,7 +2,7 @@ import { initializeManagedUsers } from "./managed_users.js?v=130";
 import { apiRequest } from "../api.js?v=20261225-10";
 import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
 
-import { registerDraft } from "./drafts.js?v=130";
+import { registerDraft } from "./drafts.js?v=132b";
 
 export function initializeAccountSettings(preferences) {
     const integrationForm = document.getElementById("personalIntegrationsForm");
@@ -34,8 +34,7 @@ export function initializeAccountSettings(preferences) {
         if (!picker) return;
         bootstrap.Dropdown.getInstance(mailFolder)?.hide();
         picker.hidden = !names;
-        if (!names && !mailFolder.validity.valid) mailFolder.value = saved?.mail_folder ?? "";
-        mailFolder.setCustomValidity("");
+        if (!names && saved) mailFolder.value = saved.mail_folder ?? "";
         folders.replaceChildren(...(names || []).map(name => {
             const item = document.createElement("button");
             item.type = "button";
@@ -46,7 +45,7 @@ export function initializeAccountSettings(preferences) {
         if (names && !names.length) {
             const note = document.createElement("div");
             note.className = "dropdown-item-text small text-body-secondary";
-            note.textContent = "Klasör listesi alınamadı. Klasör adını elle girebilirsiniz.";
+            note.textContent = "Klasör listesi alınamadı. Bağlantıyı tekrar test edin.";
             folders.append(note);
         }
     }
@@ -163,7 +162,7 @@ export function initializeAccountSettings(preferences) {
             mailPassword.setCustomValidity(
                 mailPassword.value && !mailPassword.value.trim() ? "Uygulama parolasını girin." : "",
             );
-            mailFolder.setCustomValidity(mailFolder.value.trim() ? "" : "Gmail klasörünü boş bırakmayın.");
+
         }
         save.disabled = saving || telegramIncomplete || !integrationForm.checkValidity() || !dirty();
     }
@@ -267,13 +266,17 @@ export function initializeAccountSettings(preferences) {
         .forEach((tab) => {
             tab.addEventListener("click", hideSecrets);
         });
-    const dirty = () => {
-        if (!saved) return false;
+    function changedFields() {
+        if (!saved) return [];
         const { values, secrets } = readSettings();
-        return (telegramSwitch.checked && preferences.dirty()) ||
-            Object.keys(values).some(key => values[key] !== saved[key]) || Object.keys(secrets).length > 0;
-    };
-    registerDraft("integrations", { dirty, save: saveSettings, discard() {
+        const labels = { mail_enabled: "Gmail entegrasyonu", telegram_enabled: "Telegram entegrasyonu" };
+        const fields = [...Object.keys(values).filter(key => values[key] !== saved[key]), ...Object.keys(secrets)];
+        const changes = fields.map(key => labels[key] || integrationForm.elements[key].labels[0].textContent.trim());
+        if (telegramSwitch.checked) changes.push(...preferences.changes());
+        return changes;
+    }
+    const dirty = () => changedFields().length > 0;
+    registerDraft("integrations", { dirty, changes: changedFields, save: saveSettings, discard() {
         preferences.discard();
         for (const item of checks.values()) item.reset();
         renderIntegrations(snapshot);

@@ -1,4 +1,4 @@
-import { showToast } from "./toast.js?v=20261225-10";
+import { showToast } from "./toast.js?v=132c";
 import { APP_FLASH_STORAGE_KEY as flashStorageKey } from "./dashboard/navigation.js?v=20261225-10";
 
 const $ = (id) => document.getElementById(id);

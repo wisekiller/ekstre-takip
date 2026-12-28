@@ -126,6 +126,7 @@ def file_detail(kind, size):
 
 def notification_type(key):
     return {
+        "payment": "Kişisel ödeme hatırlatması",
         "due-reminders": "Ödeme hatırlatması",
         "delayed-mail-daily": "Beklenen ekstre",
         "mail-scan-error": "Mail tarama hatası",

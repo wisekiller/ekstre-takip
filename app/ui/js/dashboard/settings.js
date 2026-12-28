@@ -1,3 +1,4 @@
+import { setupTimePicker } from "./time_picker.js?v=1";
 import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
 import { configureNestedModal } from "./modals.js?v=20261225-16";
 import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
@@ -14,7 +15,7 @@ import {
 } from "./feedback.js?v=130";
 import { APP_FLASH_STORAGE_KEY } from "./navigation.js?v=20261225-10";
 
-import { registerDraft, guardSettings } from "./drafts.js?v=130";
+import { registerDraft, guardSettings } from "./drafts.js?v=132b";
 
 import { money } from "../money.js?v=20261225-10";
 
@@ -83,7 +84,9 @@ function initializeVersionPanel(modal) {
         const current = ++request;
         link.hidden = true;
         status.className = "text-body-secondary";
-        status.textContent = "Sürüm kontrol ediliyor…";
+        const spinner = element("span", "spinner-border spinner-border-sm");
+        spinner.setAttribute("aria-hidden", "true");
+        status.replaceChildren(spinner, element("span", "visually-hidden", "Sürüm kontrol ediliyor"));
         try {
             const data = await apiRequest("/settings/version", { method: "POST", cache: "no-store" });
             if (current !== request) return;
@@ -185,8 +188,14 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const days = () =>
         Array.from(reminders.querySelectorAll("input:checked"), (input) => Number(input.value));
     let savedDays = days();
-    const telegramDirty = () => telegramChatEnabledSetting.checked !== savedTelegramChatEnabled ||
-        telegramNotificationsEnabledSetting.checked !== savedTelegramNotificationsEnabled || String(days()) !== String(savedDays);
+    function telegramChanges() {
+        const changes = [];
+        if (telegramChatEnabledSetting.checked !== savedTelegramChatEnabled) changes.push("Telegram sohbet balonu");
+        if (telegramNotificationsEnabledSetting.checked !== savedTelegramNotificationsEnabled) changes.push("Telegram gönderim izni");
+        if (String(days()) !== String(savedDays)) changes.push("Ödeme hatırlatma günleri");
+        return changes;
+    }
+    const telegramDirty = () => telegramChanges().length > 0;
     const updateReminderControls = () => {
         reminders.disabled = !telegramNotificationsEnabledSetting.checked;
     };
@@ -557,21 +566,10 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         DUE_REMINDER_TIME: "due_reminder_time",
         DELAYED_MAIL_NOTIFICATION_TIME: "delayed_mail_notification_time",
     };
-    const closeParameterTimePickers = (except) =>
-        document.querySelectorAll(".parameter-time-panel").forEach((panel) => {
-            if (panel !== except) {
-                panel.hidden = true;
-                panel.parentElement
-                    ?.querySelector(".parameter-time-control")
-                    ?.setAttribute("aria-expanded", "false");
-            }
-        });
-    document.addEventListener("pointerdown", (event) => {
-        if (!event.target.closest(".parameter-time-control-wrap")) closeParameterTimePickers();
-    });
-    const timesChanged = () => Array.from(
-            editableParameterList?.querySelectorAll("[data-parameter-key]") || [],
-    ).some((input) => input.value !== savedParameterValues[input.dataset.parameterKey]);
+    const changedTimes = () => Array.from(
+        editableParameterList?.querySelectorAll("[data-parameter-key]") || [],
+    ).filter(input => input.value !== savedParameterValues[input.dataset.parameterKey]);
+    const timesChanged = () => changedTimes().length > 0;
     const updateParameterSaveButton = () => {
         saveParameterSettingsBtn.disabled = !timesChanged();
     };
@@ -583,6 +581,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     };
     let features = JSON.parse(document.body.dataset.features || "{}");
     const renderParameterSettings = (data) => {
+        for (const input of editableParameterList.querySelectorAll("[data-parameter-key]")) {
+            bootstrap.Dropdown.getInstance(input)?.dispose();
+        }
         editableParameterList.replaceChildren();
         savedParameterValues = {};
         parameterSnapshot = data;
@@ -615,60 +616,10 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             input.className = "parameter-time-control";
             input.value = item.value;
             input.dataset.parameterKey = item.key;
-            input.setAttribute("aria-label", `${item.label}: ${item.value}`);
-            input.setAttribute("aria-expanded", "false");
-            const timeText = document.createElement("span");
-            timeText.textContent = item.value;
-            const clockIcon = document.createElement("i");
-            clockIcon.className = "bi bi-clock";
-            clockIcon.setAttribute("aria-hidden", "true");
-            input.append(timeText, clockIcon);
-            const panel = document.createElement("div");
-            panel.className = "parameter-time-panel";
-            panel.hidden = true;
-            let selectedHour = item.value.split(":")[0];
-            const makeColumn = (limit, type) => {
-                const column = document.createElement("div");
-                column.className = "parameter-time-column";
-                column.setAttribute("aria-label", type === "hour" ? "Saat" : "Dakika");
-                for (let number = 0; number <= limit; number++) {
-                    const value = String(number).padStart(2, "0");
-                    const option = document.createElement("button");
-                    option.type = "button";
-                    option.textContent = value;
-                    option.className = "parameter-time-option";
-                    if ((type === "hour" ? selectedHour : item.value.split(":")[1]) === value)
-                        option.classList.add("selected");
-                    option.addEventListener("click", () => {
-                        column
-                            .querySelectorAll(".selected")
-                            .forEach((item) => item.classList.remove("selected"));
-                        option.classList.add("selected");
-                        if (type === "hour") {
-                            selectedHour = value;
-                            return;
-                        }
-                        input.value = `${selectedHour}:${value}`;
-                        timeText.textContent = input.value;
-                        input.setAttribute("aria-label", `${item.label}: ${input.value}`);
-                        panel.hidden = true;
-                        input.setAttribute("aria-expanded", "false");
-                        updateParameterSaveButton();
-                    });
-                    column.appendChild(option);
-                }
-                return column;
-            };
-            panel.append(makeColumn(23, "hour"), makeColumn(59, "minute"));
-            input.addEventListener("click", () => {
-                const opening = panel.hidden;
-                closeParameterTimePickers(panel);
-                panel.hidden = !opening;
-                input.setAttribute("aria-expanded", String(opening));
-            });
             controlWrap.append(input);
+            setupTimePicker(input, item.label);
+            input.addEventListener("change", updateParameterSaveButton);
             appendDefaultNote(controlWrap, item.default);
-            controlWrap.append(panel);
             row.append(copy, controlWrap);
             editableParameterList.appendChild(row);
         });
@@ -874,6 +825,10 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     guardSettings(settingsModal);
     registerDraft("parameters", {
         dirty: timesChanged,
+        changes: () => changedTimes().map(input => {
+            const label = input.closest(".parameter-row").querySelector("strong").textContent;
+            return label + " (" + savedParameterValues[input.dataset.parameterKey] + " → " + input.value + ")";
+        }),
         save: saveTimes,
         discard: () => renderParameterSettings(parameterSnapshot),
     });
@@ -882,9 +837,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         if (saveParameterSettingsBtn.disabled) return false;
         const inputs = Array.from(editableParameterList.querySelectorAll("[data-parameter-key]"));
         if (inputs.some((input) => !/^\d{2}:\d{2}$/.test(input.value))) return;
-        const changes = inputs.filter(
-            (input) => input.value !== savedParameterValues[input.dataset.parameterKey],
-        );
+        const changes = changedTimes();
         if (!changes.length) return;
         const body = Object.fromEntries(changes.map(input => [parameterFieldNames[input.dataset.parameterKey], input.value]));
         setButtonLoading(saveParameterSettingsBtn, true, "Kaydediliyor...");
@@ -1322,5 +1275,5 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     });
     initializeVersionPanel(settingsModal);
     initializePasswordForm();
-    return { dirty: telegramDirty, save: saveTelegram, discard: resetTelegram };
+    return { dirty: telegramDirty, changes: telegramChanges, save: saveTelegram, discard: resetTelegram };
 }

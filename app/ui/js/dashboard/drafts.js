@@ -19,7 +19,12 @@ export function guardSettings(modal) {
         if (draft?.dirty()) return draft;
         const form = modal.querySelector('[data-settings-panel]:not([hidden]) :is(#changePasswordForm,#managedUserForm):not([hidden])');
         if (form && [...form.querySelectorAll('input:not([type="hidden"])')].some(input => input.value)) {
-            return { discard: () => form.reset() };
+            return {
+                changes: () => [...form.querySelectorAll('input:not([type="hidden"])')]
+                    .filter(input => input.value)
+                    .map(input => input.labels[0]?.textContent.trim() || "Şifre"),
+                discard: () => form.reset(),
+            };
         }
     }
     let pending;
@@ -31,6 +36,11 @@ export function guardSettings(modal) {
         event.stopImmediatePropagation();
         if (pending) return;
         pending = { draft, proceed };
+        dialog.querySelector("#unsavedChanges").replaceChildren(...draft.changes().map(label => {
+            const entry = document.createElement("li");
+            entry.textContent = label;
+            return entry;
+        }));
         save.hidden = !draft.save;
         prompt.show();
     }
