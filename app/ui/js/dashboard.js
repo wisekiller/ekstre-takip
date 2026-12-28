@@ -2,10 +2,10 @@ import { resetOnRelease } from "./dashboard/panel_controls.js?v=142";
 import { initializeModalFocus } from "./dashboard/modals.js?v=140c";
 import { initializeReviewForms } from "./dashboard/review.js?v=130";
 import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
-import { initializeHistory } from "./dashboard/history.js?v=142";
-import { initializeLogs } from "./dashboard/logs.js?v=140a";
+import { initializeHistory } from "./dashboard/history.js?v=143";
+import { initializeLogs } from "./dashboard/logs.js?v=143";
 import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=142";
+import { initializeAccountSettings } from "./dashboard/account_settings.js?v=143";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=132c";
 import {
     ACTIVE_JOB_STORAGE_KEY,
@@ -20,7 +20,7 @@ import {
     waitForJob,
 } from "./dashboard/jobs.js?v=130";
 import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=142";
+import { initializeSettings } from "./dashboard/settings.js?v=143";
 import {
     initializeSearch,
     paymentTooltip,
@@ -660,23 +660,57 @@ function initializeUpload() {
     const progressContainer = document.getElementById("uploadProgress");
     const fileInput = document.getElementById("fileInput");
     const uploadFileName = document.getElementById("uploadFileName");
-    fileInput?.addEventListener("change", () => {
-        if (uploadFileName)
-            uploadFileName.textContent = fileInput.files?.[0]?.name || "Henüz dosya seçilmedi";
-    });
-    uploadModal?.addEventListener("show.bs.modal", async () => {
-        const help = document.getElementById("uploadFileHelp");
-        try {
-            const limits = await apiRequest(
-                "/upload-settings",
-                { method: "GET" },
-                "Yükleme ayarları alınamadı.",
-            );
-            if (help)
-                help.textContent = `Bankanızdan aldığınız PDF ekstreyi buradan sisteme ekleyebilirsiniz. En fazla ${limits.max_upload_mb} MB ve ${limits.pdf_max_pages} sayfa; PDF okuma süresi en fazla ${limits.pdf_timeout_seconds} saniyedir.`;
-        } catch (error) {
-            console.error(error);
+    const dropZone = picker.querySelector(".upload-file-picker");
+    const uploadError = document.getElementById("uploadError");
+    const emptyLabel = uploadFileName.textContent;
+    const limit = Number(dropZone.dataset.limit);
+
+    function resetFile(error = "") {
+        fileInput.value = "";
+        submitBtn.disabled = true;
+        uploadFileName.textContent = emptyLabel;
+        uploadError.textContent = error;
+        uploadError.hidden = !error;
+        dropZone.classList.remove("has-file", "dragging");
+    }
+
+    async function validateFile() {
+        submitBtn.disabled = true;
+        const file = fileInput.files[0];
+        if (!file) return resetFile();
+        if (!/\.pdf$/i.test(file.name) || !["", "application/pdf", "application/octet-stream"].includes(file.type)) {
+            return resetFile("Yalnızca PDF dosyası yükleyebilirsiniz.");
         }
+        if (file.size > limit * 1024 * 1024) return resetFile(`Dosya boyutu ${limit} MB sınırını aşıyor.`);
+        try {
+            const header = await file.slice(0, 1024).text();
+            if (file !== fileInput.files[0]) return;
+            if (!header.trimStart().startsWith("%PDF-")) return resetFile("Geçerli bir PDF dosyası seçin.");
+        } catch {
+            if (file === fileInput.files[0]) resetFile("Dosya okunamadı. Tekrar seçin.");
+            return;
+        }
+        uploadFileName.textContent = file.name;
+        uploadError.hidden = true;
+        uploadError.textContent = "";
+        dropZone.classList.add("has-file");
+        submitBtn.disabled = false;
+    }
+    fileInput.addEventListener("change", validateFile);
+    dropZone.addEventListener("dragover", (event) => {
+        event.preventDefault();
+        if (!fileInput.disabled) dropZone.classList.add("dragging");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragging"));
+    uploadModal.addEventListener("dragover", (event) => event.preventDefault());
+    uploadModal.addEventListener("drop", (event) => {
+        event.preventDefault();
+        dropZone.classList.remove("dragging");
+        if (fileInput.disabled || picker.hidden || !dropZone.contains(event.target)) return;
+        const files = event.dataTransfer.files;
+        if (files.length !== 1) return resetFile("Her seferinde tek bir PDF dosyası bırakın.");
+        fileInput.files = files;
+        validateFile();
     });
     const progressMessages = {
         queuedMessage: "Yükleme sırasını bekliyor...",
@@ -831,7 +865,7 @@ function initializeUpload() {
             fileInput.value = "";
             fileInput.disabled = false;
         }
-        if (uploadFileName) uploadFileName.textContent = "Henüz dosya seçilmedi";
+        resetFile();
         if (picker) picker.hidden = false;
         if (progressContainer) {
             progressContainer.hidden = true;
@@ -839,7 +873,7 @@ function initializeUpload() {
         }
         if (submitBtn) {
             submitBtn.type = "submit";
-            submitBtn.disabled = false;
+            submitBtn.disabled = true;
             submitBtn.style.display = "";
             submitBtn.onclick = null;
             submitBtn.innerHTML = '<i class="bi bi-upload me-1"></i><span>Yükle</span>';

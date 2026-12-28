@@ -174,8 +174,13 @@ export function initializeReminders(modal) {
             Boolean(item.status && !["scheduled", "paused"].includes(item.status));
     }
 
+    const denied = "Telegram yetkiniz yok. Lütfen yöneticinizle görüşün.";
     function editor(item = null, action = "new") {
         if (!state || busy) return;
+        if (state.can_telegram === false) {
+            showSettingsToast(denied, "danger");
+            return;
+        }
         ++loadId;
         if (action === "edit" && isExpired(item)) {
             showDay(activeDay);
@@ -329,7 +334,7 @@ export function initializeReminders(modal) {
             }
         }
         for (const group of entries.values()) group.sort((a, b) => a.clock.localeCompare(b.clock));
-        get("agendaHint").textContent = result.telegram
+        get("agendaHint").textContent = result.can_telegram === false ? denied : result.telegram
             ? "Hatırlatmalar seçtiğiniz gün ve saatte Telegram üzerinden gönderilir."
             : "Hatırlatmaları Telegram’dan almak için Ayarlar → Entegrasyonlar bölümünden Telegram’ı etkinleştirin.";
         timeOffset = Date.parse(result.now.split("+")[0] + "Z") - Date.now();
@@ -356,6 +361,8 @@ export function initializeReminders(modal) {
             if (error.message.startsWith("Geçmiş bir saat")) {
                 warnPastTime(payload.due + "T" + payload.clock);
                 submit.disabled = true;
+            } else if (error.message === denied) {
+                showToast("settings", denied, "danger", get("reminderToasts"));
             } else editorFeedback.textContent = error.message;
         } finally {
             busy = false;

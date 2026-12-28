@@ -5,11 +5,12 @@ import time
 
 import requests
 
-from app.core.account_scope import current_account
+from app.core.account_scope import current_account, feature_allowed
 from app.core.account_settings import integration_settings
 from app.core.config import DEFAULTS, SETTINGS
 from app.core.locking import file_lock
-from app.core.system_log import event
+from app.core.permissions import Feature
+from app.core.system_log import elapsed_ms, event
 from app.persistence.database import Session, engine
 from app.persistence.models import AppSetting
 
@@ -18,6 +19,8 @@ NOTIFICATIONS_DISABLED = "Bu hesap için Telegram bildirimleri kapalı."
 
 
 def telegram_notifications_enabled(db) -> bool:
+    if not feature_allowed(Feature.TELEGRAM):
+        return False
     setting = db.get(AppSetting, "telegram_notifications_enabled")
     return (
         DEFAULTS["TELEGRAM_NOTIFICATIONS_ENABLED"] if setting is None else setting.value == "true"
@@ -42,6 +45,8 @@ def _parse_telegram_payload(data, status_code: int = 200):
 
 
 def _telegram_credentials(settings=None) -> tuple[str, str]:
+    if not feature_allowed(Feature.TELEGRAM):
+        return "", ""
     if settings is None:
         settings = integration_settings()
     if not settings["telegram_enabled"]:
@@ -79,8 +84,10 @@ class TelegramDeliveryUncertain(RuntimeError):
     pass
 
 
-def _post(token, method, *, timeout=30, track_delivery=False, **kwargs):
-    diagnostic = {"operation": method}
+def _post(token, method, *, timeout=30, track_delivery=False, delivery=None, **kwargs):
+    started = time.monotonic()
+    diagnostic = delivery if delivery is not None else {}
+    diagnostic.update(operation=method, timeout_seconds=timeout)
     if method == "setWebhook":
         diagnostic.update(retry_after_seconds=900, state="deferred")
     try:
@@ -93,8 +100,14 @@ def _post(token, method, *, timeout=30, track_delivery=False, **kwargs):
             **kwargs,
         )
     except TelegramDeliveryUncertain as exc:
-        event("uncertain", logging.ERROR, exc=exc, **diagnostic)
+        if delivery is None:
+            event(
+                "uncertain", logging.ERROR, exc=exc, duration_ms=elapsed_ms(started), **diagnostic
+            )
         raise
+    if delivery is not None:
+        return result
+    diagnostic["duration_ms"] = elapsed_ms(started)
     if not result[0]:
         code = "telegram_webhook_failed" if method == "setWebhook" else "send_error"
         event(code, logging.WARNING, **diagnostic)
@@ -158,7 +171,7 @@ def _request_telegram(token, method, *, timeout, track_delivery, diagnostic, **k
         return False, "Telegram geçersiz bir yanıt döndürdü.", None
 
 
-def _send(method, payload, *, files=None, track_delivery=False):
+def _send(method, payload, *, files=None, track_delivery=False, delivery=None):
     with file_lock("telegram-send"):
         with Session(engine) as db:
             if not telegram_notifications_enabled(db):
@@ -169,13 +182,20 @@ def _send(method, payload, *, files=None, track_delivery=False):
         payload["chat_id"] = chat_id
         if files:
             return _post(token, method, data=payload, files=files)
-        return _post(token, method, timeout=10, track_delivery=track_delivery, json=payload)
+        return _post(
+            token,
+            method,
+            timeout=10,
+            track_delivery=track_delivery,
+            delivery=delivery,
+            json=payload,
+        )
 
 
 def send_telegram_message_detailed(
-    message: str, *, track_delivery=False
+    message: str, *, track_delivery=False, delivery=None
 ) -> tuple[bool, str | None, dict | None]:
-    return _send("sendMessage", {"text": message}, track_delivery=track_delivery)
+    return _send("sendMessage", {"text": message}, track_delivery=track_delivery, delivery=delivery)
 
 
 def send_telegram_file(

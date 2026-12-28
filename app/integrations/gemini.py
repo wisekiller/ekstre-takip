@@ -7,7 +7,7 @@ import requests
 
 from app.core.account_settings import gemini_service_key
 from app.core.config import SETTINGS
-from app.core.system_log import event
+from app.core.system_log import JOB, RETRY_DIAGNOSTIC, elapsed_ms, event
 from app.statements.validation import extract_labeled_total_debt_details
 
 GEMINI_MODEL = SETTINGS.gemini_model
@@ -304,6 +304,7 @@ def _request(payload, max_retries, cancel_event):
         if cancel_event and cancel_event.is_set():
             raise GeminiCancelledError("İşlem kullanıcı tarafından iptal edildi.")
         response = None
+        started = time.monotonic()
         try:
             response = requests.post(
                 GEMINI_URL,
@@ -321,10 +322,16 @@ def _request(payload, max_retries, cancel_event):
             retry = _retry_reason(response, attempt, max_retries)
             if not retry:
                 result = _parse_response(response)
-                event("analysis", attempt=attempt, maximum=max_retries)
+                event(
+                    "analysis",
+                    operation="generateContent",
+                    duration_ms=elapsed_ms(started),
+                    api_attempt=attempt,
+                    api_maximum=max_retries,
+                )
                 return result
             last_failure_kind, last_error = retry
-            _retry_event(last_failure_kind, attempt, max_retries, response)
+            _retry_event(last_failure_kind, attempt, max_retries, response, started)
             if attempt < max_retries:
                 _wait_before_retry(cancel_event, 3 * attempt)
             continue
@@ -334,19 +341,20 @@ def _request(payload, max_retries, cancel_event):
                 "permanent",
                 logging.ERROR,
                 exc=exc,
-                attempt=attempt,
-                maximum=max_retries,
+                duration_ms=elapsed_ms(started),
+                api_attempt=attempt,
+                api_maximum=max_retries,
                 operation="generateContent",
                 http_status=getattr(response, "status_code", None),
                 state="error",
             )
             raise
         except requests.exceptions.RequestException as e:
-            _retry_event("transient", attempt, max_retries, response, e)
+            _retry_event("transient", attempt, max_retries, response, started, e)
             last_failure_kind = "transient"
             last_error = type(e).__name__
         except (IndexError, KeyError, TypeError, ValueError, AttributeError) as e:
-            _retry_event("response", attempt, max_retries, response, e)
+            _retry_event("response", attempt, max_retries, response, started, e)
             last_failure_kind = "response"
             last_error = type(e).__name__
         if attempt < max_retries:
@@ -355,19 +363,31 @@ def _request(payload, max_retries, cancel_event):
     raise _request_error(last_failure_kind, last_error, max_retries)
 
 
-def _retry_event(kind, attempt, maximum, response, exc=None):
+def _retry_event(kind, attempt, maximum, response, started, exc=None):
     retry = attempt < maximum
+    fields = {
+        "operation": "generateContent",
+        "http_status": getattr(response, "status_code", None),
+        "reason": "quota" if kind == "quota" else None,
+        "api_attempt": attempt,
+        "api_maximum": maximum,
+        "timeout_seconds": SETTINGS.gemini_timeout_seconds,
+    }
+    if not retry and JOB.get() and kind in ("quota", "transient"):
+        # The worker knows whether a further job attempt will actually be scheduled.
+        fields["api_duration_ms"] = elapsed_ms(started)
+        if exc:
+            fields["reason"] = type(exc).__name__
+        RETRY_DIAGNOSTIC.set(fields)
+        return
     event(
         kind,
         logging.WARNING if retry else logging.ERROR,
-        operation="generateContent",
-        http_status=getattr(response, "status_code", None),
-        reason="quota" if kind == "quota" else None,
         retry_after_seconds=(2 if exc else 3) * attempt if retry else None,
-        attempt=attempt,
-        maximum=maximum,
         state="deferred" if retry else "error",
+        duration_ms=elapsed_ms(started),
         exc=exc,
+        **fields,
     )
 
 

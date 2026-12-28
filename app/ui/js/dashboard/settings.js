@@ -4,7 +4,7 @@ import { configureNestedModal } from "./modals.js?v=20261225-16";
 import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=142";
 import { initializePasswordForm } from "./password.js?v=130";
 import { initializeSecurity } from "./security.js?v=140a";
-import { initializeStatistics } from "./statistics.js?v=20261225-10";
+import { initializeStatistics } from "./statistics.js?v=143";
 import { initializeBanks, bankImage } from "./banks.js?v=130";
 import { apiRequest } from "../api.js?v=20261225-10";
 import {
@@ -186,9 +186,10 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     let savedTelegramNotificationsEnabled = Boolean(telegramNotificationsEnabledSetting?.checked);
     const reminders = document.getElementById("reminderDays");
     const days = () =>
-        Array.from(reminders.querySelectorAll("input:checked"), (input) => Number(input.value));
+        Array.from(reminders?.querySelectorAll("input:checked") || [], (input) => Number(input.value));
     let savedDays = days();
     function telegramChanges() {
+        if (!reminders) return [];
         const changes = [];
         if (telegramChatEnabledSetting.checked !== savedTelegramChatEnabled) changes.push("Telegram sohbet balonu");
         if (telegramNotificationsEnabledSetting.checked !== savedTelegramNotificationsEnabled) changes.push("Telegram gönderim izni");
@@ -197,7 +198,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     }
     const telegramDirty = () => telegramChanges().length > 0;
     const updateReminderControls = () => {
-        reminders.disabled = !telegramNotificationsEnabledSetting.checked;
+        if (reminders) reminders.disabled = !telegramNotificationsEnabledSetting.checked;
     };
     let parameterSettingsLoaded = false;
     let savedParameterValues = {};
@@ -593,9 +594,10 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         saveParameterSettingsBtn.parentElement.classList.toggle("d-none", !editable.length);
         if (!editable.length) {
             const note = document.createElement("p");
-            note.className = "settings-gmail-notice mb-3";
-            note.textContent =
-                "Otomatik tarama veya Telegram bildirimleri etkin olduğunda ilgili saatleri burada düzenleyebilirsiniz.";
+            note.className = "settings-empty-note";
+            note.textContent = features.can_schedule === false
+                ? "Görüntüleme yetkiniz yok. Lütfen yöneticinizle görüşün."
+                : "Saat ayarları için kullanabileceğiniz bir entegrasyonu etkinleştirin.";
             editableParameterList.append(note);
         }
         editable.forEach((item) => {
@@ -764,6 +766,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     });
     applyFeatures(features);
     const resetTelegram = () => {
+        if (!reminders) return;
         if (telegramChatEnabledSetting) telegramChatEnabledSetting.checked = savedTelegramChatEnabled;
         if (telegramNotificationsEnabledSetting)
             telegramNotificationsEnabledSetting.checked = savedTelegramNotificationsEnabled;

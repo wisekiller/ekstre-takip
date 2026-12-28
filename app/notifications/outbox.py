@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import time
 from datetime import datetime
@@ -8,7 +9,7 @@ from sqlmodel import select
 
 from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock
-from app.core.system_log import event
+from app.core.system_log import elapsed_ms, event
 from app.integrations.telegram import (
     TelegramDeliveryUncertain,
     send_telegram_message_detailed,
@@ -157,12 +158,13 @@ def _pending_message(key):
         return message
 
 
-def _record_delivery(key, success, error, result, message):
+def _record_delivery(key, success, error, result, message, diagnostic):
     activity = None
     with file_lock("notification-outbox"), Session(engine) as db:
         item = db.get(NotificationOutbox, key)
         if not item:
             return None
+        diagnostic.update(attempt=item.attempts + 1, maximum=MAX_ATTEMPTS)
         if success:
             if not db.get(TelegramNotification, key):
                 db.add(TelegramNotification(notification_key=key, statement_id=item.statement_id))
@@ -192,17 +194,15 @@ def _record_delivery(key, success, error, result, message):
                 item.next_attempt = time.time() + RETRY_SECONDS
             db.add(item)
             retry = item.status == "pending"
-            event(
-                "delivery",
-                logging.WARNING if retry else logging.ERROR,
-                operation="notification",
-                attempt=item.attempts,
-                maximum=MAX_ATTEMPTS,
+            diagnostic.update(
                 state="deferred" if retry else "error",
                 retry_after_seconds=RETRY_SECONDS if retry else None,
-                reason="delivery",
             )
         db.commit()
+    if success:
+        event("sent", state="done", **diagnostic)
+    else:
+        event("delivery", logging.WARNING if retry else logging.ERROR, **diagnostic)
     return activity
 
 
@@ -211,22 +211,32 @@ def _deliver(key):
     if message is None:
         return
 
+    started = time.monotonic()
+    diagnostic = {
+        "delivery_id": hashlib.sha256(key.encode()).hexdigest()[:16],
+        "operation": "sendMessage",
+    }
     try:
-        success, error, result = send_telegram_message_detailed(message, track_delivery=True)
+        success, error, result = send_telegram_message_detailed(
+            message, track_delivery=True, delivery=diagnostic
+        )
     except TelegramDeliveryUncertain as exc:
         with file_lock("notification-outbox"), Session(engine) as db:
             item = db.get(NotificationOutbox, key)
             if item:
                 item.status = "uncertain"
-                item.message = message
                 item.attempts += 1
+                diagnostic["attempt"] = item.attempts
                 item.last_error = str(exc)
                 item.failed_at = time.time()
                 item.locked_until = 0
                 db.commit()
+        diagnostic.pop("exc", None)
+        event("uncertain", logging.ERROR, exc=exc, duration_ms=elapsed_ms(started), **diagnostic)
         return
 
-    activity = _record_delivery(key, success, error, result, message)
+    diagnostic["duration_ms"] = elapsed_ms(started)
+    activity = _record_delivery(key, success, error, result, message, diagnostic)
     if activity:
         # Teslim tekilliğini _record_delivery içinde bildirim anahtarı belirler.
         log_application_activity(*activity, username="Sistem")

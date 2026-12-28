@@ -279,11 +279,40 @@ def _rows(chunk):
         end = index
 
 
+def _archived_copies(files, start, end):
+    # A crash between ZIP replacement and source cleanup may leave both copies.
+    parts = {
+        p.name: p
+        for p in files
+        if PART.fullmatch(p.name)
+        and p.name.startswith("application.")
+        and _within(_age(p)[0], start, end)
+    }
+    months = {_age(p)[0][:7] for p in parts.values()}
+    duplicates = set()
+    for path in files:
+        if path.suffix != ".zip" or path.stem not in months:
+            continue
+        with ZipFile(_safe(path)) as archive:
+            for info, _ in _members(archive):
+                item = parts.get(info.filename)
+                if item and item.stat().st_size == info.file_size:
+                    with suppress(OSError):
+                        _check_source(archive, item)
+                        duplicates.add(item)
+    return duplicates
+
+
 def records(start, end):
     # errors.log, application.log içindeki hataların ikinci kopyasıdır.
     with file_lock("log-files"):
         files = _inventory()
-    candidates = [p for p in files if p.name.startswith("application.") or p.suffix == ".zip"]
+        duplicates = _archived_copies(files, start, end)
+    candidates = [
+        p
+        for p in files
+        if p not in duplicates and (p.name.startswith("application.") or p.suffix == ".zip")
+    ]
     for path in sorted(
         candidates, key=lambda p: ("9999", 0) if p.name in ACTIVE else _age(p), reverse=True
     ):

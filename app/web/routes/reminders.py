@@ -6,7 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import select
 
+from app.core.account_scope import feature_allowed
 from app.core.locking import file_lock
+from app.core.permissions import Feature
 from app.integrations.telegram import telegram_is_configured, telegram_notifications_enabled
 from app.notifications.personal import ONE_DAY, local_now, occurs, planned_time, schedules
 from app.persistence.database import Session
@@ -18,10 +20,10 @@ from app.persistence.models import (
     TelegramNotification,
 )
 from app.statements.validation import statement_needs_review
-from app.web.dependencies import require_api_login, require_csrf
+from app.web.dependencies import require_api_login, require_csrf, require_telegram
 
 router = APIRouter(prefix="/reminders", dependencies=[Depends(require_api_login)])
-protected = [Depends(require_csrf)]
+protected = [Depends(require_csrf), Depends(require_telegram)]
 
 
 class ReminderInput(BaseModel):
@@ -129,6 +131,7 @@ def listing(month: str | None = None):
         return {
             "items": items,
             "statements": _deadlines(db, first, last),
+            "can_telegram": feature_allowed(Feature.TELEGRAM),
             "telegram": telegram_is_configured() and telegram_notifications_enabled(db),
             "now": now.isoformat(timespec="seconds"),
         }

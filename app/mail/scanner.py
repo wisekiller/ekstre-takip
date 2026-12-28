@@ -11,7 +11,7 @@ from sqlmodel import select
 from app.core.account_scope import account_uploads_dir
 from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock, release_file_lock, try_file_lock
-from app.core.system_log import event
+from app.core.system_log import JOB, elapsed_ms, event
 from app.integrations.telegram import (
     telegram_is_configured,
     telegram_notifications_enabled,
@@ -153,6 +153,7 @@ class _ScanNotifications:
 
 
 def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
+    started = time.monotonic()
     added_items = []
     result_items = []
     scan_id = _start_scan(scan_type, scan_id, cancel_event)
@@ -198,8 +199,17 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     except Exception as exc:
         item_errors = []
         _collect_scan_errors(added_items, result_items, item_errors)
-        if not isinstance(exc, JobCancelledError):
-            event("mail_error", logging.ERROR, exc=exc, operation="IMAP")
+        if not JOB.get() and not isinstance(exc, JobCancelledError):
+            event(
+                "mail_error",
+                logging.ERROR,
+                exc=exc,
+                operation="IMAP",
+                scan_type=scan_type,
+                stage=getattr(exc, "stage", None),
+                timeout_seconds=getattr(exc, "timeout_seconds", None),
+                duration_ms=elapsed_ms(started),
+            )
         _finish_scan(scan_type, scan_id, exc, item_errors, notifications.batch_keys)
         raise
     unreadable = _collect_scan_errors(added_items, result_items, item_errors)
@@ -208,6 +218,8 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
         "partial" if item_errors else "scan",
         logging.WARNING if item_errors else logging.INFO,
         operation="IMAP",
+        scan_type=scan_type,
+        duration_ms=elapsed_ms(started),
         reason="partial" if item_errors else None,
         count=len(added_items),
     )

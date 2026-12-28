@@ -2,6 +2,7 @@
 
 import logging
 import re
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
@@ -11,10 +12,20 @@ from zipfile import BadZipFile
 
 from app.core import log_store
 from app.core.config import TURKEY_TIMEZONE
-from app.core.log_diagnostics import KNOWN, OPERATIONS, REASONS, diagnose
+from app.core.log_diagnostics import KNOWN, OPERATIONS, REASONS, STAGES, diagnose
+from app.version import VERSION
 
 JOB = ContextVar("log_job", default="")
+RETRY_DIAGNOSTIC = ContextVar("retry_diagnostic", default=None)
+
+
+def elapsed_ms(start):
+    return round((time.monotonic() - start) * 1000)
+
+
 EVENTS = {
+    "mail_deferred": ("Mail", "Mail taraması yeniden denenecek."),
+    "invalid_job": ("İş kuyruğu", "Görev verisi okunamadı."),
     "session_failed": ("Oturum", "Oturum doğrulanamadı."),
     "access_denied": ("Oturum", "İstek reddedildi."),
     "login_failed": ("Oturum", "Giriş başarısız oldu."),
@@ -155,6 +166,9 @@ def _checked(row):
     }
     for key, pattern in (
         ("job", r"[a-f0-9]{8,32}"),
+        ("delivery_id", r"[a-f0-9]{16}"),
+        ("version", r"\d{1,4}\.\d{1,4}\.\d{1,4}"),
+        ("origin", r"app/(?:[a-z_]+/){0,3}[a-z_]+\.py · [a-zA-Z_]{1,64}"),
         ("source", r"app/(?:[a-z_]+/){0,3}[a-z_]+\.py · [a-zA-Z_]{1,64}"),
     ):
         if isinstance(row.get(key), str) and re.fullmatch(pattern, row[key]):
@@ -173,6 +187,8 @@ def _diagnostics(row, result):
     if row.get("code") == "account_prepare_failed" and type(row.get("account_id")) is int:
         result["account_id"] = row["account_id"]
     for key, allowed in (
+        ("stage", STAGES),
+        ("scan_type", {"Manuel", "Otomatik"}),
         ("operation", OPERATIONS),
         ("reason", REASONS),
         ("context", KNOWN.values()),
@@ -182,6 +198,13 @@ def _diagnostics(row, result):
     for key, low, high in (
         ("http_status", 100, 599),
         ("line", 1, 100000),
+        ("origin_line", 1, 100000),
+        ("duration_ms", 0, 864000000),
+        ("api_duration_ms", 0, 864000000),
+        ("wait_ms", 0, 31536000000),
+        ("timeout_seconds", 1, 86400),
+        ("api_attempt", 1, 1000),
+        ("api_maximum", 1, 1000),
         ("retry_after_seconds", 0, 604800),
     ):
         if type(row.get(key)) is int and low <= row[key] <= high:
@@ -197,6 +220,8 @@ def public_record(row):
         result = _checked(row)
     except (TypeError, ValueError, KeyError):
         return None
+    if result and "stage" in result:
+        result["stage"] = STAGES[result["stage"]]
     if result and "state" in result:
         result["state"] = STATES[result["state"]]
     if result and "reason" in result:
@@ -205,7 +230,7 @@ def public_record(row):
 
 
 class SafeQueue(QueueHandler):
-    dropped = False
+    dropped = 0
 
     def prepare(self, record):
         code = getattr(record, "event_code", None)
@@ -221,6 +246,7 @@ class SafeQueue(QueueHandler):
         path = record.pathname.replace("\\", "/").rsplit("/app/", 1)[-1]
         row.update(
             time=datetime.fromtimestamp(record.created, TURKEY_TIMEZONE).isoformat(),
+            version=VERSION,
             code=code,
             module=module,
             level=record.levelname,
@@ -233,13 +259,21 @@ class SafeQueue(QueueHandler):
             return
         try:
             row = self.prepare(record)
-            if row and self.dropped:
-                self.enqueue({"time": row["time"], "code": "overflow", "level": "WARNING"})
-                self.dropped = False
-            if row:
-                self.enqueue(row)
+            if not row:
+                return
+            self.enqueue(row)
+            if self.dropped and not self.queue.full():
+                self.enqueue(
+                    {
+                        "time": row["time"],
+                        "code": "overflow",
+                        "level": "WARNING",
+                        "count": min(self.dropped, 10**7),
+                    }
+                )
+                self.dropped = 0
         except (Full, ValueError, TypeError, KeyError, OverflowError):
-            self.dropped = True
+            self.dropped += 1
 
 
 class Writer:

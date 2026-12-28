@@ -46,7 +46,7 @@ from app.statements.validation import (
     statement_needs_review,
 )
 from app.web.dashboard_data import year_statistics
-from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin, feature_state
+from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin, feature_state, require_telegram
 from app.web.schemas import (
     AccountSettingsRequest,
     CardBankDeleteRequest,
@@ -300,6 +300,7 @@ async def save_account_settings(
     _: PageLogin,
     csrf: CsrfCheck,
 ):
+    require_telegram()
     try:
         body = AccountSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
@@ -362,6 +363,8 @@ def _parameter_settings_payload():
     ]
     if not feature_allowed(Feature.MAIL_PDF):
         editable = [item for item in editable if item["key"] != "MAIL_SCAN_TIME"]
+    if not feature_allowed(Feature.TELEGRAM):
+        editable = [item for item in editable if item["key"] == "MAIL_SCAN_TIME"]
     for item in editable:
         defaults = EDITABLE_PARAMETER_DEFAULTS
         item["value"] = env_values.get(item["key"], defaults[item["key"]])
@@ -400,12 +403,16 @@ async def save_parameter_settings(
     try:
         body = ParameterSettingsRequest.model_validate(await request.json())
     except (ValueError, ValidationError) as exc:
-        raise HTTPException(status_code=400, detail="Çalışma tercihlerinden biri geçersiz.") from exc
+        raise HTTPException(
+            status_code=400, detail="Çalışma tercihlerinden biri geçersiz."
+        ) from exc
     return await run_in_threadpool(_save_times, body, request)
 
 
 def _save_times(body, request):
     updated = body.model_dump(exclude_none=True)
+    if updated.keys() - {"mail_scan_time"}:
+        require_telegram()
     if "mail_scan_time" in updated and not feature_allowed(Feature.MAIL_PDF):
         raise HTTPException(403, "Mail tarama yetkiniz yok.")
     if not updated:

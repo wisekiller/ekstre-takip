@@ -297,7 +297,10 @@ export function initializeStatistics() {
             data = result;
             toolbar.hidden = !data.years.length;
             if (!data.total) {
-                root.textContent = "Henüz işlenmiş ekstre bulunmuyor.";
+                const note = document.createElement("p");
+                note.className = "settings-empty-note";
+                note.textContent = "Henüz işlenmiş ekstre bulunmuyor.";
+                root.replaceChildren(note);
             } else {
                 menu.querySelector(".dropdown-menu").replaceChildren(
                     ...data.years.map((value) => {

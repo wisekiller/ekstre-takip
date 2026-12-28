@@ -26,7 +26,8 @@ def feature_state(session, values=None):
         values = integration_settings()
     gemini = bool(gemini_service_key())
     mail = feature_allowed(Feature.MAIL_PDF) and mail_ready(values)
-    telegram = telegram_is_configured(values)
+    allowed = feature_allowed(Feature.TELEGRAM)
+    telegram = allowed and telegram_is_configured(values)
     send = telegram and telegram_notifications_enabled(session)
     clocks = []
     if mail and gemini:
@@ -41,10 +42,12 @@ def feature_state(session, values=None):
         "mail_ready": mail,
         "can_scan": mail and gemini,
         "can_upload": feature_allowed(Feature.MANUAL_PDF) and gemini,
+        "can_telegram": allowed,
+        "can_schedule": allowed or feature_allowed(Feature.MAIL_PDF),
         "telegram_ready": telegram,
         "chat_visible": telegram and telegram_chat_enabled(session),
         "can_send": send,
-        "show_failed": telegram or count_dead_notifications(engine) > 0,
+        "show_failed": allowed and (telegram or count_dead_notifications(engine) > 0),
         "clocks": clocks,
     }
 
@@ -81,6 +84,19 @@ def require_api_login(request: Request):
             http_status=401,
         )
         raise HTTPException(status_code=401, detail="Oturum sona erdi. Yeniden giriş yapın.")
+
+
+def require_telegram():
+    if not feature_allowed(Feature.TELEGRAM):
+        raise HTTPException(403, "Telegram yetkiniz yok. Lütfen yöneticinizle görüşün.")
+
+
+def require_telegram_login(request: Request):
+    require_api_login(request)
+    require_telegram()
+
+
+TelegramLogin = Annotated[None, Depends(require_telegram_login)]
 
 
 def require_admin(request: Request):

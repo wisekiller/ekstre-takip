@@ -13,13 +13,15 @@ from app.core.account_scope import current_account, feature_allowed
 from app.core.account_settings import integration_settings, mail_ready
 from app.core.config import SETTINGS
 from app.core.locking import file_lock
+from app.core.log_diagnostics import REASONS, UNKNOWN_JOB_ERROR, safe_error
 from app.core.permissions import FEATURE_LABELS, Feature, disabled_features
-from app.core.system_log import JOB, event
+from app.core.system_log import JOB, RETRY_DIAGNOSTIC, elapsed_ms, event
 from app.jobs.status import ACTIVE
 from app.persistence.database import GlobalSession, account_session, engine
 from app.persistence.models import AppUser, BackgroundJob
 
 log = logging.getLogger(__name__)
+MAX_ATTEMPTS = 8
 MAX_PENDING = SETTINGS.job_max_pending
 FAILED_UPLOAD_RETENTION_DAYS = SETTINGS.failed_upload_retention_days
 JOB_FEATURES = {"upload": Feature.MANUAL_PDF, "mail-scan": Feature.MAIL_PDF}
@@ -167,6 +169,26 @@ def create_job(kind, payload=None, *, reuse_existing=True):
         return job.id
 
 
+INVALID_JOB_ERROR = "İş verisi bozuk veya geçersiz JSON içeriyor."
+CLEANUP_ERROR = "İptal temizliği tamamlanamadı. Kayıtları kontrol edin."
+RETRY_SUFFIX = {
+    "mail-scan": f" Mail taraması {MAX_ATTEMPTS} denemede tamamlanamadı.",
+    "upload": f" Manuel dosya {MAX_ATTEMPTS} denemede işlenemedi; dosya yeniden deneme için korundu.",
+}
+
+
+def _public_job_error(job):
+    # Older workers could save arbitrary exception text in this field.
+    if not job.error or job.error in (INVALID_JOB_ERROR, CLEANUP_ERROR):
+        return job.error
+    reason = job.error.removesuffix(RETRY_SUFFIX.get(job.kind, ""))
+    return (
+        job.error
+        if reason in REASONS.values() or reason == UNKNOWN_JOB_ERROR
+        else UNKNOWN_JOB_ERROR
+    )
+
+
 def read_job(job_id):
     with account_session() as db:
         job = db.get(BackgroundJob, job_id)
@@ -180,9 +202,9 @@ def read_job(job_id):
             "kind": job.kind,
             "status": job.status,
             "result": result,
-            "error": job.error,
+            "error": _public_job_error(job),
             "attempts": job.attempts,
-            "max_attempts": 8,
+            "max_attempts": MAX_ATTEMPTS if job.status == "deferred" else job.attempts or None,
             "next_attempt": job.next_attempt or None,
             "can_retry": job.kind == "upload" and job.status == "error",
         }
@@ -271,11 +293,10 @@ def _execute_claimed_job(worker, kind, payload, job_id):
         status = "cancelled"
     except RetryableJobError as exc:
         failure = exc
-        status, error = "deferred", str(exc)
-    except Exception as exc:
-        log.exception("Background job failed: %s", job_id)
+        status, error = "deferred", safe_error(exc)
+    except Exception as exc:  # noqa: BLE001 - The queue owns the final job status and diagnostic.
         failure = exc
-        error = str(exc)
+        error = safe_error(exc)
         if (
             kind == "mail-scan"
             and payload.get("scan_type") == "Otomatik"
@@ -290,13 +311,9 @@ def _execute_claimed_job(worker, kind, payload, job_id):
 def _schedule_retry(job, kind, error):
     status = "deferred"
     job.attempts += 1
-    if job.attempts >= 8:
+    if job.attempts >= MAX_ATTEMPTS:
         status = "error"
-        error = (
-            f"{error} Mail taraması 8 denemede tamamlanamadı."
-            if kind == "mail-scan"
-            else f"{error} Manuel dosya 8 denemede işlenemedi; dosya yeniden deneme için korundu."
-        )
+        error += RETRY_SUFFIX.get(kind, "")
         job.finished = time.time()
     else:
         job.next_attempt = time.time() + (
@@ -304,6 +321,24 @@ def _schedule_retry(job, kind, error):
         )
         job.finished = None
     return status, error
+
+
+def _report_result(status, failure, diagnostic, **fields):
+    level = {"error": logging.ERROR, "deferred": logging.WARNING}.get(status, logging.INFO)
+    code = status
+    if fields["operation"] == "mail-scan" and status in ("deferred", "error"):
+        code = f"mail_{status}"
+    if status in ("deferred", "error"):
+        fields["maximum"] = MAX_ATTEMPTS if status == "deferred" else fields["attempt"]
+    if diagnostic:
+        fields.update(diagnostic)
+    if failure and getattr(failure, "stage", None):
+        fields.update(
+            stage=failure.stage,
+            timeout_seconds=getattr(failure, "timeout_seconds", None),
+            operation="IMAP",
+        )
+    event(code, level, state=status, exc=failure, **fields)
 
 
 def run_one(worker, cleanup, on_terminal_error=None, *, kind):
@@ -337,33 +372,46 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
                 payload = _job_payload(job.payload)
             except (json.JSONDecodeError, TypeError, ValueError):
                 job.status = "error"
-                job.error = "İş verisi bozuk veya geçersiz JSON içeriyor."
+                job.error = INVALID_JOB_ERROR
+                job.next_attempt = 0
                 job.finished = time.time()
                 db.add(job)
                 db.commit()
-                log.error("Invalid background-job payload: %s", job.id)
+                event("invalid_job", logging.ERROR, job=job.id, operation=kind, state="error")
                 return True
             db.add(job)
             db.commit()
             job_id, kind = job.id, job.kind
             attempt = job.attempts + 1
+            wait_ms = max(0, round((now - (job.next_attempt or job.created)) * 1000))
         context = JOB.set(job_id)
+        retry_context = RETRY_DIAGNOSTIC.set(None)
+        started = time.monotonic()
+        scan_type = payload.get("scan_type", "Manuel") if kind == "mail-scan" else None
         try:
-            event("job_start", attempt=attempt, maximum=8, state="running")
+            event(
+                "job_start",
+                attempt=attempt,
+                operation=kind,
+                scan_type=scan_type,
+                state="running",
+                wait_ms=wait_ms,
+            )
             result, error, status, failure = _execute_claimed_job(worker, kind, payload, job_id)
+            diagnostic = RETRY_DIAGNOSTIC.get() if isinstance(failure, RetryableJobError) else None
         finally:
+            RETRY_DIAGNOSTIC.reset(retry_context)
             JOB.reset(context)
         with file_lock("job-queue"):
             if status == "cancelled":
                 try:
                     cleanup(kind, payload)
                     status, error = "cancelled", None
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - Record cleanup failure once below.
                     failure = exc
-                    log.exception("Cancelled job cleanup failed: %s", job_id)
                     status, error = (
                         "error",
-                        "İptal temizliği tamamlanamadı. Kayıtları kontrol edin.",
+                        CLEANUP_ERROR,
                     )
             with account_session() as db:
                 job = db.get(BackgroundJob, job_id)
@@ -371,23 +419,26 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
                     status, error = _schedule_retry(job, kind, error)
                 else:
                     job.finished = time.time()
+                    job.attempts = attempt
                 delay = (
                     max(0, round(job.next_attempt - time.time())) if status == "deferred" else None
                 )
+                if status != "deferred":
+                    job.next_attempt = 0
                 job.status, job.error = status, error
                 job.result = json.dumps(result, ensure_ascii=False) if result is not None else None
                 db.add(job)
                 db.commit()
-        level = {"error": logging.ERROR, "deferred": logging.WARNING}.get(status, logging.INFO)
-        event(
+        _report_result(
             status,
-            level,
+            failure,
+            diagnostic,
             job=job_id,
-            state=status,
-            attempt=attempt,
-            maximum=8,
             operation=kind,
-            exc=failure,
+            scan_type=scan_type,
+            attempt=attempt,
+            wait_ms=wait_ms,
+            duration_ms=elapsed_ms(started),
             retry_after_seconds=delay,
         )
         if (

@@ -50,9 +50,11 @@
         <div>
             <strong>Entegrasyonlar</strong>
             <small>
-                {% if can_scan_mail|default(true) %}
+                {% if can_scan_mail|default(true) and can_telegram|default(true) %}
                 Gmail ve Telegram bağlantıları yalnızca hesabınıza aittir.
-                {% else %}
+                {% elif can_scan_mail|default(true) %}
+                Gmail bağlantısı yalnızca hesabınıza aittir.
+                {% elif can_telegram|default(true) %}
                 Telegram bağlantısı yalnızca hesabınıza aittir.
                 {% endif %}
             </small>
@@ -82,6 +84,7 @@
                 </fieldset>
             {% endcall %}
             {% endif %}
+            {% if can_telegram|default(true) %}
             {% call integration_panel("telegram", "bi-telegram", "Telegram entegrasyonu", "Bildirimleri almak ve botunuzla mesajlaşmak için Telegram hesabınızı bağlayın.") %}
                 <div id="telegramEditor" class="settings-option-editor" hidden>
                     <div class="row g-3">
@@ -120,8 +123,11 @@
                 </div>
                 <button type="button" id="failedNotificationsToggle" class="settings-entry-button mt-3 w-100"><span><span class="settings-entry-copy"><strong>Gönderilemeyen bildirimler</strong><small>Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
             {% endcall %}
+            {% endif %}
+            {% set no_integrations = not (is_admin or can_scan_mail|default(true) or can_telegram|default(true)) %}
+            {% if no_integrations %}<p class="settings-empty-note">Görüntüleme yetkiniz yok. Lütfen yöneticinizle görüşün.</p>{% endif %}
         </div>
-        <div class="settings-section-actions"><button type="submit" id="saveIntegrations" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
+        <div class="settings-section-actions" {% if no_integrations %}hidden{% endif %}><button type="submit" id="saveIntegrations" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
     </form>
 </section>
 {% if is_admin %}

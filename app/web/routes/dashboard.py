@@ -154,6 +154,7 @@ def dashboard(
             "features": features,
             "can_upload_pdf": feature_allowed(Feature.MANUAL_PDF),
             "can_scan_mail": feature_allowed(Feature.MAIL_PDF),
+            "can_telegram": feature_allowed(Feature.TELEGRAM),
             "unread_notification_count": unread_count,
             "visible_delayed_mail_warnings": visible_delayed_mail_warnings,
             "unread_delayed_mail_warnings": unread_delayed_mail_warnings,

@@ -32,7 +32,7 @@ from app.persistence.activity_events import file_detail
 from app.persistence.database import GlobalSession, Session, engine
 from app.persistence.models import AppUser, TelegramMessage
 from app.statements.validation import format_datetime_display
-from app.web.dependencies import ApiLogin, CsrfCheck
+from app.web.dependencies import CsrfCheck, TelegramLogin, require_telegram
 from app.web.schemas import OutboxKeysRequest
 
 router = APIRouter(prefix="/telegram", tags=["telegram"])
@@ -49,7 +49,7 @@ def _write_activity_log(action: str, details: str, request: Request | None = Non
 
 
 @settings_router.get("/telegram/failed-notifications")
-def failed_notifications(page: int = 1, *, _: ApiLogin):
+def failed_notifications(page: int = 1, *, _: TelegramLogin):
     if page < 1:
         raise HTTPException(status_code=400, detail="Geçersiz sayfa numarası.")
     page_size = 20
@@ -81,7 +81,7 @@ async def _validated_outbox_keys(request: Request) -> list[str]:
 @settings_router.post("/telegram/failed-notifications/retry")
 async def retry_failed_notifications(
     request: Request,
-    _: ApiLogin,
+    _: TelegramLogin,
     csrf: CsrfCheck,
 ):
     keys = await _validated_outbox_keys(request)
@@ -101,7 +101,7 @@ async def retry_failed_notifications(
 @settings_router.post("/telegram/failed-notifications/confirm")
 async def confirm_failed_notifications(
     request: Request,
-    _: ApiLogin,
+    _: TelegramLogin,
     csrf: CsrfCheck,
 ):
     keys = await _validated_outbox_keys(request)
@@ -118,7 +118,7 @@ async def confirm_failed_notifications(
 @settings_router.post("/telegram/failed-notifications/delete")
 async def delete_failed_notifications(
     request: Request,
-    _: ApiLogin,
+    _: TelegramLogin,
     csrf: CsrfCheck,
 ):
     keys = await _validated_outbox_keys(request)
@@ -129,7 +129,7 @@ async def delete_failed_notifications(
 
 
 @router.get("/messages")
-def telegram_messages(_: ApiLogin):
+def telegram_messages(_: TelegramLogin):
     _, current_chat = _telegram_credentials()
     with Session(engine) as session:
         messages = session.exec(
@@ -173,7 +173,7 @@ async def _delete_remote_messages(remote_items):
 @router.post("/messages/delete")
 async def telegram_messages_delete(
     request: Request,
-    _: ApiLogin,
+    _: TelegramLogin,
     csrf: CsrfCheck,
 ):
     try:
@@ -232,7 +232,7 @@ async def telegram_messages_delete(
 @router.post("/send")
 async def telegram_send(
     request: Request,
-    _: ApiLogin,
+    _: TelegramLogin,
     csrf: CsrfCheck,
 ):
     try:
@@ -267,7 +267,7 @@ async def telegram_send_file_endpoint(
     file: Annotated[UploadFile, File()],
     caption: Annotated[str, Form()] = "",
     *,
-    _: ApiLogin,
+    _: TelegramLogin,
     csrf: CsrfCheck,
 ):
     filename = Path(file.filename or "dosya").name
@@ -318,6 +318,7 @@ async def telegram_webhook(request: Request, account_id: int | None = None):
         raise HTTPException(status_code=403, detail="Geçersiz webhook isteği.")
     try:
         async with async_account_scope(user):
+            require_telegram()
             return await _receive_webhook(request)
     except AccountUnavailable as exc:
         raise HTTPException(403, "Geçersiz webhook isteği.") from exc

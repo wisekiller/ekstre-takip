@@ -148,6 +148,7 @@ export function initializeAccountSettings(preferences) {
                 delete secrets.email_password;
             }
         }
+        if (!telegramSwitch) return { values, secrets };
         values.telegram_enabled = telegramSwitch.checked;
         if (!values.telegram_enabled) {
             values.telegram_chat_id = saved?.telegram_chat_id ?? chatId.value;
@@ -165,10 +166,12 @@ export function initializeAccountSettings(preferences) {
             save.disabled = true;
             return;
         }
-        const enabled = telegramSwitch.checked;
-        telegramEditor.hidden = !enabled;
-        chatId.required = enabled;
-        botKey.required = enabled && needsSecret(botKey);
+        const enabled = telegramSwitch?.checked;
+        if (telegramSwitch) {
+            telegramEditor.hidden = !enabled;
+            chatId.required = enabled;
+            botKey.required = enabled && needsSecret(botKey);
+        }
         const telegramIncomplete =
             enabled && (!chatId.value.trim() || ((botKey.required || botKey.value) && !botKey.value.trim()));
         if (mailEditor) {
@@ -210,7 +213,7 @@ export function initializeAccountSettings(preferences) {
             mailSwitch.checked = data.values.mail_enabled;
             mailEditor.disabled = !mailSwitch.checked;
         }
-        telegramSwitch.checked = data.values.telegram_enabled ?? data.telegram_configured;
+        if (telegramSwitch) telegramSwitch.checked = data.values.telegram_enabled ?? data.telegram_configured;
         saved = null;
         saved = readSettings().values;
         validateGmailAddress();
@@ -306,7 +309,7 @@ export function initializeAccountSettings(preferences) {
         const labels = { mail_enabled: "Gmail entegrasyonu", telegram_enabled: "Telegram entegrasyonu" };
         const fields = [...Object.keys(values).filter(key => values[key] !== saved[key]), ...Object.keys(secrets)];
         const changes = fields.map(key => labels[key] || integrationForm.elements[key].labels[0].textContent.trim());
-        if (telegramSwitch.checked) changes.push(...preferences.changes());
+        if (telegramSwitch?.checked) changes.push(...preferences.changes());
         return changes;
     }
     const dirty = () => changedFields().length > 0;
@@ -406,8 +409,8 @@ export function initializeAccountSettings(preferences) {
                 }
                 showSettingsToast("Entegrasyon ayarları kaydedildi.");
             }
-            if (telegramSwitch.checked && preferences.dirty() && !(await preferences.save())) return false;
-            if (!telegramSwitch.checked) preferences.discard();
+            if (telegramSwitch?.checked && preferences.dirty() && !(await preferences.save())) return false;
+            if (!telegramSwitch?.checked) preferences.discard();
             return true;
         } catch (error) {
             showError(error);

@@ -175,6 +175,9 @@ MAX_MAIL_SIZE = SETTINGS.max_mail_bytes
 MAX_ATTACHMENT_SIZE = SETTINGS.max_attachment_bytes
 
 
+IMAP_TIMEOUT = 30
+
+
 class MailScanError(RuntimeError):
     pass
 
@@ -210,7 +213,7 @@ def _list_messages(mail, email_user, email_pass, folder_name, report):
         if "AUTHENTICATIONFAILED" in str(exc).upper():
             raise PermanentMailError("Mail giriş bilgileri doğrulanamadı.") from exc
         raise
-    report("listing", "Ekstre klasörü ve e-posta listesi hazırlanıyor...")
+    report("selecting", "Ekstre klasörü açılıyor...")
     status, _ = mail.select(mailbox_argument(folder_name), readonly=True)
     if status != "OK":
         raise PermanentMailError("Gmail klasörü açılamadı.")
@@ -219,13 +222,15 @@ def _list_messages(mail, email_user, email_pass, folder_name, report):
     if not validity or not validity.isdigit():
         raise MailScanError("Mail sunucusu geçerli UIDVALIDITY bilgisi döndürmedi.")
     uid_validity = validity.decode("ascii")
+    report("listing", "E-posta listesi hazırlanıyor...")
     status, messages = mail.uid("search", None, "ALL")
     if status != "OK":
         raise MailScanError("Mail listesi alınamadı.")
     return uid_validity, messages
 
 
-def _fetch_message(mail, mail_id, check_cancel):
+def _fetch_message(mail, mail_id, check_cancel, report):
+    report("size")
     status, metadata = mail.uid("fetch", mail_id, "(RFC822.SIZE)")
     size_data = b" ".join(part for part in (metadata or []) if isinstance(part, bytes))
     size = re.search(rb"RFC822.SIZE\s+(\d+)", size_data, re.IGNORECASE)
@@ -234,6 +239,7 @@ def _fetch_message(mail, mail_id, check_cancel):
     if int(size.group(1)) > MAX_MAIL_SIZE:
         raise PermanentMailError(f"Mail {SETTINGS.max_mail_mb} MB sınırını aşıyor; indirilmedi.")
     check_cancel()
+    report("downloading")
     status, data = mail.uid("fetch", mail_id, "(BODY.PEEK[])")
     if status != "OK":
         raise MailScanError("Mail içeriği alınamadı.")
@@ -278,8 +284,9 @@ class _MailScan:
         if self.cancel_event and self.cancel_event.is_set():
             raise JobCancelledError()
 
-    def report(self, stage, message, current=None, total=None):
-        if self.progress_callback:
+    def report(self, stage, message=None, current=None, total=None):
+        self.stage = stage
+        if message and self.progress_callback:
             try:
                 self.progress_callback(stage, message, current=current, total=total)
             except Exception:
@@ -388,7 +395,8 @@ class _MailScan:
             self.remove_staging_file(path)
 
     def process_message(self, mail, mail_id, identity, uid, mail_index):
-        msg = _fetch_message(mail, mail_id, self.check_cancel)
+        msg = _fetch_message(mail, mail_id, self.check_cancel, self.report)
+        self.stage = "processing"
         attachments, html_body, plain_body = _message_parts(msg, self.check_cancel)
         if attachments:
             return self.process_attachments(attachments, identity, uid, mail_index)
@@ -443,7 +451,14 @@ class _MailScan:
             except JobCancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001 - Tek bozuk ileti sonraki UID’leri engellememeli.
-                event("mail_item", logging.WARNING, operation="IMAP", exc=exc)
+                event(
+                    "mail_item",
+                    logging.WARNING,
+                    operation="IMAP",
+                    exc=exc,
+                    stage=self.stage,
+                    timeout_seconds=IMAP_TIMEOUT,
+                )
                 message = str(exc) if isinstance(exc, MailScanError) else "Mail işlenemedi."
                 self.errors.append(
                     MailItemError(
@@ -479,7 +494,7 @@ def fetch_and_process_emails(
     try:
         scan.report("connecting", "Mail sunucusuna bağlanılıyor...")
         mail = imaplib.IMAP4_SSL(
-            IMAP_SERVER, IMAP_PORT, timeout=30, ssl_context=ssl.create_default_context()
+            IMAP_SERVER, IMAP_PORT, timeout=IMAP_TIMEOUT, ssl_context=ssl.create_default_context()
         )
         uid_validity, messages = _list_messages(
             mail, email_user, email_pass, folder_name, scan.report
@@ -488,10 +503,17 @@ def fetch_and_process_emails(
             scan.report("complete", "Taranacak e-posta bulunamadı.", current=0, total=0)
             return []
         return scan.scan(mail, messages[0].split(), f"{email_user}|{folder_name}|{uid_validity}")
-    except (JobCancelledError, MailScanError):
+    except JobCancelledError:
         raise
     except Exception as exc:
-        raise MailScanError(f"Mail bağlantısı/taraması başarısız: {type(exc).__name__}") from exc
+        error = (
+            exc if isinstance(exc, MailScanError) else MailScanError("Mail taraması tamamlanamadı.")
+        )
+        error.stage = scan.stage
+        error.timeout_seconds = IMAP_TIMEOUT
+        if error is exc:
+            raise
+        raise error from exc
     finally:
         if mail:
             try:

@@ -2,6 +2,22 @@
 
 import errno
 import re
+from pathlib import Path
+
+APP_ROOT = Path(__file__).resolve().parents[1]
+
+STAGES = {
+    "connecting": "Gmail sunucusuna bağlantı",
+    "authenticating": "Gmail oturumu açma",
+    "selecting": "Klasör seçimi",
+    "listing": "İletileri listeleme",
+    "size": "İleti boyutunu sorgulama",
+    "downloading": "İleti indirme",
+    "converting": "E-postayı PDF’ye dönüştürme",
+    "processing": "İleti ve ekleri işleme",
+    "scanning": "İletileri tarama",
+    "complete": "Taramayı tamamlama",
+}
 
 OPERATIONS = {
     "login",
@@ -104,6 +120,10 @@ HTTP_REASONS = {
 
 # Uygulamanın sabit hata mesajlarını tam eşleşmeyle tanı. Parametreleri kopyalama.
 KNOWN = {
+    "Kişisel hatırlatmalar işlenemedi.": "Kişisel hatırlatmalar işlenemedi.",
+    "Hesap silme tamamlanamadı: %s": "Hesap silme tamamlanamadı.",
+    "Invalid background-job payload: %s": "Görev verisi okunamadı.",
+    "Gmail entegrasyonu kapalı veya eksik.": "Gmail entegrasyonu kapalı veya eksik.",
     "Korunan dosya": "Dosya özeti doğrulanamadığı için silme işlemi durduruldu.",
     "Dosya silinemedi, işlem korunuyor: %s": "Dosya silinemedi. İşlem yeniden denenmek üzere korundu.",
     "Aktivite kaydı yazılamadı: %s": "İşlem geçmişine kayıt yazılamadı.",
@@ -194,6 +214,40 @@ def _http_reason(status):
     return None
 
 
+UNKNOWN_JOB_ERROR = "İşlem tamamlanamadı. Sistem kayıtlarını kontrol edin."
+
+
+def safe_error(exc):
+    """Use only known application messages and exception types for task responses."""
+    chain = list(_chain(exc))
+    for error in chain:
+        reason = _exception_reason(error)
+        if reason in REASONS:
+            return REASONS[reason]
+    for error in reversed(chain):
+        if type(error).__name__ in REASONS:
+            return REASONS[type(error).__name__]
+    return UNKNOWN_JOB_ERROR
+
+
+def _origin(chain):
+    for error in reversed(chain):
+        location = None
+        frame = error.__traceback__
+        while frame:
+            code = frame.tb_frame.f_code
+            path = Path(code.co_filename)
+            if path.is_relative_to(APP_ROOT):
+                location = (
+                    f"app/{path.relative_to(APP_ROOT).as_posix()} · {code.co_name}",
+                    frame.tb_lineno,
+                )
+            frame = frame.tb_next
+        if location:
+            return location
+    return None
+
+
 def diagnose(record, row):
     row["line"] = record.lineno
     if record.levelno < 30:
@@ -203,6 +257,8 @@ def diagnose(record, row):
     exc = record.exc_info[1] if record.exc_info else getattr(record, "diagnostic_exception", None)
     chain = list(_chain(exc))
     if chain:
+        if origin := _origin(chain):
+            row["origin"], row["origin_line"] = origin
         row["error"] = type(exc).__name__
         row["causes"] = [type(e).__name__ for e in chain[1:]]
         if "http_status" not in row:

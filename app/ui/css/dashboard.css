@@ -1618,6 +1618,57 @@ th.sortable.sort-active .sort-icon {
     background: #1e40af !important;
     border-color: #1d4ed8 !important;
 }
+.settings-empty-note {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 112px;
+    margin: 0;
+    padding: 24px 16px;
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    background: var(--input);
+    color: var(--text-secondary);
+    text-align: center;
+    font-size: 14px;
+    line-height: 1.6;
+}
+.parameter-list > .settings-empty-note {
+    border: 0;
+}
+#uploadPicker .upload-file-picker {
+    height: auto;
+}
+#uploadPicker .upload-file-visual {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 16px;
+    border-style: dashed;
+    text-align: center;
+    pointer-events: none;
+}
+#uploadPicker .bi-file-earmark-pdf {
+    color: var(--text-secondary);
+    font-size: 30px;
+    line-height: 1;
+}
+#uploadFileName {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    color: var(--text);
+}
+#uploadPicker .upload-file-picker:is(:hover, .dragging, .has-file) .upload-file-visual {
+    border-color: var(--field-focus);
+    background-color: var(--hover);
+}
+#uploadPicker .has-file .upload-file-visual {
+    border-style: solid;
+}
+#uploadPicker .dragging .upload-file-visual {
+    box-shadow: inset 0 0 0 1px var(--field-focus);
+}
 .upload-file-picker {
     position: relative;
     width: 100%;
@@ -3896,20 +3947,6 @@ summary:focus-visible,
     .gemini-setup > i {
         display: none;
     }
-}
-.settings-gmail-notice {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 11px 13px;
-    border: 1px solid rgba(98, 169, 253, 0.42);
-    border-radius: 9px;
-    background: rgba(37, 99, 235, 0.13);
-    color: var(--text);
-    font-size: 13px;
-}
-.settings-gmail-notice > i {
-    color: #93c5fd;
 }
 .settings-section:is([data-settings-panel="users"], [data-settings-panel="integrations"]) {
     overflow: visible;

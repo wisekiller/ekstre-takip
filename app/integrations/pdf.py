@@ -11,7 +11,7 @@ from contextvars import ContextVar
 from pathlib import Path
 
 from app.core.config import PROJECT_ROOT, SETTINGS
-from app.core.system_log import event
+from app.core.system_log import elapsed_ms, event
 
 MAX_PDF_PAGES = SETTINGS.pdf_max_pages
 MAX_PDF_SECONDS = SETTINGS.pdf_timeout_seconds
@@ -279,13 +279,13 @@ def _read_result(stdout, mode):
         event("ocr")
     if "error" in result:
         raise PDFProcessingError(result["error"])
-    event("pdf")
     return result["text"]
 
 
 def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
     from app.jobs.queue import JobCancelledError
 
+    started = time.monotonic()
     if mode == "ocr":
         event("ocr")
     process = subprocess.Popen(
@@ -319,9 +319,18 @@ def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
                 pass
         if process.returncode:
             raise PDFProcessingError("PDF işlenemedi veya kaynak sınırı aşıldı.")
-        return _read_result(stdout, mode)
+        text = _read_result(stdout, mode)
+        event("pdf", duration_ms=elapsed_ms(started), operation="OCR" if mode == "ocr" else "PDF")
+        return text
     except (PDFProcessingError, OSError) as exc:
-        event("pdf_error", logging.ERROR, exc=exc, operation="OCR" if mode == "ocr" else "PDF")
+        event(
+            "pdf_error",
+            logging.ERROR,
+            exc=exc,
+            duration_ms=elapsed_ms(started),
+            timeout_seconds=timeout,
+            operation="OCR" if mode == "ocr" else "PDF",
+        )
         raise
     finally:
         _terminate(process)

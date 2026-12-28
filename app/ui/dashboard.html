@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css">
 <link rel="stylesheet" href="/static/css/typography.css?v=20261225-10">
 <link rel="stylesheet" href="/static/css/forms.css?v=141a">
-<link rel="stylesheet" href="/static/css/dashboard.css?v=141a">
+<link rel="stylesheet" href="/static/css/dashboard.css?v=143">
 <link rel="stylesheet" href="/static/css/reminders.css?v=142">
 <link rel="stylesheet" href="/static/css/account-panels.css?v=132">
 <link rel="stylesheet" href="/static/css/banks.css?v=20261225-10">
@@ -193,19 +193,24 @@
                                 <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
                     <div class="modal-body" id="uploadModalBody">
                         <div id="uploadPicker">
-                            <p id="uploadFileHelp" class="text-muted small mb-3">Bankanızdan aldığınız PDF ekstreyi buradan sisteme ekleyebilirsiniz. En fazla {{ settings.max_upload_mb }} MB ve {{ pdf_max_pages }} sayfa; PDF okuma süresi en fazla {{ settings.pdf_timeout_seconds }} saniyedir.</p>
+                            <p id="uploadFileHelp" class="text-muted small mb-3">Yalnızca PDF ekstre yükleyebilirsiniz. En fazla {{ settings.max_upload_mb }} MB ve {{ pdf_max_pages }} sayfa.</p>
                             <label for="fileInput" class="form-label visually-hidden">PDF ekstre dosyası</label>
-                            <div class="upload-file-picker">
-                                <input type="file" id="fileInput" name="file" accept=".pdf,application/pdf" class="upload-file-native" aria-describedby="uploadFileHelp" required>
-                                <div class="upload-file-visual" aria-hidden="true"><span class="upload-file-action"><i class="bi bi-folder2-open" aria-hidden="true"></i>Dosya seçin</span><span id="uploadFileName" class="upload-file-name">Henüz dosya seçilmedi</span></div>
+                            <div class="upload-file-picker" data-limit="{{ settings.max_upload_mb }}">
+                                <input type="file" id="fileInput" name="file" accept=".pdf,application/pdf" class="upload-file-native" aria-describedby="uploadFileHelp uploadError" required>
+                                <div class="upload-file-visual" aria-hidden="true">
+                                    <i class="bi bi-file-earmark-pdf"></i>
+                                    <span id="uploadFileName">PDF ekstrenizi buraya sürükleyip bırakın</span>
+                                    <span class="btn btn-modal-cancel"><i class="bi bi-folder2-open me-2"></i>Dosya seçin</span>
+                                </div>
                             </div>
+                            <div id="uploadError" class="text-danger small mt-2" role="alert" hidden></div>
                         </div>
                         <div id="uploadProgress" hidden aria-live="polite"></div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" id="uploadCancelBtn" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
                         <button type="button" id="uploadAbortBtn" class="btn btn-modal-cancel" hidden><i class="bi bi-x-circle me-1"></i><span>İptal</span></button>
-                        <button type="submit" id="uploadSubmitBtn" class="btn btn-modal-submit"><i class="bi bi-upload me-1"></i><span>Yükle</span></button>
+                        <button type="submit" id="uploadSubmitBtn" disabled class="btn btn-modal-submit"><i class="bi bi-upload me-1"></i><span>Yükle</span></button>
                     </div>
                 </form>
             </div>
@@ -349,7 +354,7 @@
 </section>
 <script src="/static/vendor/bootstrap-5.3.9/bootstrap.bundle.min.js"></script>
 {% include "partials/card_history.html" %}
-<script type="module" src="/static/js/dashboard.js?v=142"></script>
+<script type="module" src="/static/js/dashboard.js?v=143"></script>
 {% include "partials/statement_edit.html" %}
 </body>
 </html>

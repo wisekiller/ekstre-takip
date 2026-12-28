@@ -26,12 +26,21 @@ function details(record) {
     }
     const fields = element("div", "detail-fields");
     const values = [
+        ["Sürüm", record.version && "v" + record.version],
+        ["Tarama", record.scan_type],
+        ["Aşama", record.stage],
         ["İşlem", record.operation],
+        ["Süre", record.duration_ms != null ? record.duration_ms + " ms" : null],
+        ["API isteği süresi", record.api_duration_ms != null ? record.api_duration_ms + " ms" : null],
+        ["Kuyrukta bekleme", record.wait_ms != null ? record.wait_ms + " ms" : null],
+        ["Zaman aşımı", record.timeout_seconds != null ? record.timeout_seconds + " sn" : null],
+        ["API denemesi", record.api_attempt && record.api_attempt + " / " + record.api_maximum],
+        ["Gönderim kimliği", record.delivery_id],
         ["HTTP durumu", record.http_status],
         ["Hesap kimliği", record.account_id],
         ["Yeniden deneme", record.retry_after_seconds != null ? record.retry_after_seconds + " sn" : null],
         ["Hata türü", record.error],
-        ["İş kimliği", record.job?.slice(0, 8)],
+        ["İş kimliği", record.job],
         [
             "Deneme",
             record.attempt && (record.maximum ? record.attempt + " / " + record.maximum : record.attempt),
@@ -54,6 +63,16 @@ function details(record) {
         element("div", "", record.message),
         element("small", "", location || record.time),
     );
+    const origin = record.origin && record.origin + " · Satır " + record.origin_line;
+    if (origin) trace.append(element("small", "", "Hata konumu · " + origin));
+    const report = [
+        ["Uygulama", "Ekstre Takip"],
+        ["Zaman", record.time], ["Seviye", record.level], ["Modül", record.module],
+        ["Olay kodu", record.code], ["Mesaj", record.message], ["Neden", record.reason],
+        ["Bağlam", record.context], ...values, ["Hata zinciri", chain],
+        ["Hata konumu", origin], ["Log konumu", location],
+    ].filter(([, value]) => value != null && value !== "")
+        .map(([label, value]) => label + ": " + value).join("\n");
     const actions = element("div", "detail-actions");
     const note = element("span");
     note.setAttribute("role", "status");
@@ -62,14 +81,16 @@ function details(record) {
     copy.append(icon("copy"), " Ayrıntıları kopyala");
     copy.addEventListener("click", async () => {
         try {
-            await navigator.clipboard.writeText(JSON.stringify(record, null, 2));
+            await navigator.clipboard.writeText(report);
             note.textContent = "Ayrıntılar kopyalandı.";
         } catch {
-            const range = document.createRange();
-            range.selectNodeContents(trace);
-            const selection = window.getSelection();
-            selection.removeAllRanges();
-            selection.addRange(range);
+            const fallback = panel.querySelector("textarea") || element("textarea", "form-control font-monospace small mt-2");
+            fallback.readOnly = true;
+            fallback.rows = 6;
+            fallback.setAttribute("aria-label", "Kopyalanacak hata ayrıntıları");
+            fallback.value = report;
+            panel.append(fallback);
+            fallback.select();
             note.textContent = "Seçili metni elle kopyalayabilirsiniz.";
         }
     });

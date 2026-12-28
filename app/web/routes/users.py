@@ -43,6 +43,8 @@ def _hidden_integration_fields():
         hidden.update(
             {"mail_enabled", "email_user", "email_password", "mail_folder", "mail_scan_time"}
         )
+    if not feature_allowed(Feature.TELEGRAM):
+        hidden.update(TELEGRAM_FIELDS | {"due_reminder_time", "delayed_mail_notification_time"})
     return hidden
 
 
