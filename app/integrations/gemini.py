@@ -7,7 +7,7 @@ import requests
 
 from app.core.account_settings import gemini_service_key
 from app.core.config import SETTINGS
-from app.core.system_log import JOB, RETRY_DIAGNOSTIC, elapsed_ms, event
+from app.core.system_log import JOB, elapsed_ms, event
 from app.statements.validation import extract_labeled_total_debt_details
 
 GEMINI_MODEL = SETTINGS.gemini_model
@@ -300,6 +300,7 @@ def _request(payload, max_retries, cancel_event):
     api_key = _api_key()
     last_error = None
     last_failure_kind = "response"
+    diagnostic = None
     for attempt in range(1, max_retries + 1):
         if cancel_event and cancel_event.is_set():
             raise GeminiCancelledError("İşlem kullanıcı tarafından iptal edildi.")
@@ -331,7 +332,7 @@ def _request(payload, max_retries, cancel_event):
                 )
                 return result
             last_failure_kind, last_error = retry
-            _retry_event(last_failure_kind, attempt, max_retries, response, started)
+            diagnostic = _retry_event(last_failure_kind, attempt, max_retries, response, started)
             if attempt < max_retries:
                 _wait_before_retry(cancel_event, 3 * attempt)
             continue
@@ -350,17 +351,19 @@ def _request(payload, max_retries, cancel_event):
             )
             raise
         except requests.exceptions.RequestException as e:
-            _retry_event("transient", attempt, max_retries, response, started, e)
+            diagnostic = _retry_event("transient", attempt, max_retries, response, started, e)
             last_failure_kind = "transient"
             last_error = type(e).__name__
         except (IndexError, KeyError, TypeError, ValueError, AttributeError) as e:
-            _retry_event("response", attempt, max_retries, response, started, e)
+            diagnostic = _retry_event("response", attempt, max_retries, response, started, e)
             last_failure_kind = "response"
             last_error = type(e).__name__
         if attempt < max_retries:
             _wait_before_retry(cancel_event, 2 * attempt)
 
-    raise _request_error(last_failure_kind, last_error, max_retries)
+    error = _request_error(last_failure_kind, last_error, max_retries)
+    error.diagnostic = diagnostic
+    raise error
 
 
 def _retry_event(kind, attempt, maximum, response, started, exc=None):
@@ -378,8 +381,7 @@ def _retry_event(kind, attempt, maximum, response, started, exc=None):
         fields["api_duration_ms"] = elapsed_ms(started)
         if exc:
             fields["reason"] = type(exc).__name__
-        RETRY_DIAGNOSTIC.set(fields)
-        return
+        return fields
     event(
         kind,
         logging.WARNING if retry else logging.ERROR,
@@ -389,6 +391,7 @@ def _retry_event(kind, attempt, maximum, response, started, exc=None):
         exc=exc,
         **fields,
     )
+    return None
 
 
 def _request_error(last_failure_kind, last_error, max_retries):

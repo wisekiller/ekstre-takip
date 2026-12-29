@@ -152,6 +152,19 @@ class _ScanNotifications:
                 current.message = message
 
 
+def _scan_result(result, scan_type):
+    item = dict(result)
+    if diagnostic := item.pop("_diagnostic", None):
+        event("mail_item", logging.WARNING, stage="processing", **diagnostic)
+    if scan_type == "Manuel" and item.get("retryable"):
+        item.update(
+            status="error",
+            bank_name="İşlenemeyen ekstre",
+            message="Gemini geçici olarak kullanılamıyor. Gmail taramasını daha sonra yeniden başlatabilirsiniz.",
+        )
+    return item
+
+
 def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     started = time.monotonic()
     added_items = []
@@ -173,7 +186,7 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
             ),
         )
         if result:
-            result = dict(result)
+            result = _scan_result(result, scan_type)
             result.setdefault("file_name", Path(file_path).name)
             result["source_type"] = source_type
             if mail_uid:

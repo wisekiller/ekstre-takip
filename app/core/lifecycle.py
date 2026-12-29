@@ -48,7 +48,6 @@ from app.jobs.queue import (
 )
 from app.jobs.status import ACTIVE
 from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
-from app.notifications.delayed import query_delayed_mail_warnings
 from app.notifications.outbox import flush_outbox
 from app.notifications.personal import run_personal_reminders
 from app.notifications.reminders import (
@@ -175,7 +174,10 @@ def _process_upload(payload, token):
         payload["file_path"], cancel_event=token, on_statement_saved=save_upload_result
     )
     if result and result.get("retryable"):
-        raise RetryableJobError(result.get("message") or "Gemini geçici olarak kullanılamıyor.")
+        raise RetryableJobError(
+            result.get("message") or "Gemini geçici olarak kullanılamıyor.",
+            diagnostic=result.get("_diagnostic"),
+        )
     return {"result_items": [result] if result else []}
 
 
@@ -196,7 +198,7 @@ def execute_job(kind, payload, token):
         )
         if result.get("busy"):
             raise RuntimeError(result["message"])
-        if result.get("retryable"):
+        if result.get("retryable") and payload.get("scan_type") == "Otomatik":
             raise RetryableJobError("Geçici mail/ek hataları daha sonra yeniden denenecek.")
         if payload.get("schedule_key") and not token.is_set():
             with account_session() as db:
@@ -234,9 +236,7 @@ def _run_reminders(now):
     except Exception:
         logging.getLogger(__name__).exception("Ödeme bildirimi bakımı başarısız oldu.")
     try:
-        with account_session() as db:
-            delayed_warnings = query_delayed_mail_warnings(db)
-        run_delayed_mail_notifications(delayed_warnings)
+        run_delayed_mail_notifications(now)
     except Exception:
         logging.getLogger(__name__).exception("Geciken ekstre bildirimi bakımı başarısız oldu.")
 

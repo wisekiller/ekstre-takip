@@ -880,6 +880,7 @@ def _extract_document(session, deps, file_path, mail_uid, file_md5, cancel_event
         return {
             "status": "retry",
             "retryable": True,
+            "_diagnostic": getattr(exc, "diagnostic", None),
             "bank_name": "Ertelenen ekstre",
             "file_name": Path(file_path).name,
             "message": str(exc),

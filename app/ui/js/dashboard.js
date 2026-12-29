@@ -1,7 +1,7 @@
 import { resetOnRelease } from "./dashboard/panel_controls.js?v=142";
 import { initializeModalFocus } from "./dashboard/modals.js?v=140c";
-import { initializeReviewForms } from "./dashboard/review.js?v=130";
-import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=130";
+import { initializeReviewForms } from "./dashboard/review.js?v=144";
+import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=144";
 import { initializeHistory } from "./dashboard/history.js?v=143";
 import { initializeLogs } from "./dashboard/logs.js?v=143";
 import { apiRequest } from "./api.js?v=20261225-10";

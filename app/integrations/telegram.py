@@ -9,17 +9,33 @@ from app.core.account_scope import current_account, feature_allowed
 from app.core.account_settings import integration_settings
 from app.core.config import DEFAULTS, SETTINGS
 from app.core.locking import file_lock
-from app.core.permissions import Feature
+from app.core.permissions import Feature, disabled_features
 from app.core.system_log import elapsed_ms, event
-from app.persistence.database import Session, engine
-from app.persistence.models import AppSetting
+from app.persistence.database import GlobalSession, Session, engine
+from app.persistence.models import AppSetting, AppUser
 
 _LAST_WEBHOOK_ATTEMPTS = {}
 NOTIFICATIONS_DISABLED = "Bu hesap için Telegram bildirimleri kapalı."
 
 
-def telegram_notifications_enabled(db) -> bool:
+def telegram_access_current() -> bool:
     if not feature_allowed(Feature.TELEGRAM):
+        return False
+    account = current_account.get()
+    if account is None:
+        return True
+    with GlobalSession(engine) as db:
+        user = db.get(AppUser, account.id)
+        return bool(
+            user
+            and user.active
+            and not user.deletion_pending
+            and Feature.TELEGRAM not in disabled_features(user.disabled_features)
+        )
+
+
+def telegram_notifications_enabled(db) -> bool:
+    if not telegram_access_current():
         return False
     setting = db.get(AppSetting, "telegram_notifications_enabled")
     return (
@@ -155,6 +171,11 @@ def _request_telegram(token, method, *, timeout, track_delivery, diagnostic, **k
             raise TelegramDeliveryUncertain(
                 f"Telegram teslimi doğrulanamadı (HTTP {response.status_code})."
             )
+        if response.status_code == 429 and isinstance(data, dict):
+            parameters = data.get("parameters")
+            delay = parameters.get("retry_after") if isinstance(parameters, dict) else None
+            if type(delay) is int and 0 < delay <= 604800:
+                diagnostic["retry_after_seconds"] = delay
         diagnostic["reason"] = _telegram_reason(data, response.status_code)
         return _parse_telegram_payload(data, response.status_code)
     except requests.RequestException as exc:

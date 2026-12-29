@@ -16,7 +16,6 @@ from app.core.log_diagnostics import KNOWN, OPERATIONS, REASONS, STAGES, diagnos
 from app.version import VERSION
 
 JOB = ContextVar("log_job", default="")
-RETRY_DIAGNOSTIC = ContextVar("retry_diagnostic", default=None)
 
 
 def elapsed_ms(start):

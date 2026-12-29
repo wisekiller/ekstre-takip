@@ -33,14 +33,18 @@ export function statementControls(form, editing = false) {
     });
     const validateDates = initializeReviewDates(form, { compact: editing });
     const note = form.querySelector("[data-payment-note]");
+    let hint = "";
     const paymentInfo = infoTooltip(form.querySelector("[data-payment-info]"), () => {
         const unknown = !editing && !form.elements.manual_payment.value;
         const message = unknown ? "Ödenen tutar okunamadı. Boş bırakırsanız tutar bilinmiyor olarak kalır. " : "";
-        return message + note.textContent;
+        return message + hint;
     });
     const updatePayment = (period, changedFields) => {
         const changed = ["bank_name", "card_last_4", "statement_date"].some(name => changedFields.includes(name));
-        note.textContent = paymentHint(period, changed);
+        hint = paymentHint(period, changed);
+        note.textContent = editing || period || changed ? hint : "";
+        note.classList.toggle("d-block", Boolean(note.textContent));
+        note.hidden = !note.textContent;
     };
     const hideControls = () => {
         paymentInfo.hide();

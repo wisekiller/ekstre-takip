@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
-from sqlalchemy import delete
 from sqlmodel import func, select
 from starlette.concurrency import run_in_threadpool
 
@@ -21,6 +20,7 @@ from app.core.locking import file_lock
 from app.core.permissions import Feature
 from app.integrations.telegram import telegram_chat_enabled, telegram_notifications_enabled
 from app.notifications.messages import reminder_days
+from app.notifications.outbox import cancel_pending_notifications
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import setting_detail, summary
 from app.persistence.card_migration import resolve_pending_owner
@@ -30,7 +30,6 @@ from app.persistence.models import (
     AppSetting,
     CardBankName,
     CardClosure,
-    NotificationOutbox,
     Statement,
 )
 from app.persistence.statement_files import queue_archive_refresh
@@ -327,11 +326,7 @@ def _save_telegram_preferences(body, request):
             setting.updated_at = datetime.now(UTC)
             session.add(setting)
         if body.telegram_notifications_enabled is False:
-            session.exec(
-                delete(NotificationOutbox).where(
-                    NotificationOutbox.status.in_(("pending", "collecting"))
-                )
-            )
+            cancel_pending_notifications(session)
         session.commit()
         preferences["telegram_notifications_enabled"] = telegram_notifications_enabled(session)
         preferences["telegram_reminder_days"] = reminder_days(session)

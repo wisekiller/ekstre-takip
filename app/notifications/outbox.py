@@ -31,6 +31,12 @@ RETRY_SECONDS = 3600
 LATE_TOLERANCE_SECONDS = 120
 
 
+def cancel_pending_notifications(db):
+    db.exec(
+        delete(NotificationOutbox).where(NotificationOutbox.status.in_(("pending", "collecting")))
+    )
+
+
 def enqueue_notification_in_session(db, statement_id, key, message, intended_at=None):
     if not telegram_notifications_enabled(db):
         return False
@@ -136,6 +142,18 @@ def _pending_message(key):
             return None
         message = item.message
         if key.startswith("delayed-mail-daily:"):
+            day = datetime.now(TURKEY_TIMEZONE).date().isoformat()
+            if (
+                key.rsplit(":", 1)[-1] != day
+                or db.exec(
+                    select(TelegramNotification.notification_key).where(
+                        TelegramNotification.notification_key.like(f"delayed-mail-daily:%{day}")
+                    )
+                ).first()
+            ):
+                db.delete(item)
+                db.commit()
+                return None
             warnings = query_delayed_mail_warnings(db)
             if not warnings:
                 db.delete(item)
@@ -158,6 +176,15 @@ def _pending_message(key):
         return message
 
 
+def _retry_delay(diagnostic, attempts):
+    status = diagnostic.get("http_status")
+    if status == 429:
+        return diagnostic.get("retry_after_seconds", 60)
+    if status and 400 <= status < 500 and status not in (408, 425):
+        return None
+    return min(RETRY_SECONDS, 60 * 2 ** min(attempts - 1, 6))
+
+
 def _record_delivery(key, success, error, result, message, diagnostic):
     activity = None
     with file_lock("notification-outbox"), Session(engine) as db:
@@ -178,7 +205,8 @@ def _record_delivery(key, success, error, result, message, diagnostic):
             item.attempts += 1
             item.last_error = (error or "Bilinmeyen Telegram hatası")[:500]
             item.locked_until = 0
-            if item.attempts >= MAX_ATTEMPTS:
+            delay = _retry_delay(diagnostic, item.attempts)
+            if delay is None or item.attempts >= MAX_ATTEMPTS:
                 item.status = "dead"
                 item.failed_at = time.time()
                 activity = (
@@ -186,17 +214,17 @@ def _record_delivery(key, success, error, result, message, diagnostic):
                     summary(
                         notification_type(key),
                         f"{item.attempts} deneme",
-                        "Deneme sınırına ulaşıldı",
+                        "Kalıcı Telegram hatası" if delay is None else "Deneme sınırına ulaşıldı",
                     ),
                 )
             else:
                 item.status = "pending"
-                item.next_attempt = time.time() + RETRY_SECONDS
+                item.next_attempt = time.time() + delay
             db.add(item)
             retry = item.status == "pending"
             diagnostic.update(
                 state="deferred" if retry else "error",
-                retry_after_seconds=RETRY_SECONDS if retry else None,
+                retry_after_seconds=delay if retry else None,
             )
         db.commit()
     if success:

@@ -176,6 +176,9 @@ MAX_ATTACHMENT_SIZE = SETTINGS.max_attachment_bytes
 
 
 IMAP_TIMEOUT = 30
+IMAP_STAGES = frozenset(
+    {"connecting", "authenticating", "selecting", "listing", "size", "downloading"}
+)
 
 
 class MailScanError(RuntimeError):
@@ -457,7 +460,7 @@ class _MailScan:
                     operation="IMAP",
                     exc=exc,
                     stage=self.stage,
-                    timeout_seconds=IMAP_TIMEOUT,
+                    timeout_seconds=IMAP_TIMEOUT if self.stage in IMAP_STAGES else None,
                 )
                 message = str(exc) if isinstance(exc, MailScanError) else "Mail işlenemedi."
                 self.errors.append(
@@ -510,7 +513,7 @@ def fetch_and_process_emails(
             exc if isinstance(exc, MailScanError) else MailScanError("Mail taraması tamamlanamadı.")
         )
         error.stage = scan.stage
-        error.timeout_seconds = IMAP_TIMEOUT
+        error.timeout_seconds = IMAP_TIMEOUT if scan.stage in IMAP_STAGES else None
         if error is exc:
             raise
         raise error from exc

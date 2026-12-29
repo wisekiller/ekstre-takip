@@ -15,7 +15,7 @@ from app.core.config import SETTINGS
 from app.core.locking import file_lock
 from app.core.log_diagnostics import REASONS, UNKNOWN_JOB_ERROR, safe_error
 from app.core.permissions import FEATURE_LABELS, Feature, disabled_features
-from app.core.system_log import JOB, RETRY_DIAGNOSTIC, elapsed_ms, event
+from app.core.system_log import JOB, elapsed_ms, event
 from app.jobs.status import ACTIVE
 from app.persistence.database import GlobalSession, account_session, engine
 from app.persistence.models import AppUser, BackgroundJob
@@ -39,7 +39,9 @@ class JobCancelledError(Exception):
 
 
 class RetryableJobError(Exception):
-    pass
+    def __init__(self, message, *, diagnostic=None):
+        super().__init__(message)
+        self.diagnostic = diagnostic
 
 
 class JobQueueError(Exception):
@@ -323,15 +325,15 @@ def _schedule_retry(job, kind, error):
     return status, error
 
 
-def _report_result(status, failure, diagnostic, **fields):
+def _report_result(status, failure, **fields):
     level = {"error": logging.ERROR, "deferred": logging.WARNING}.get(status, logging.INFO)
     code = status
     if fields["operation"] == "mail-scan" and status in ("deferred", "error"):
         code = f"mail_{status}"
     if status in ("deferred", "error"):
         fields["maximum"] = MAX_ATTEMPTS if status == "deferred" else fields["attempt"]
-    if diagnostic:
-        fields.update(diagnostic)
+    if isinstance(failure, RetryableJobError) and failure.diagnostic:
+        fields.update(failure.diagnostic)
     if failure and getattr(failure, "stage", None):
         fields.update(
             stage=failure.stage,
@@ -385,7 +387,6 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
             attempt = job.attempts + 1
             wait_ms = max(0, round((now - (job.next_attempt or job.created)) * 1000))
         context = JOB.set(job_id)
-        retry_context = RETRY_DIAGNOSTIC.set(None)
         started = time.monotonic()
         scan_type = payload.get("scan_type", "Manuel") if kind == "mail-scan" else None
         try:
@@ -398,9 +399,7 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
                 wait_ms=wait_ms,
             )
             result, error, status, failure = _execute_claimed_job(worker, kind, payload, job_id)
-            diagnostic = RETRY_DIAGNOSTIC.get() if isinstance(failure, RetryableJobError) else None
         finally:
-            RETRY_DIAGNOSTIC.reset(retry_context)
             JOB.reset(context)
         with file_lock("job-queue"):
             if status == "cancelled":
@@ -432,7 +431,6 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
         _report_result(
             status,
             failure,
-            diagnostic,
             job=job_id,
             operation=kind,
             scan_type=scan_type,

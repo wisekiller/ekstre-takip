@@ -24,6 +24,7 @@ from app.core.locking import file_lock
 from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
 from app.integrations.checks import check_service
 from app.integrations.telegram import ensure_telegram_webhook, telegram_target
+from app.notifications.outbox import cancel_pending_notifications
 from app.persistence.account_deletion import LAST_DELETED_ID, delete_account
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import setting_detail, summary
@@ -251,11 +252,28 @@ def change_user_permissions(user_id: int, change: UserPermissions):
         if change.role is not None and change.role != user.role:
             user.role = change.role
             _invalidate_sessions(db, user)
+        # Older releases could leave messages queued throughout a permission suspension.
+        telegram_changed = change.disabled_features is not None and (
+            (Feature.TELEGRAM in change.disabled_features)
+            != (Feature.TELEGRAM in before["disabled_features"])
+        )
         if change.disabled_features is not None:
             user.disabled_features = json.dumps(
                 sorted(feature.value for feature in change.disabled_features)
             )
-        db.commit()
+        if telegram_changed:
+            with (
+                account_scope(user),
+                file_lock("notification-delivery"),
+                file_lock("telegram-send"),
+                file_lock("notification-outbox"),
+                AccountSession() as account_db,
+            ):
+                cancel_pending_notifications(account_db)
+                account_db.commit()
+                db.commit()
+        else:
+            db.commit()
         db.refresh(user)
         result = _summary(user)
     _log_user("user.permissions", before, result)

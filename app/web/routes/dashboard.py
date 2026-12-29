@@ -78,6 +78,18 @@ def year_history(
     return result
 
 
+def _read_warning_keys(session, keys):
+    if not keys:
+        return set()
+    return set(
+        session.exec(
+            select(NotificationRead.notification_key).where(
+                NotificationRead.notification_key.in_(keys)
+            )
+        )
+    )
+
+
 @router.get("/")
 def dashboard(
     request: Request,
@@ -102,11 +114,9 @@ def dashboard(
         extra_month_keys={warning["target_month_key"] for warning in visible_delayed_mail_warnings},
         card_statuses=card_statuses,
     )
-    read_warning_keys = {
-        record.notification_key
-        for record in session.exec(select(NotificationRead)).all()
-        if record.notification_key.startswith("delayed-mail:")
-    }
+    read_warning_keys = _read_warning_keys(
+        session, [warning["notification_key"] for warning in visible_delayed_mail_warnings]
+    )
     unread_delayed_mail_warnings = [
         warning
         for warning in visible_delayed_mail_warnings
@@ -210,9 +220,7 @@ def mark_delayed_mail_warnings_read(
             raise HTTPException(
                 status_code=400, detail="Geçersiz veya güncel olmayan uyarı anahtarı."
             )
-        existing = {
-            record.notification_key for record in session.exec(select(NotificationRead)).all()
-        }
+        existing = _read_warning_keys(session, keys)
         for key in set(keys) - existing:
             session.add(NotificationRead(notification_key=key))
         session.commit()
@@ -244,15 +252,6 @@ def disk_usage(_: Annotated[None, Depends(require_admin)]):
     except OSError:
         summary["logs"] = None
     return summary
-
-
-@router.get("/upload-settings")
-def upload_settings(_: PageLogin):
-    return {
-        "max_upload_mb": SETTINGS.max_upload_mb,
-        "pdf_max_pages": SETTINGS.pdf_max_pages,
-        "pdf_timeout_seconds": SETTINGS.pdf_timeout_seconds,
-    }
 
 
 @router.get("/scan-history")

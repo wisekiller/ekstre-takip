@@ -1,7 +1,7 @@
 import { apiRequest } from "../api.js?v=20261225-10";
 import { redirectWithFlash } from "./navigation.js?v=20261225-10";
 import { statementHistory } from "./statement_history.js?v=20261225-10";
-import { infoTooltip, statementControls } from "./review.js?v=130";
+import { infoTooltip, statementControls } from "./review.js?v=144";
 
 import { displayAmount } from "../money.js?v=20261225-10";
 

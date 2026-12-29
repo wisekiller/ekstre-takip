@@ -150,9 +150,12 @@ def process_single_pdf_file(
             source_type=source_type,
             cancel_event=cancel_event,
         )
-        return StatementProcessResult.model_validate(result).model_dump(
+        validated = StatementProcessResult.model_validate(result).model_dump(
             mode="json", exclude_none=True
         )
+        if diagnostic := result.get("_diagnostic"):
+            validated["_diagnostic"] = diagnostic
+        return validated
     finally:
         release_file_lock(lock_handle)
 
