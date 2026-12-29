@@ -105,15 +105,34 @@ def mail_pdf():
     return check("WeasyPrint ve Türkçe PDF metni", ok)
 
 
-def _check_account_schemas(path):
+def _check_account_schemas(path, username=None):
+    from app.core.config import SETTINGS
     from app.persistence.database import account_database_path
-    from app.persistence.migrations import validate_schema
 
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+        accounts = {
+            account_database_path(path, row[0])
+            for row in db.execute("SELECT id FROM appuser WHERE username != ?", (username or SETTINGS.app_user,))
+        }
     for account in account_database_path(path, 0).parent.glob("account_*.db"):
         if account.is_symlink():
             raise RuntimeError("Hesap veritabanı bağlantılı bir dosya.")
+        if account not in accounts:
+            check(f"Kayıtlı hesaba ait olmayan dosya korunuyor: {account.name!r}", False, optional=True)
+            continue
         with closing(sqlite3.connect(account.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
-            validate_schema(db.execute)
+            _validate_file(db, account)
+
+
+def _validate_file(db, path):
+    from app.persistence.migrations import validate_schema
+
+    try:
+        validate_schema(db.execute)
+    except RuntimeError as exc:
+        raise RuntimeError(f"{path.name}: {exc}") from exc
+    except sqlite3.Error as exc:
+        raise RuntimeError(f"{path.name}: SQLite kontrolü başarısız ({type(exc).__name__}).") from exc
 
 
 def database_checks(settings):
@@ -121,20 +140,19 @@ def database_checks(settings):
 
     from app.core.account_settings import account_cipher
     from app.persistence.database import engine, main_database_path
-    from app.persistence.migrations import validate_schema
 
     path = main_database_path(engine)
     if not check("Veritabanı dosyası", path.is_file()):
         return False
     try:
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
-            validate_schema(db.execute)
+            _validate_file(db, path)
             row = db.execute(
                 "SELECT u.id, i.encrypted_settings FROM appuser u LEFT JOIN accountintegration i "
                 "ON u.id=i.user_id WHERE u.username=? AND u.role='admin' AND u.active=1",
                 (settings.app_user,),
             ).fetchone()
-        _check_account_schemas(path)
+        _check_account_schemas(path, settings.app_user)
     except RuntimeError as exc:
         return check(str(exc), False)
     except sqlite3.Error:

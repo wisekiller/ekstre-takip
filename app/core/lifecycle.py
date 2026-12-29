@@ -57,7 +57,13 @@ from app.notifications.statement_notifications import (
     run_due_date_notifications,
 )
 from app.persistence.account_deletion import resume_deletions
-from app.persistence.database import GlobalSession, account_session, engine, init_db
+from app.persistence.database import (
+    GlobalSession,
+    account_session,
+    engine,
+    init_db,
+    prepare_account_schemas,
+)
 from app.persistence.log_maintenance import scheduled_cleanup
 from app.persistence.models import (
     AccountIntegration,
@@ -90,16 +96,29 @@ async def lifespan(app: FastAPI):
 @asynccontextmanager
 async def _running(app: FastAPI):
     marker = PROJECT_ROOT / ".ekstre-maintenance" / "validating"
-    app.state.validating = marker.exists()
+    pending = marker.with_name("pending")
+    app.state.validating = marker.exists() or pending.exists()
+    app.state.staged = False
     app.state.scheduler_lock = None
-    on_startup()
+    on_startup(maintenance=app.state.validating)
     task = None
 
     async def resume():
         while marker.exists():  # noqa: ASYNC110 - İşareti ayrı bir bakım süreci kaldırır.
             await asyncio.sleep(0.25)
-        start_background(app)
-        app.state.validating = False
+        if pending.exists():
+            start_background(app, paused=True)
+            app.state.staged = True
+            while pending.exists():  # noqa: ASYNC110 - Kalıcı onay güncelleyiciden gelir.
+                await asyncio.sleep(0.1)
+            scheduler.resume()
+            app.state.staged = False
+            app.state.validating = False
+            wake_workers()
+            start_webhook(app)
+        else:
+            start_background(app)
+            app.state.validating = False
 
     try:
         if app.state.validating:
@@ -108,11 +127,13 @@ async def _running(app: FastAPI):
             start_background(app)
         yield
     finally:
-        if task is not None:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
-        on_shutdown(app)
+        try:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+        finally:
+            on_shutdown(app)
 
 
 def ensure_app_user():
@@ -319,28 +340,35 @@ def run_for_accounts(operation, *, include_inactive=False):
     return worked
 
 
-def on_startup():
+def on_startup(*, maintenance=False):
     init_db()
     event("database")
     ensure_app_user()
+    if maintenance:
+        prepare_account_schemas()
     Path(account_uploads_dir()).mkdir(parents=True, exist_ok=True)
 
 
-def start_background(app: FastAPI):
+def start_background(app: FastAPI, *, paused=False):
+    def dispatch(operation):
+        if paused and app.state.validating:
+            return False
+        return run_for_accounts(operation)
+
     resume_deletions()
     prepare_archives(engine, strict=False)
     WORKER_STOP.clear()
-    WORKER_THREADS[:] = [
-        start_worker(
+    WORKER_THREADS.clear()
+    for kind in ("upload", "mail-scan"):
+        worker = start_worker(
             execute_job,
             cleanup_job,
             WORKER_STOP,
             on_terminal_error=_notify_terminal_automatic_scan_failure,
             kind=kind,
-            run_in_accounts=run_for_accounts,
+            run_in_accounts=dispatch,
         )
-        for kind in ("upload", "mail-scan")
-    ]
+        WORKER_THREADS.append(worker)
     scheduler.add_job(
         run_for_accounts,
         "interval",
@@ -384,7 +412,12 @@ def start_background(app: FastAPI):
         max_instances=1,
         next_run_time=datetime.now(TURKEY_TIMEZONE),
     )
-    scheduler.start()
+    scheduler.start(paused=paused)
+    if not paused:
+        start_webhook(app)
+
+
+def start_webhook(app):
     event("ready")
     # Aynı anda yalnızca bir işçi webhook kurulumunu üstlenir.
     app.state.scheduler_lock = try_file_lock("scheduler")

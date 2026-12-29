@@ -44,7 +44,8 @@ CODE = ("app", "update.sh")
 RELEASE_FILES = (*CODE, "install.sh", "README.md", ".env.example", ".gitignore", ".gitattributes")
 RESERVE = 64 * 1024**2
 VERSION_RE = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
-BACKUP_RE = rf"(auto|manual|safety)_v({VERSION_RE}|unknown)_\d{{8}}_\d{{6}}_[a-f0-9]{{8}}\.tar\.gz"
+BACKUP_RE = rf"(auto|manual|safety|failed)_v({VERSION_RE}|unknown)_\d{{8}}_\d{{6}}_[a-f0-9]{{8}}\.tar\.gz"
+SQLITE_SUFFIXES = ("-wal", "-shm", "-journal")
 
 
 def require(condition, message):
@@ -243,7 +244,7 @@ def mapping(paths):
         if not any(db.is_relative_to(p) for p in (data, uploads, locks)):
             key = "main.db" if db == main else db.name
             result[key] = db
-            for suffix in ("-wal","-shm","-journal"):
+            for suffix in SQLITE_SUFFIXES:
                 result[key+suffix] = Path(str(db)+suffix)
     for path in result.values():
         if os.name == "posix":
@@ -384,9 +385,37 @@ def remove_backup(path):
     checksum(path).unlink(missing_ok=True)
 
 
-def rotate():
-    for path in [p for p in backups() if p.name.startswith("auto_")][2:]:
-        remove_backup(path)
+def intact(path):
+    mark = checksum(path)
+    return (mark.is_file() and not mark.is_symlink()
+            and mark.read_bytes().split()[:1] == [digest(path).encode()])
+
+
+def rotate(kind):
+    keep = 2 if kind == "auto" else 1
+    for path in backups():
+        if not path.name.startswith(kind+"_"):
+            continue
+        if keep == 0:
+            remove_backup(path)
+        elif intact(path):
+            keep -= 1
+
+
+def finish_backup(state, committed):
+    key = "safety" if state.get("safety") else "auto_backup"
+    if not state.get(key):
+        return
+    path = STORE / state[key]
+    if path not in backups() or not intact(path):
+        return
+    if not committed:
+        failed = path.with_name("failed_"+path.name.split("_",1)[1])
+        write_file(checksum(failed), digest(path)+"  "+failed.name+"\n")
+        path.rename(failed)
+        checksum(path).unlink(missing_ok=True)
+        path = failed
+    rotate(path.name.split("_",1)[0])
 
 
 def snapshot(kind, paths, targets, folder):
@@ -412,8 +441,21 @@ def snapshot(kind, paths, targets, folder):
         manifest.write_text(json.dumps(info), encoding="utf8")
         with tarfile.open(archive, "w:gz", compresslevel=3, dereference=True) as tar:
             tar.add(manifest, "manifest.json")
+            sidecars = {name+suffix for name in info["databases"] for suffix in SQLITE_SUFFIXES}
             for key, path in items:
-                tar.add(path, key, recursive=False)
+                if key in sidecars:
+                    continue
+                if key in info["databases"]:
+                    # SQLite, WAL içindeki onaylanmış sayfaları da tek dosyaya aktarır.
+                    copy = temp/"snapshot.db"
+                    with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db, \
+                            closing(sqlite3.connect(copy)) as dest:
+                        db.backup(dest)
+                    shutil.copymode(path,copy)
+                    tar.add(copy, key, recursive=False)
+                    copy.unlink()
+                else:
+                    tar.add(path, key, recursive=False)
         fingerprint = digest(archive)
         unpack(archive, folder)
         require(verify(folder, paths, partial=kind=="partial") == info, "Yedek doğrulanamadı.")
@@ -500,6 +542,18 @@ def journal(state):
     write_file(STATE/"transaction.json",json.dumps(state))
 
 
+def maintenance_log(state, stage):
+    try:
+        log = STATE/"maintenance.log"
+        if log.is_symlink():
+            raise OSError
+        with log.open("a", encoding="utf8") as stream:
+            print(datetime.now().astimezone().isoformat(timespec="seconds"), state["id"],
+                  state.get("source","?"), "->", state.get("target","?"), stage, file=stream)
+    except OSError:
+        print("[UYARI] Bakım günlüğü yazılamadı.", file=sys.stderr)
+
+
 def slot(path, state):
     return path.with_name(".ekstre-"+state["id"]+"-"+path.name)
 
@@ -543,10 +597,9 @@ def recover():
     blocked=STATE/"blocked"
     if committed:
         (STATE/"validating").unlink(missing_ok=True)
-        if state["active"]:
-            if not service("active"):
-                start()
-            wait_ready()
+        (STATE/"pending").unlink(missing_ok=True)
+        if state["active"] and not service("active"):
+            start()
     if not committed and state["changes"]:
         write_file(blocked,"1")
         service("stop")
@@ -566,6 +619,7 @@ def recover():
     if not committed and state["changes"]:
         command("systemctl","daemon-reload")
     (STATE/"validating").unlink(missing_ok=True)
+    (STATE/"pending").unlink(missing_ok=True)
     blocked.unlink(missing_ok=True)
     if not committed and state["active"]:
         try:
@@ -582,14 +636,13 @@ def recover():
             write_file(blocked,"1")
             service("stop")
             raise
-    if state.get("safety"):
-        safety = STORE / state["safety"]
-        if safety in backups() and safety.name.startswith("safety_"):
-            remove_backup(safety)
+    maintenance_log(state, "tamamlandı" if committed else "geri dönüldü")
     log.unlink()
     sync()
-    if state.get("auto_backup"):
-        rotate()
+    try:
+        finish_backup(state, committed)
+    except OSError:
+        print("[UYARI] Eski yedekler düzenlenemedi.", file=sys.stderr)
 
 
 def installed_versions(names):
@@ -672,11 +725,16 @@ def apply_changes(state, targets, package, data, wheels, restoring):
     sync()
     if restoring:
         command("systemctl","daemon-reload")
+    write_file(STATE/"pending","1")
     write_file(STATE/"validating","1")
     (STATE/"blocked").unlink()
     print(paint("Servis başlatılıyor ve yerel kontroller çalıştırılıyor…"))
+    maintenance_log(state, "servis ve şema kontrolü")
     start()
     health(strict=True)
+    maintenance_log(state, "arka plan ve erişim kontrolü")
+    (STATE/"validating").unlink()
+    wait_ready()
     if not state["active"]:
         service("stop")
     if not restoring and digest(ROOT/"update.sh") != digest(package/"update.sh"):
@@ -776,8 +834,7 @@ def deploy(path=None, restore=False, expected=None, approve=None):
         if restore:
             folder.mkdir()
             print("Yedek ve SHA-256 özeti doğrulanıyor…")
-            require(path in backups() and checksum(path).is_file() and
-                    digest(path)==checksum(path).read_text().split()[0], "Yedek SHA-256 doğrulaması başarısız.")
+            require(path in backups() and intact(path), "Yedek SHA-256 doğrulaması başarısız.")
             unpack(path,folder)
             paths=layout()
             verify(folder,paths)
@@ -819,6 +876,8 @@ def deploy(path=None, restore=False, expected=None, approve=None):
         space(STORE,2*sum(p.stat().st_size+1024 for _,p in inventory(targets,paths[3])))
         state=pause(paths,fallback)
         try:
+            state.update(source=version(ROOT),target=version(folder))
+            maintenance_log(state, "geri yükleme" if restore else "güncelleme")
             targets=mapping(paths)
             saved=tmp/"saved"
             saved.mkdir()
@@ -842,8 +901,11 @@ def deploy(path=None, restore=False, expected=None, approve=None):
                 for entry in data.glob("account_*.db"):
                     if re.fullmatch(r"account_\d+\.db",entry.name):
                         targets.setdefault(entry.name,paths[1]/entry.name)
+                        for suffix in SQLITE_SUFFIXES:
+                            targets.setdefault(entry.name+suffix,paths[1]/(entry.name+suffix))
             apply_changes(state,targets,folder,data,wheels,restore)
-        except BaseException:
+        except BaseException as exc:
+            maintenance_log(state, "hata: "+type(exc).__name__)
             print(paint("İşlem tamamlanamadı. Önceki durum geri getiriliyor.",31,sys.stderr),file=sys.stderr)
             recover()
             print(paint("Önceki durum geri getirildi.",32,sys.stderr),file=sys.stderr)
@@ -977,7 +1039,8 @@ def choose_backup():
     for idx,path in enumerate(items,1):
         kind,version_label,date,clock,_=path.name.split("_")
         stamp=datetime.strptime(date+clock,"%Y%m%d%H%M%S")
-        print(paint(f"{idx:3}  {version_label}"), f" {stamp:%d.%m.%Y %H:%M}  {path.stat().st_size/1024**2:.1f} MiB")
+        label = {"safety":"Son geri yüklemeyi geri al", "failed":"Başarısız işlem öncesi"}.get(kind,"")
+        print(paint(f"{idx:3}  {version_label}"), f" {stamp:%d.%m.%Y %H:%M}  {path.stat().st_size/1024**2:.1f} MiB",label)
     number=input("Yedek numarası (0 ile geri dön) > ").strip()
     if number and number!="0":
         require(number.isdecimal() and 1<=int(number)<=len(items),"Geçersiz seçim.")
@@ -1031,7 +1094,7 @@ def menu():
             path=choose_backup()
             if path:
                 deploy(path,restore=True,approve=lambda:input(paint(
-                    "Bu yedekten sonraki değişiklikler geri alınacak. Geçici güvenlik yedeği oluşturulacak.\nDevam etmek için ONAYLA yazın: ",33))=="ONAYLA")
+                    "Bu yedekten sonraki değişiklikler geri alınacak. Son güvenlik yedeği saklanacak.\nDevam etmek için ONAYLA yazın: ",33))=="ONAYLA")
                 return
         elif choice=="3":
             print(paint("Ekstre Takip • Sistem Kontrolü"))

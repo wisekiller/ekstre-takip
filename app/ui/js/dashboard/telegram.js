@@ -116,7 +116,8 @@ export function initializeTelegramChat() {
                 selector.innerHTML = selected ? '<i class="bi bi-check-circle-fill"></i>' : '<i class="bi bi-circle"></i>';
             };
             sync();
-            selector.addEventListener("click", () => {
+            row.classList.add("selectable");
+            row.addEventListener("click", () => {
                 if (!selectedTelegramMessages.delete(item.id)) selectedTelegramMessages.add(item.id);
                 sync();
                 updateTelegramSelection();
@@ -158,7 +159,8 @@ export function initializeTelegramChat() {
     }
 
     function changeMode(value) {
-        const follow = bottom.hidden;
+        const follow = bottom.hidden || mode === "search";
+        const position = telegramMessages.scrollTop;
         mode = value;
         telegramSelectionBar.hidden = mode !== "select";
         telegramPanel.classList.toggle("selecting", mode === "select");
@@ -167,7 +169,8 @@ export function initializeTelegramChat() {
         selectedTelegramMessages.clear();
         updateTelegramSelection();
         renderMessages();
-        if (follow) telegramMessages.scrollTop = telegramMessages.scrollHeight;
+        telegramMessages.scrollTop = follow ? telegramMessages.scrollHeight : position;
+        updateBottom();
         const focus = mode === "search" ? query : mode === "select" ? telegramCancelSelection : telegramPanel.querySelector("[data-bs-toggle=dropdown]");
         focus.focus({ preventScroll: true });
     }
@@ -184,7 +187,6 @@ export function initializeTelegramChat() {
     telegramPanel.addEventListener("keydown", event => {
         if (event.key !== "Escape" || telegramPanel.querySelector(".dropdown-menu.show")) return;
         if (mode) changeMode("");
-        else closeTelegramChat();
     });
 
     function updateBottom() {
@@ -347,12 +349,13 @@ export function initializeTelegramChat() {
     });
     const desktopChat = window.matchMedia("(min-width: 768px)");
     function setupGeometry() {
+        const viewport = document.documentElement;
         function applyGeometry(rect) {
-            const width = Math.max(320, Math.min(rect.width, window.innerWidth));
+            const width = Math.max(320, Math.min(rect.width, viewport.clientWidth));
             const height = Math.max(380, Math.min(rect.height, window.innerHeight));
             telegramPanel.style.width = `${width}px`;
             telegramPanel.style.height = `${height}px`;
-            telegramPanel.style.left = `${Math.max(0, Math.min(rect.left, window.innerWidth - width))}px`;
+            telegramPanel.style.left = `${Math.max(0, Math.min(rect.left, viewport.clientWidth - width))}px`;
             telegramPanel.style.top = `${Math.max(0, Math.min(rect.top, window.innerHeight - height))}px`;
         }
         try {
@@ -390,7 +393,7 @@ export function initializeTelegramChat() {
             const move = (moveEvent) => {
                 const left = Math.max(
                     0,
-                    Math.min(window.innerWidth - telegramPanel.offsetWidth, moveEvent.clientX - offsetX),
+                    Math.min(viewport.clientWidth - telegramPanel.offsetWidth, moveEvent.clientX - offsetX),
                 );
                 const top = Math.max(
                     0,
@@ -422,6 +425,11 @@ export function initializeTelegramChat() {
                 const startY = event.clientY;
                 const right = start.right;
                 const bottom = start.bottom;
+                const thread = telegramMessages;
+                const follow = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 2;
+                const edge = thread.getBoundingClientRect().top;
+                const anchor = !follow && Array.from(thread.children).find(el => el.getBoundingClientRect().bottom > edge);
+                const offset = anchor && anchor.getBoundingClientRect().top - edge;
                 handle.setPointerCapture(event.pointerId);
                 const move = (moveEvent) => {
                     const dx = moveEvent.clientX - startX;
@@ -431,7 +439,7 @@ export function initializeTelegramChat() {
                         width = start.width,
                         height = start.height;
                     if (direction.includes("e"))
-                        width = Math.max(320, Math.min(start.width + dx, window.innerWidth - start.left));
+                        width = Math.max(320, Math.min(start.width + dx, viewport.clientWidth - start.left));
                     if (direction.includes("s"))
                         height = Math.max(380, Math.min(start.height + dy, window.innerHeight - start.top));
                     if (direction.includes("w")) {
@@ -448,6 +456,10 @@ export function initializeTelegramChat() {
                     telegramPanel.style.bottom = "auto";
                     telegramPanel.style.width = `${width}px`;
                     telegramPanel.style.height = `${height}px`;
+                    if (follow) thread.scrollTop = thread.scrollHeight;
+                    else if (anchor?.isConnected) {
+                        thread.scrollTop += anchor.getBoundingClientRect().top - thread.getBoundingClientRect().top - offset;
+                    }
                 };
                 const stop = () => {
                     handle.removeEventListener("pointerup", stop);

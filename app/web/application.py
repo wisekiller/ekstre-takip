@@ -106,7 +106,15 @@ async def add_security_headers(request: Request, call_next):
     # Yalnız kurucunun yerel HTTP sitesi bu başlığı ekler. Tünel doğrudan Uvicorn'a gelir.
     if SETTINGS.https and request.headers.get("x-ekstre-local-http") == "1":
         return JSONResponse({"detail": "HTTPS adresinizi kullanın."}, status_code=403)
-    if getattr(request.app.state, "validating", False) and (request.method, request.url.path) != (
+    probe = (
+        getattr(request.app.state, "staged", False)
+        and request.method == "GET"
+        and request.url.path == "/"
+        and not request.headers.get("cookie")
+        and request.client is not None
+        and request.client.host == "127.0.0.1"
+    )
+    if getattr(request.app.state, "validating", False) and not probe and (request.method, request.url.path) != (
         "GET",
         "/login",
     ):

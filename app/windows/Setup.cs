@@ -30,7 +30,7 @@ internal static class Setup {
     [STAThread]
     public static int Main(string[] args) {
         bool verify = args.Length == 1 && args[0] == "--verify";
-        if (!verify && !Directory.Exists(Root)) {
+        if (!verify && !Directory.Exists(Root) && !Directory.Exists(Root + ".previous")) {
             Application.EnableVisualStyles();
             using (var wizard = new Wizard()) {
                 Application.Run(wizard);

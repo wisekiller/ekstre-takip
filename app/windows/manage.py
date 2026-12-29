@@ -7,13 +7,14 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import ssl
 import stat
 import subprocess
 import sys
 import tempfile
 from concurrent.futures import Future
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -113,39 +114,108 @@ def backups():
     return sorted(
         (
             path
-            for path in STORE.glob("auto_*.zip")
-            if re.fullmatch(r"auto_\d{8}_\d{12}_v" + VERSION + r"\.zip", path.name)
+            for path in STORE.glob("*.zip")
+            if re.fullmatch(r"(auto|safety|failed)_\d{8}_\d{12}_v" + VERSION + r"\.zip", path.name)
             and path.is_file()
             and plain(path)
             and path.with_suffix(".sha256").is_file()
             and plain(path.with_suffix(".sha256"))
         ),
+        key=lambda path: path.name.split("_", 1)[1],
         reverse=True,
     )
 
 
-def backup():
+def backup(kind="auto"):
     owned(ROOT, allow_repair=True)
     STORE.mkdir(exist_ok=True)
     require(plain(STORE), "Yedek dizini doğrulanamadı.")
-    prefix = "auto" if (ROOT / "runtime/python.exe").is_file() else "partial"
+    prefix = kind if (ROOT / "runtime/python.exe").is_file() else "partial"
     name = f"{prefix}_{datetime.now().astimezone():%Y%m%d_%H%M%S%f}_v{version(ROOT)}.zip"
     path = STORE / name
     with tempfile.TemporaryDirectory(dir=STORE) as folder:
         tmp = Path(folder) / "backup.zip"
+        databases = set((ROOT / "data/database").glob("*.db"))
+        sidecars = {Path(str(db) + suffix) for db in databases for suffix in ("-wal", "-shm", "-journal")}
         with ZipFile(tmp, "x", ZIP_DEFLATED, compresslevel=2) as z:
             for file in inventory(ROOT):
-                z.write(file, file.relative_to(ROOT).as_posix())
+                if file in sidecars:
+                    continue
+                key = file.relative_to(ROOT).as_posix()
+                if file not in databases:
+                    z.write(file, key)
+                    continue
+                snapshot = Path(folder) / "snapshot.db"
+                with (
+                    closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as source,
+                    closing(sqlite3.connect(snapshot)) as dest,
+                ):
+                    source.backup(dest)
+                    require(dest.execute("PRAGMA integrity_check").fetchall() == [("ok",)],
+                            f"{file.name}: SQLite bütünlüğü doğrulanamadı.")
+                z.write(snapshot, key)
+                snapshot.unlink()
         with ZipFile(tmp) as z:
             require(z.testzip() is None, "Yedek arşivi doğrulanamadı.")
         checksum = digest(tmp)
         tmp.rename(path)
         path.with_suffix(".sha256").write_text(checksum, encoding="ascii")
-    for old in backups()[2:]:
-        old.unlink()
-        old.with_suffix(".sha256").unlink()
     print(paint("[OK]", OK), "Yedek:", path)
     return path
+
+
+def rotate(kind):
+    keep = 2 if kind == "auto" else 1
+    for path in backups():
+        if not path.name.startswith(kind + "_"):
+            continue
+        if not keep:
+            path.unlink()
+            path.with_suffix(".sha256").unlink()
+        elif digest(path).encode() == path.with_suffix(".sha256").read_bytes().strip():
+            keep -= 1
+
+
+def maintenance_log(stage):
+    try:
+        STORE.mkdir(exist_ok=True)
+        require(plain(STORE), "Yedek dizini doğrulanamadı.")
+        log = STORE / "maintenance.log"
+        if not os.path.lexists(log) or plain(log):
+            with log.open("a", encoding="utf8") as stream:
+                print(datetime.now().astimezone().isoformat(timespec="seconds"), stage, file=stream)
+    except (OSError, RuntimeError):
+        print("[UYARI] Bakım günlüğü yazılamadı.")
+
+
+def recover_swap():
+    previous = ROOT.with_name("EkstreTakip.previous")
+    if previous.exists():
+        owned(previous, allow_repair=True)
+        require((previous / ".maintenance").is_file(), "Önceki kurulum korunuyor. Bakım kaydı eksik.")
+        if ROOT.exists():
+            owned(ROOT)
+            require((ROOT / ".maintenance").is_file(), "Etkin kurulum korunuyor.")
+            # Kesilen aday, doğrulanmış kurulum yerine kullanılmamalı.
+            with tempfile.TemporaryDirectory(dir=ROOT.parent) as tmp:
+                interrupted = Path(tmp) / "interrupted"
+                ROOT.rename(interrupted)
+                try:
+                    previous.rename(ROOT)
+                except BaseException:
+                    interrupted.rename(ROOT)
+                    raise
+        else:
+            previous.rename(ROOT)
+    marker = ROOT / ".maintenance"
+    if marker.is_file():
+        owned(ROOT, allow_repair=True)
+        marker.unlink()
+        maintenance_log("Yarım kalan bakım kurtarıldı. v" + version(ROOT))
+        print("Yarım kalan bakım kurtarıldı. Sürüm: v" + version(ROOT))
+        start()
+        return True
+    return False
 
 
 def extract(archive, target):
@@ -224,13 +294,38 @@ def swap(candidate, check):
         candidate.rename(ROOT)
         try:
             check(ROOT)
+            # Atomik taşıma, doğrulanmış kurulumu kalıcı kılar.
+            previous.rename(candidate.parent / "retired")
         except BaseException:
             ROOT.rename(candidate)
             raise
     except BaseException:
         previous.rename(ROOT)
         raise
-    shutil.rmtree(previous)
+
+
+def apply_backup_swap(stage, kind):
+    archive = backup(kind)
+    maintenance_log(f"{kind} v{version(ROOT)} -> v{version(stage)} doğrulanıyor")
+    try:
+        swap(stage, validate)
+    except BaseException as exc:
+        maintenance_log(f"{kind} hata: {type(exc).__name__}")
+        if archive.name.startswith(kind + "_"):
+            failed = archive.with_name("failed_" + archive.name.split("_", 1)[1])
+            try:
+                archive.rename(failed)
+                archive.with_suffix(".sha256").rename(failed.with_suffix(".sha256"))
+                rotate("failed")
+            except OSError:
+                print("[UYARI] Başarısız işlem yedeği düzenlenemedi.")
+        raise
+    maintenance_log(f"{kind} v{version(ROOT)} doğrulandı")
+    if archive.name.startswith(kind + "_"):
+        try:
+            rotate(kind)
+        except OSError:
+            print("[UYARI] Eski yedekler düzenlenemedi.")
 
 
 @contextmanager
@@ -403,14 +498,13 @@ def install(source, *, wizard=False, options=()):
                     code_hashes(ROOT) == local,
                     "Dosyalar kontrol sonrasında değişti. Lütfen yeniden deneyin.",
                 )
-                backup()
                 for name in sorted(keep):
                     destination = stage / name
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(ROOT / name, destination)
                 shutil.copytree(ROOT / "data", stage / "data")
                 shutil.copy2(ROOT / ".env", stage / ".env")
-                swap(stage, validate)
+                apply_backup_swap(stage, "auto")
                 tray(ROOT, "--refresh")
         else:
             print(paint("\n[1/3] PDF ve OCR bileşenleri kontrol ediliyor"))
@@ -450,7 +544,7 @@ def restore(path):
                 if archived.exists():
                     archived.rename(Path(tmp) / "backup-logs")
                 shutil.copytree(logs, archived)
-            swap(stage, validate)
+            apply_backup_swap(stage, "safety")
             tray(ROOT, "--refresh")
     print(paint("Geri yükleme tamamlandı.", OK))
 
@@ -636,7 +730,8 @@ def _restore_menu():
         print(paint("Yedek yok.", WARN))
         return
     for i, path in enumerate(items, 1):
-        print(i, path.name)
+        label = {"safety": "Son geri yüklemeyi geri al", "failed": "Başarısız işlem öncesi"}
+        print(i, path.name, label.get(path.name.split("_", 1)[0], ""))
     selection = input("Yedek numarası (0 ile geri dön) > ").strip()
     if (selection in [str(i) for i in range(1, len(items) + 1)]) and (
         input("Sonraki değişiklikler kaybolacak. ONAYLA yazın > ").strip() == "ONAYLA"
@@ -747,8 +842,12 @@ def _run_mode(mode):
         run(Path.cwd(), "app.windows.server", "dependencies")
     elif mode in ("install", "install-wizard"):
         with exclusive():
+            if recover_swap():
+                return
             install(Path.cwd(), wizard=mode == "install-wizard", options=sys.argv[2:])
     elif mode == "menu":
+        with exclusive():
+            recover_swap()
         identify(ROOT)
         menu()
     elif mode == "check":

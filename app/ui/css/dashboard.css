@@ -1868,7 +1868,7 @@ summary:focus-visible,
     justify-content: space-between;
     gap: 18px;
     min-height: 72px;
-    padding: 12px 0;
+    padding: 12px clamp(8px, 1.5vw, 14px);
 }
 .parameter-row + .parameter-row {
     border-top: 1px solid var(--border-light);

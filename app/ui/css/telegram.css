@@ -130,6 +130,7 @@
     color: var(--text);
 }
 .telegram-chat-avatar {
+    flex: none;
     width: 38px;
     height: 38px;
     border-radius: 50%;
@@ -152,11 +153,12 @@
         bottom: 14px;
     }
     .telegram-chat-panel {
-        right: 14px !important;
+        --chat-inset: clamp(2px, 50% - 154px, 14px);
+        right: var(--chat-inset) !important;
         left: auto !important;
         top: auto !important;
         bottom: 82px !important;
-        width: calc(100vw - 28px) !important;
+        width: calc(100% - 2 * var(--chat-inset)) !important;
         height: min(540px, calc(100dvh - 100px)) !important;
         min-width: 0;
         max-width: none;
@@ -214,6 +216,8 @@
     gap: 5px;
 }
 .telegram-chat-messages {
+    overflow-anchor: none;
+    scrollbar-gutter: stable;
     flex: 1;
     min-width: 0;
     overflow-y: auto;
@@ -259,10 +263,11 @@
 .telegram-message-selector[aria-pressed="true"] {
     color: var(--primary);
 }
-.telegram-message {
-    order: 1;
+.telegram-message-row.selectable {
+    cursor: pointer;
 }
 .telegram-message {
+    order: 1;
     min-width: 0;
     max-width: 85%;
     padding: 9px 11px;
@@ -498,30 +503,21 @@
     color: var(--muted);
 }
 @container (width < 380px) {
-    .telegram-chat-header, .telegram-toolbar {
+    .telegram-toolbar {
         padding: 7px 8px;
         gap: 2px;
     }
+    .telegram-chat-header {
+        padding-inline: 4px;
+    }
     .telegram-chat-heading {
-        gap: 6px;
+        gap: 5px;
     }
-    .telegram-chat-heading strong {
-        font-size: 13px;
-    }
-    .telegram-chat-avatar {
-        width: 28px;
-        height: 28px;
-        font-size: 14px;
-    }
-    .telegram-chat-panel .telegram-tool {
-        width: 34px;
-    }
-    .telegram-chat-messages {
-        padding: 10px;
+    .telegram-chat-window-actions {
+        gap: 0;
     }
     .telegram-query {
         padding-inline: 5px;
-        font-size: 12px;
     }
     .telegram-query i {
         display: none;

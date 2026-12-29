@@ -96,8 +96,10 @@ def _validate_dashboard(sql, objects, repair):
 
 
 def validate_schema(sql, *, repair=False):
-    if _versions(sql) != {BASELINE}:
-        raise RuntimeError("Veritabanı sürümü güncel değil.")
+    versions = _versions(sql)
+    if versions != {BASELINE}:
+        current = ", ".join(map(str, sorted(versions))) or "boş"
+        raise RuntimeError(f"Veritabanı sürümü güncel değil. Mevcut: {current}, beklenen: {BASELINE}.")
     tables, objects = _reference_schema()
     _validate_columns(sql, tables)
     for table, (_, indexes) in tables.items():

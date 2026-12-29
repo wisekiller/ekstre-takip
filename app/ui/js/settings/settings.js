@@ -265,10 +265,30 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     };
     document.addEventListener("integrations:updated", (event) => applyFeatures(event.detail.features));
     const openIntegrations = () => settingsModal.querySelector('[data-settings-tab="integrations"]').click();
+    async function highlightTelegram() {
+        const toggle = document.getElementById("telegramEnabled");
+        const card = toggle?.closest(".settings-option-row");
+        if (!card?.getClientRects().length) return;
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        toggle.focus({ preventScroll: true });
+        await card.scrollIntoView({ block: "start", behavior: reduced ? "instant" : "smooth" });
+        if (!reduced && settingsModal.classList.contains("show")) {
+            card.animate([
+                { boxShadow: "inset 0 0 0 2px var(--primary)", backgroundColor: "var(--hover)" },
+                { boxShadow: "inset 0 0 0 2px transparent" },
+            ], { duration: 1400, easing: "ease-in-out" });
+        }
+    }
     settingsModal?.addEventListener("shown.bs.modal", (event) => {
         if (["connectMail", "menuConnectMail"].includes(event.relatedTarget?.id))
             document.getElementById("mailEnabled")?.focus();
-        if (event.relatedTarget?.id === "telegramSettings") document.getElementById("telegramEnabled")?.focus();
+        if (event.relatedTarget?.id !== "telegramSettings") return;
+        const form = document.getElementById("personalIntegrationsForm");
+        if (!form?.inert) return highlightTelegram();
+        form.addEventListener("integrations:loaded", highlightTelegram, { once: true });
+        settingsModal.addEventListener("hidden.bs.modal", () => {
+            form.removeEventListener("integrations:loaded", highlightTelegram);
+        }, { once: true });
     });
     applyFeatures(features);
     const resetTelegram = () => {

@@ -8,7 +8,7 @@ from sqlmodel import Session as GlobalSession
 from sqlmodel import create_engine, select
 
 from app.core.account_scope import current_account
-from app.core.config import PROJECT_ROOT, SETTINGS
+from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS
 from app.core.locking import file_lock
 from app.persistence import (
     models as _models,  # Bütün tabloları SQLModel üstverisine kaydeder.
@@ -106,6 +106,20 @@ def init_db():
                 PROJECT_ROOT / SETTINGS.uploads_dir,
             )
         initialize_schema(engine)
+
+
+def prepare_account_schemas():
+    """Bakım denetimi öncesi yalnız kayıtlı hesapların mevcut dosyalarını hazırla."""
+    if engine.dialect.name != "sqlite" or engine.url.database in (None, "", ":memory:"):
+        return
+    main = main_database_path(engine)
+    user = _models.AppUser
+    with GlobalSession(engine) as db:
+        ids = db.exec(select(user.id).where(user.username != APP_USER)).all()
+    for user_id in ids:
+        path = account_database_path(main, user_id)
+        if path.is_file():
+            _account_engine(path)
 
 
 def get_session():

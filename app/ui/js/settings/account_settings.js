@@ -235,6 +235,7 @@ export function initializeAccountSettings(preferences) {
             }
             renderIntegrations(data);
             integrationForm.inert = false;
+            integrationForm.dispatchEvent(new Event("integrations:loaded"));
         } catch (error) {
             if (version === loadVersion) showError(error);
         }
