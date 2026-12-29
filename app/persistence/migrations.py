@@ -1,22 +1,110 @@
-"""Clean SQLite baseline and the one supported transition from v1.4.5."""
+"""SQLite baseline, supported upgrades and read-only schema checks."""
 
 import sqlite3
 from functools import lru_cache
 
 from sqlmodel import SQLModel
 
-BASELINE = 38
+BASELINE = 39
 V145_VERSIONS = frozenset(range(1, 38))
-REQUIRED_TABLES = {
-    "schema_migration",
-    "dashboard_revision",
-    "banks",
-    "bank_identifiers",
-    "shared_card_brands",
-    "shared_card_brand_aliases",
-    "shared_card_history",
-    "bank_identity_history",
-}
+
+
+def _columns(sql, table):
+    return {row[1]: row[5] for row in sql(f'PRAGMA table_info("{table}")')}
+
+
+def _indexes(sql, table):
+    for _, name, unique, _, partial in sql(f'PRAGMA index_list("{table}")'):
+        escaped = name.replace('"', '""')
+        fields = tuple((r[2], r[3], r[4]) for r in sql(f'PRAGMA index_xinfo("{escaped}")') if r[5])
+        yield name, (unique, partial, fields)
+
+
+def _objects(sql):
+    rows = sql(
+        "SELECT name,sql FROM sqlite_master WHERE type IN ('trigger','index') AND sql IS NOT NULL"
+    )
+    return dict(map(tuple, rows))
+
+
+@lru_cache(maxsize=1)
+def _reference_schema():
+    # Doğrulamada yeni kurulumun oluşturduğu şemayı referans al.
+    from sqlalchemy import create_engine
+
+    engine = create_engine("sqlite://")
+    try:
+        with engine.begin() as connection:
+            SQLModel.metadata.create_all(connection)
+            _create_baseline(connection)
+            sql = connection.exec_driver_sql
+            tables = {
+                name: (_columns(sql, name), dict(_indexes(sql, name)))
+                for (name,) in sql(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+                )
+            }
+            return tables, _objects(sql)
+    finally:
+        engine.dispose()
+
+
+def _versions(sql):
+    if "version" not in _columns(sql, "schema_migration"):
+        raise RuntimeError("Uygulama tabloları eksik. schema_migration.version bulunamadı.")
+    return {row[0] for row in sql("SELECT version FROM schema_migration")}
+
+
+def _validate_columns(sql, tables):
+    for table, (columns, _) in tables.items():
+        actual = _columns(sql, table)
+        if not actual:
+            raise RuntimeError(f"Uygulama tabloları eksik. {table} bulunamadı.")
+        for field, pk in columns.items():
+            if actual.get(field) != pk:
+                raise RuntimeError(f"Eksik veya uyumsuz sütun: {table}.{field}")
+        if any(pk for field, pk in actual.items() if field not in columns):
+            raise RuntimeError(f"Uyumsuz birincil anahtar: {table}")
+
+
+def _validate_indexes(sql, table, indexes, objects, repair):
+    current = dict(_indexes(sql, table))
+    for name, spec in indexes.items():
+        if name not in objects:
+            if spec not in current.values():
+                raise RuntimeError(f"Eksik benzersizlik kuralı: {table} {spec[2]}")
+        elif name not in current and repair:
+            sql(objects[name])
+        elif current.get(name) != spec:
+            raise RuntimeError(f"Eksik veya uyumsuz indeks: {name}")
+
+
+def _validate_dashboard(sql, objects, repair):
+    existing = _objects(sql)
+    for name, ddl in objects.items():
+        if not name.startswith("dashboard_"):
+            continue
+        if name not in existing and repair:
+            sql(ddl)
+        elif ddl.lower().split() != existing.get(name, "").lower().split():
+            raise RuntimeError(f"Eksik veya uyumsuz tetikleyici: {name}")
+    rows = list(sql("SELECT id,revision FROM dashboard_revision"))
+    if not rows and repair:
+        sql("INSERT INTO dashboard_revision VALUES (1,0)")
+    elif len(rows) != 1 or rows[0][0] != 1 or not isinstance(rows[0][1], int) or rows[0][1] < 0:
+        raise RuntimeError("Dashboard sürüm kaydı geçersiz.")
+
+
+def validate_schema(sql, *, repair=False):
+    if _versions(sql) != {BASELINE}:
+        raise RuntimeError("Veritabanı sürümü güncel değil.")
+    tables, objects = _reference_schema()
+    _validate_columns(sql, tables)
+    for table, (_, indexes) in tables.items():
+        _validate_indexes(sql, table, indexes, objects, repair)
+    _validate_dashboard(sql, objects, repair)
+    if next(iter(sql("PRAGMA foreign_key_check")), None):
+        raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
 
 
 def initialize_schema(engine):
@@ -34,22 +122,39 @@ def initialize_schema(engine):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
             ).scalars()
         )
-        if tables and not (SQLModel.metadata.tables.keys() | REQUIRED_TABLES) <= tables:
-            raise RuntimeError("Uygulama tabloları eksik. Veritabanı değiştirilmedi.")
         if not tables:
             SQLModel.metadata.create_all(connection)
             _create_baseline(connection)
         else:
-            versions = set(sql("SELECT version FROM schema_migration").scalars())
-            if versions == V145_VERSIONS:
-                _upgrade_145(connection)
+            versions = _versions(sql)
+            if versions == V145_VERSIONS or versions == {38}:
+                from app.persistence.legacy_cleanup import cleanup
+
+                _validate_columns(sql, _reference_schema()[0])
+                if versions == V145_VERSIONS:
+                    if "telegram" not in _columns(sql, "reminder"):
+                        raise RuntimeError("Eksik sütun: reminder.telegram")
+                    _upgrade_145(connection)
+                cleanup(connection)
+                sql("DELETE FROM schema_migration")
+                _record_version(sql)
             elif versions != {BASELINE}:
                 raise RuntimeError(
                     "Desteklenmeyen veritabanı şeması. Önce v1.4.5 kurulumunu doğrulayın."
                 )
-        if sql("PRAGMA foreign_key_check").first():
-            raise RuntimeError("Veritabanı ilişkileri doğrulanamadı.")
+            validate_schema(sql, repair=True)
+            if versions != {BASELINE}:
+                _remove_duplicate_indexes(sql)
         connection.commit()
+
+
+def _remove_duplicate_indexes(sql):
+    indexes = dict(_indexes(sql, "statement"))
+    for column in ("notification_id", "deduplication_key"):
+        duplicate = indexes.get(f"ux_statement_{column}")
+        canonical = indexes[f"ix_statement_{column}"]
+        if duplicate and duplicate[0] and canonical[0] and duplicate[2] == canonical[2]:
+            sql(f"DROP INDEX ux_statement_{column}")
 
 
 def _upgrade_145(connection):
@@ -65,8 +170,6 @@ def _upgrade_145(connection):
     sql("UPDATE reminder SET paused=1 WHERE telegram=0")
     sql("ALTER TABLE reminder DROP COLUMN telegram")
     sql("UPDATE reminderoccurrence SET status='historical' WHERE status='legacy'")
-    sql("DELETE FROM schema_migration")
-    _record_version(sql)
 
 
 def _classify_activity(sql):
@@ -114,10 +217,6 @@ def _record_version(sql):
 def _create_baseline(connection):
     sql = connection.exec_driver_sql
     sql("CREATE TABLE schema_migration (version INTEGER PRIMARY KEY, applied_at VARCHAR NOT NULL)")
-    sql("CREATE UNIQUE INDEX ux_statement_notification_id ON statement(notification_id)")
-    sql(
-        "CREATE UNIQUE INDEX ux_statement_deduplication_key ON statement(deduplication_key) WHERE deduplication_key IS NOT NULL"
-    )
     sql("CREATE UNIQUE INDEX ux_appuser_username ON appuser(username COLLATE NOCASE)")
     sql("CREATE UNIQUE INDEX ix_authsession_public_id ON authsession(public_id)")
     sql("CREATE INDEX ix_activitylog_code_time ON activitylog(event_code,created_at)")

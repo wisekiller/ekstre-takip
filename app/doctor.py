@@ -105,22 +105,38 @@ def mail_pdf():
     return check("WeasyPrint ve Türkçe PDF metni", ok)
 
 
+def _check_account_schemas(path):
+    from app.persistence.database import account_database_path
+    from app.persistence.migrations import validate_schema
+
+    for account in account_database_path(path, 0).parent.glob("account_*.db"):
+        if account.is_symlink():
+            raise RuntimeError("Hesap veritabanı bağlantılı bir dosya.")
+        with closing(sqlite3.connect(account.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+            validate_schema(db.execute)
+
+
 def database_checks(settings):
     from cryptography.fernet import InvalidToken
 
     from app.core.account_settings import account_cipher
     from app.persistence.database import engine, main_database_path
+    from app.persistence.migrations import validate_schema
 
     path = main_database_path(engine)
     if not check("Veritabanı dosyası", path.is_file()):
         return False
     try:
         with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+            validate_schema(db.execute)
             row = db.execute(
                 "SELECT u.id, i.encrypted_settings FROM appuser u LEFT JOIN accountintegration i "
                 "ON u.id=i.user_id WHERE u.username=? AND u.role='admin' AND u.active=1",
                 (settings.app_user,),
             ).fetchone()
+        _check_account_schemas(path)
+    except RuntimeError as exc:
+        return check(str(exc), False)
     except sqlite3.Error:
         return check("Veritabanı bağlantısı ve tablolar", False)
     if not check("Yönetici hesabı", row is not None):

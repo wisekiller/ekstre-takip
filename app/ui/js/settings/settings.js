@@ -75,6 +75,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const failedSelectedCount = document.getElementById("failedSelectedCount");
     const retryFailedNotificationsBtn = document.getElementById("retryFailedNotificationsBtn");
     const deleteFailedNotificationsBtn = document.getElementById("deleteFailedNotificationsBtn");
+    const retryTargetElement = document.getElementById("retryTargetModal");
+    const confirmRetryTarget = document.getElementById("confirmRetryTarget");
+    let pendingRetry = null;
     const failedNotificationDeleteModalElement = document.getElementById("failedNotificationDeleteModal");
     const failedNotificationDeleteModal = failedNotificationDeleteModalElement
         ? bootstrap.Modal.getOrCreateInstance(failedNotificationDeleteModalElement)
@@ -265,6 +268,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     settingsModal?.addEventListener("shown.bs.modal", (event) => {
         if (["connectMail", "menuConnectMail"].includes(event.relatedTarget?.id))
             document.getElementById("mailEnabled")?.focus();
+        if (event.relatedTarget?.id === "telegramSettings") document.getElementById("telegramEnabled")?.focus();
     });
     applyFeatures(features);
     const resetTelegram = () => {
@@ -280,6 +284,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     settingsModal?.addEventListener("show.bs.modal", (event) => {
         resetTelegram();
         if (
+            event.relatedTarget?.id === "telegramSettings" ||
             geminiSetup?.contains(event.relatedTarget) ||
             ["connectMail", "menuConnectMail"].includes(event.relatedTarget?.id)
         ) {
@@ -311,6 +316,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         document.getElementById("settingsDeleteModal"),
         document.getElementById("statementDeleteModal"),
         failedNotificationDeleteModalElement,
+        retryTargetElement,
         document.getElementById("bankConfirm"),
         document.getElementById("bankDeleteModal"),
     ].forEach((element) => configureNestedModal(element, 1090, 1080));
@@ -536,27 +542,48 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         if (failedNotificationsList) setListMessage(failedNotificationsList, "Bildirimler yükleniyor...");
         if (failedNotificationsPagination) failedNotificationsPagination.replaceChildren();
     });
-    retryFailedNotificationsBtn?.addEventListener("click", async () => {
-        setButtonLoading(retryFailedNotificationsBtn, true, "Kuyruğa alınıyor...");
+    async function retryNotifications(payload, button) {
+        setButtonLoading(button, true, "Kuyruğa alınıyor...");
         try {
             const data = await apiRequest(
                 "/settings/telegram/failed-notifications/retry",
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ keys: Array.from(selectedFailedNotifications) }),
+                    body: JSON.stringify(payload),
                 },
                 "Bildirimler yeniden kuyruğa alınamadı.",
             );
+            bootstrap.Modal.getInstance(retryTargetElement)?.hide();
             showSettingsToast(data.message || "Bildirimler yeniden kuyruğa alındı.", "success");
             failedNotificationsLoaded = false;
             await loadFailedNotifications();
         } catch (error) {
+            if (error.status === 409 && error.data?.confirmation) {
+                pendingRetry = { keys: payload.keys, confirmation: error.data.confirmation };
+                document.getElementById("retryTargetText").textContent = error.data.detail;
+                bootstrap.Modal.getOrCreateInstance(retryTargetElement).show();
+                if (retryTargetElement.classList.contains("show")) retryTargetElement.querySelector(".btn-modal-cancel").focus();
+                return;
+            }
             showSettingsToast(error.message || "Bildirimler yeniden kuyruğa alınamadı.", "danger");
         } finally {
-            setButtonLoading(retryFailedNotificationsBtn, false);
+            setButtonLoading(button, false);
             updateFailedNotificationActions();
         }
+    }
+    retryFailedNotificationsBtn?.addEventListener("click", () =>
+        retryNotifications({ keys: Array.from(selectedFailedNotifications) }, retryFailedNotificationsBtn),
+    );
+    confirmRetryTarget?.addEventListener("click", () => {
+        if (pendingRetry) retryNotifications(pendingRetry, confirmRetryTarget);
+    });
+    retryTargetElement?.addEventListener("shown.bs.modal", () => {
+        retryTargetElement.querySelector(".btn-modal-cancel").focus();
+    });
+    retryTargetElement?.addEventListener("hidden.bs.modal", () => {
+        pendingRetry = null;
+        retryFailedNotificationsBtn?.focus();
     });
     deleteFailedNotificationsBtn?.addEventListener("click", () => failedNotificationDeleteModal?.show());
     confirmFailedNotificationDeleteBtn?.addEventListener("click", async () => {

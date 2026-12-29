@@ -26,8 +26,10 @@
     right: 24px;
     bottom: 92px;
     z-index: 1040;
-    width: min(370px, calc(100vw - 28px));
-    height: 510px;
+    transform-origin: 96% 105%;
+    container-type: inline-size;
+    width: min(440px, calc(100vw - 28px));
+    height: 610px;
     max-height: calc(100vh - 120px);
     background: var(--card);
     border: 1px solid var(--border);
@@ -110,8 +112,6 @@
     justify-content: space-between;
     background: var(--table-head);
     border-bottom: 1px solid var(--border);
-}
-.telegram-chat-header {
     cursor: move;
     user-select: none;
 }
@@ -126,15 +126,8 @@
     gap: 10px;
 }
 .telegram-chat-heading strong {
-    display: block;
-    font-size: 14px;
+    font-size: 16px;
     color: var(--text);
-}
-.telegram-chat-heading small {
-    display: block;
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 1px;
 }
 .telegram-chat-avatar {
     width: 38px;
@@ -146,18 +139,6 @@
     background: #2563eb;
     color: #fff;
     font-size: 18px;
-}
-.telegram-chat-close {
-    width: 34px;
-    height: 34px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--muted);
-}
-.telegram-chat-close:hover {
-    background: var(--hover);
-    color: var(--text);
 }
 @media (max-width: 767.98px) {
     .telegram-chat-panel {
@@ -192,7 +173,7 @@
 
 /* Küçük ve dairesel mavi işlem düğmelerini de aynı çelik-mavi aileye bağla. */
 .telegram-chat-toggle,
-.telegram-chat-form button {
+.telegram-chat-form > button {
     border: 1px solid rgba(121, 168, 216, 0.28);
     background: linear-gradient(145deg, #294966, #203a53);
     color: #e5f1fc;
@@ -202,7 +183,7 @@
 }
 .telegram-chat-toggle:hover,
 .telegram-chat-toggle.active,
-.telegram-chat-form button:hover:not(:disabled) {
+.telegram-chat-form > button:hover:not(:disabled) {
     border-color: rgba(137, 184, 229, 0.44);
     background: linear-gradient(145deg, #315574, #26445f);
     color: #f1f7fd;
@@ -212,20 +193,12 @@
         0 0 0 4px rgba(82, 132, 177, 0.12),
         0 10px 28px rgba(0, 0, 0, 0.38);
 }
-.telegram-chat-form button:disabled {
+.telegram-chat-form > button:disabled {
     border-color: rgba(100, 116, 139, 0.12);
     background: #202c39;
     color: #64748b;
     opacity: 0.72;
     box-shadow: none;
-}
-
-.telegram-selection-cancel {
-    color: #a9cbea;
-}
-.telegram-selection-cancel:hover {
-    background: rgba(41, 73, 102, 0.38);
-    color: #dceaf7;
 }
 
 .telegram-chat-delete {
@@ -242,25 +215,20 @@
 }
 .telegram-chat-messages {
     flex: 1;
+    min-width: 0;
     overflow-y: auto;
-    padding: 14px;
+    overscroll-behavior: contain;
+    padding: 16px;
     background: #0d1524;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 13px;
 }
 .telegram-chat-state {
     margin: auto;
     color: var(--muted);
     font-size: 12px;
     text-align: center;
-}
-.telegram-chat-state.is-error {
-    padding: 10px 12px;
-    border: 1px solid var(--danger-border);
-    border-radius: 8px;
-    background: var(--danger-bg);
-    color: #fecaca;
 }
 .telegram-message-row {
     width: 100%;
@@ -275,9 +243,9 @@
     justify-content: flex-end;
 }
 .telegram-message-selector {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 24px;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -288,47 +256,44 @@
     font-size: 15px;
 }
 .telegram-message-selector:hover,
-.telegram-message-selector.selected {
+.telegram-message-selector[aria-pressed="true"] {
     color: var(--primary);
 }
-.telegram-message-row.outgoing .telegram-message-selector {
-    order: 0;
-}
-.telegram-message-row.outgoing .telegram-message {
+.telegram-message {
     order: 1;
 }
 .telegram-message {
-    max-width: 82%;
+    min-width: 0;
+    max-width: 85%;
     padding: 9px 11px;
     border: 1px solid var(--border-light);
     border-radius: 12px;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: 14px;
+    line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 .telegram-message.incoming {
-    align-self: flex-start;
     background: #1b273b;
     color: var(--text-secondary);
     border-bottom-left-radius: 4px;
 }
 .telegram-message.outgoing {
-    align-self: flex-end;
-    background: #1d4ed8;
+    background: #214d9e;
     color: #fff;
-    border-color: #2563eb;
+    border-color: #3262b0;
     border-bottom-right-radius: 4px;
 }
 .telegram-message-time {
     display: block;
     margin-top: 5px;
-    font-size: 9px;
-    opacity: 0.65;
+    font-size: 11px;
+    opacity: .82;
     text-align: right;
 }
 .telegram-chat-form {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     gap: 8px;
     padding: 10px;
@@ -336,13 +301,13 @@
     border-top: 1px solid var(--border);
 }
 .telegram-chat-form textarea {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
     max-height: 96px;
     resize: none;
     padding: 10px var(--field-padding);
 }
-.telegram-chat-form button {
+.telegram-chat-form > button {
     width: 44px;
     height: 44px;
     flex: 0 0 44px;
@@ -351,73 +316,14 @@
     background: #2563eb;
     color: #fff;
 }
-.telegram-chat-form button:hover {
+.telegram-chat-form > button:hover {
     background: #1d4ed8;
 }
 .telegram-file-button {
-    width: 44px;
-    height: 44px;
-    flex: 0 0 44px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--input);
-    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
     font-size: 18px;
-    cursor: pointer;
 }
-.telegram-file-button:hover {
-    background: var(--hover);
-    color: var(--text);
-}
-.telegram-selection-bar {
-    margin: 0 10px 8px;
-    padding: 8px 9px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    border: 1px solid rgba(96, 165, 250, 0.24);
-    border-radius: 10px;
-    background: #162238;
-    color: var(--text-secondary);
-    font-size: 11px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-    animation: telegram-selection-in 0.16s ease-out;
-}
-.telegram-selection-bar[hidden] {
-    display: none;
-}
-.telegram-selection-bar > div {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-.telegram-selection-bar strong {
-    color: #bfdbfe;
-}
-.telegram-selection-cancel {
-    height: 32px;
-    padding: 0 9px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    font-size: 11px;
-    font-weight: 650;
-}
-@keyframes telegram-selection-in {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
 .telegram-chat-delete {
     border-color: rgba(239, 113, 113, 0.25) !important;
     background: linear-gradient(145deg, rgba(101, 47, 56, 0.72), rgba(75, 36, 44, 0.72)) !important;
@@ -435,7 +341,6 @@
     color: #805d65 !important;
     opacity: 0.6;
 }
-
 
 .telegram-chat-form .telegram-file-button {
     border: 1px solid var(--border);
@@ -457,7 +362,168 @@
     color: var(--muted);
     opacity: 0.55;
 }
-.telegram-message-selector {
-    min-width: 40px;
-    min-height: 40px;
+#telegramUnread {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    font-size: 11px;
+}
+.telegram-chat-panel [hidden],
+.telegram-chat-panel.selecting :is(.telegram-chat-form, #telegramSendingDisabled) {
+    display: none !important;
+}
+.telegram-chat-panel .telegram-tool {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+    font-size: 16px;
+}
+.telegram-tool:is(:hover, .show):not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+}
+.telegram-tool:disabled {
+    opacity: .45;
+}
+.telegram-toolbar,
+.telegram-query,
+#telegramAttachment {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.telegram-toolbar {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text);
+    background: var(--table-head);
+}
+.telegram-query {
+    flex: 1;
+    min-width: 0;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    color: var(--muted);
+    padding: 0 9px;
+    white-space: nowrap;
+}
+.telegram-query:focus-within {
+    border-color: var(--primary);
+}
+.telegram-query input {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    outline: none;
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+}
+.telegram-thread {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+#telegramBottom {
+    position: absolute;
+    bottom: 10px;
+    right: 18px;
+    background: var(--table-head);
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    box-shadow: 0 3px 12px #0003;
+}
+.telegram-day {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+}
+.telegram-day::before,
+.telegram-day::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: var(--border-light);
+}
+.telegram-message-row.selected {
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    border-radius: 10px;
+}
+.telegram-message mark {
+    color: #221700;
+    background: #fff2ac;
+    padding: 0;
+    border-radius: 2px;
+}
+.telegram-message mark.current {
+    background: #ffce50;
+    box-shadow: 0 0 0 1px #edb93f;
+}
+#telegramAttachment {
+    flex: 0 0 100%;
+    border: 1px solid var(--border);
+    background: var(--input);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 10px;
+}
+#telegramAttachment > i {
+    font-size: 22px;
+    margin-right: 4px;
+}
+#telegramAttachment div {
+    min-width: 0;
+    flex: 1;
+    font-size: 13px;
+}
+#telegramAttachment strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#telegramAttachment small {
+    color: var(--muted);
+}
+@container (width < 380px) {
+    .telegram-chat-header, .telegram-toolbar {
+        padding: 7px 8px;
+        gap: 2px;
+    }
+    .telegram-chat-heading {
+        gap: 6px;
+    }
+    .telegram-chat-heading strong {
+        font-size: 13px;
+    }
+    .telegram-chat-avatar {
+        width: 28px;
+        height: 28px;
+        font-size: 14px;
+    }
+    .telegram-chat-panel .telegram-tool {
+        width: 34px;
+    }
+    .telegram-chat-messages {
+        padding: 10px;
+    }
+    .telegram-query {
+        padding-inline: 5px;
+        font-size: 12px;
+    }
+    .telegram-query i {
+        display: none;
+    }
 }

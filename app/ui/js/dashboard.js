@@ -126,7 +126,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
             const hasDraft = Boolean(
-                document.getElementById("telegramChatInput")?.value.trim() || searchInput?.value.trim(),
+                telegramChat.hasDraft() || searchInput?.value.trim(),
             );
             if (
                 data.signature &&
@@ -159,7 +159,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 customClass: "app-tooltip",
                 animation: root === document,
             };
-            const hoverOnly = element.matches("#notificationButton, #privacyToggle");
+            const hoverOnly = element.matches("#notificationButton, #privacyToggle, #telegramReminders");
             if (hoverOnly || element.closest(".owner-cell")) options.trigger = "hover";
             if (element.id === "privacyToggle") {
                 options.title = () =>

@@ -92,7 +92,8 @@
     color: var(--text-secondary);
 }
 #activityLogModal .line.title,
-.login-grid.login-head {
+.login-grid.login-head,
+.managed-user-head {
     font-weight: 600;
     min-height: 36px;
     background: var(--table-head);

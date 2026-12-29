@@ -34,10 +34,15 @@ def integration_settings():
         with Session(engine) as db:
             record = db.get(AccountIntegration, actor.id)
             if record:
-                settings = json.loads(
+                values = json.loads(
                     account_cipher(actor.id).decrypt(record.encrypted_settings.encode())
                 )
-                return _account_preferences(settings)
+                if not isinstance(values, dict):
+                    raise TypeError("Geçersiz hesap ayarları.")
+                # A key restored after an upgrade can unlock previously unreadable settings.
+                if "mail_enabled" not in values or "telegram_enabled" not in values:
+                    return _account_preferences(values)
+                return values
     result = {
         "gemini_api_key": "",
         "email_user": "",
@@ -93,7 +98,9 @@ def save_integration_settings(values):
     if not account:
         raise RuntimeError("Hesap oturumu gerekli.")
     encrypted = (
-        account_cipher(account.id).encrypt(json.dumps(values, ensure_ascii=False).encode()).decode()
+        account_cipher(account.id)
+        .encrypt(json.dumps(_account_preferences(dict(values)), ensure_ascii=False).encode())
+        .decode()
     )
     with Session(engine) as db:
         record = db.get(AccountIntegration, account.id)

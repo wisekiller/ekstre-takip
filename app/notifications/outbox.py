@@ -132,12 +132,20 @@ def _pending_message(key):
             return None
         statement = db.get(Statement, item.statement_id) if item.statement_id is not None else None
         if (
-            item.target != telegram_target()
-            or (item.statement_id is not None and not statement)
+            (item.statement_id is not None and not statement)
             or (statement and ":due:" in item.notification_key and statement.is_paid)
             or db.get(TelegramNotification, key)
         ):
             db.delete(item)
+            db.commit()
+            return None
+        if not item.target or item.target != telegram_target():
+            item.status = "dead"
+            item.failed_at = time.time()
+            item.locked_until = 0
+            item.last_error = (
+                "Telegram hedefi değişti. Yeniden göndermeden önce bağlı hesabı kontrol edin."
+            )
             db.commit()
             return None
         message = item.message

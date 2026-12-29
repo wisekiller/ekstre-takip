@@ -1862,19 +1862,13 @@ summary:focus-visible,
     outline: none;
     box-shadow: none;
 }
-.parameter-list {
-    overflow: visible;
-    border: 1px solid var(--border-light);
-    border-radius: 10px;
-    background: #0b1320;
-}
 .parameter-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 18px;
     min-height: 72px;
-    padding: 12px 15px;
+    padding: 12px 0;
 }
 .parameter-row + .parameter-row {
     border-top: 1px solid var(--border-light);

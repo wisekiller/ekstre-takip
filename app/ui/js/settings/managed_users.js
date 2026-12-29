@@ -1,3 +1,5 @@
+import { icon } from "../shared/panel_controls.js";
+import { accountTransition } from "./password.js";
 import { apiRequest } from "../api.js";
 import { setButtonLoading, showSettingsToast } from "../shared/feedback.js";
 
@@ -88,37 +90,25 @@ export function initializeManagedUsers({ getData, postData, showError }) {
 
     const addUser = document.getElementById("addManagedUser");
     const overview = document.getElementById("managedOverview");
-    const search = document.getElementById("managedSearch");
+    const transition = accountTransition(addUser, userForm, overview);
     const rowTemplate = document.getElementById("managedRowTemplate");
-    const rows = new Map();
+    let users = [];
 
-    function toggleUserForm(open) {
-        addUser.setAttribute("aria-expanded", String(open));
+    function toggleUserForm(open, animate = false) {
         addUser.querySelector("i").className = open ? "bi bi-x-lg" : "bi bi-person-plus";
         addUser.lastChild.textContent = open ? " Vazgeç" : " Kullanıcı ekle";
-        userForm.hidden = !open;
-        overview.hidden = open;
-        if (open) userForm.elements.username.focus();
-        else userForm.reset();
+        transition(open, animate);
     }
 
-    function filterUsers() {
-        const query = search.value.trim().toLowerCase();
-        let total = 0;
-        let active = 0;
-        for (const [user, row] of rows) {
-            row.hidden = !user.username.toLowerCase().includes(query);
-            if (row.hidden) continue;
-            total++;
-            if (user.active) active++;
-        }
+    function updateCounts() {
+        const total = users.length;
+        const active = users.filter(user => user.active).length;
         document.getElementById("managedUsersEmpty").hidden = total > 0;
         document.getElementById("managedUsersCount").textContent =
             `${total} kullanıcı · ${active} aktif · ${total - active} pasif`;
     }
 
-    search.addEventListener("input", filterUsers);
-    addUser.addEventListener("click", () => toggleUserForm(userForm.hidden));
+    addUser.addEventListener("click", () => toggleUserForm(userForm.hidden, true));
     document.querySelectorAll('[data-settings-tab]:not([data-settings-tab="users"])')
         .forEach((tab) => tab.addEventListener("click", () => toggleUserForm(false)));
     document.getElementById("settingsModal").addEventListener("hidden.bs.modal", () => {
@@ -141,17 +131,16 @@ export function initializeManagedUsers({ getData, postData, showError }) {
         userList.querySelectorAll('[data-bs-toggle="dropdown"]').forEach((button) =>
             bootstrap.Dropdown.getInstance(button)?.dispose(),
         );
-        rows.clear();
+        users = items;
         userList.replaceChildren();
         for (const user of items) {
             userList.append(createUserRow(user, features));
         }
-        filterUsers();
+        updateCounts();
     }
 
     function createUserRow(user, features) {
         const row = rowTemplate.content.firstElementChild.cloneNode(true);
-        rows.set(user, row);
         const label = row.querySelector("strong");
         label.textContent = user.username;
         if (user.username === userList.dataset.currentUser) {
@@ -169,8 +158,12 @@ export function initializeManagedUsers({ getData, postData, showError }) {
             const admin = user.role === "admin";
             row.querySelector(".settings-option-icon i").className = admin ? "bi bi-person-gear" : "bi bi-person";
             row.querySelector(".managed-role").textContent = admin ? "Yönetici" : "Kullanıcı";
-            status.className = `managed-user-status ${user.active ? "is-active" : "is-inactive"}`;
-            status.textContent = user.deletion_pending ? "Silme bekliyor" : user.active ? "Aktif" : "Pasif";
+            const active = user.active && !user.deletion_pending;
+            status.className = "managed-user-status " + (active ? "login-success" : "login-failure");
+            status.replaceChildren(
+                icon(active ? "check-circle" : "x-circle"),
+                user.deletion_pending ? "Silme bekliyor" : active ? "Aktif" : "Pasif",
+            );
             if (menu) menu.querySelector("[data-user-reset]").closest("li").hidden = admin || user.deletion_pending;
             if (statusAction) {
                 statusAction.textContent = user.active ? "Pasife al" : "Aktif et";
@@ -182,7 +175,7 @@ export function initializeManagedUsers({ getData, postData, showError }) {
             if (!row.isConnected) return loadUsers();
             loadVersion++;
             syncRow();
-            filterUsers();
+            updateCounts();
         };
         if (menu) {
             bindActions(menu, user, features, refresh);
@@ -267,7 +260,7 @@ export function initializeManagedUsers({ getData, postData, showError }) {
                 showError(error);
             } finally {
                 trigger.disabled = false;
-                if (trigger.isConnected) (trigger.closest("[hidden]") ? search : trigger).focus();
+                if (trigger.isConnected) (trigger.closest("[hidden]") ? addUser : trigger).focus();
             }
         });
     }
@@ -316,12 +309,11 @@ export function initializeManagedUsers({ getData, postData, showError }) {
         try {
             if (pendingDelete) {
                 await apiRequest(`/settings/users/${pendingDelete.id}`, { method: "DELETE" });
-                returnFocus = search;
+                returnFocus = addUser;
                 showSettingsToast("Kullanıcı silindi.");
             } else {
                 await postData("/settings/users", Object.fromEntries(new FormData(userForm)));
                 toggleUserForm(false);
-                search.value = "";
                 returnFocus = addUser;
                 showSettingsToast("Kullanıcı oluşturuldu.");
             }
@@ -329,7 +321,7 @@ export function initializeManagedUsers({ getData, postData, showError }) {
         } catch (error) {
             showError(error);
             if (pendingDelete) {
-                returnFocus = search;
+                returnFocus = addUser;
                 await loadUsers();
             }
         } finally {

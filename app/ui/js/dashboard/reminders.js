@@ -407,17 +407,21 @@ export function initializeReminders(modal) {
     dialog.addEventListener("keydown", event => {
         if (event.key === "Escape" && !dialog.querySelector(".dropdown-menu.show")) event.stopPropagation();
     });
-    modal.addEventListener("show.bs.modal", () => {
-        bootstrap.Tab.getOrCreateInstance(get("inboxTab")).show();
+    modal.addEventListener("show.bs.modal", event => {
+        const direct = event.relatedTarget?.id === "telegramReminders";
         state = null;
         showList();
         editorFeedback.textContent = "";
         days.replaceChildren();
         upcoming.replaceChildren();
+        const tab = get(direct ? "reminderTab" : "inboxTab");
+        if (direct && tab.classList.contains("active")) loadCalendar();
+        else bootstrap.Tab.getOrCreateInstance(tab).show();
     });
-    get("reminderTab").addEventListener("shown.bs.tab", () => {
+    function loadCalendar() {
         if (!state) load().catch(error => showSettingsToast(error.message, "danger"));
-    });
+    }
+    get("reminderTab").addEventListener("shown.bs.tab", loadCalendar);
     modal.addEventListener("hidden.bs.modal", () => {
         ++loadId;
         clearTimeout(expiryTimer);

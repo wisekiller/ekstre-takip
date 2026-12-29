@@ -188,7 +188,6 @@
         .settings-outbox-error,
         .settings-outbox-time.failed,
         .app-inline-alert,
-        .telegram-chat-state.is-error,
         .password-rule-item.invalid,
         .scan-history-entry.needs-review > span:first-child,
         .notification-statement.needs-review > span:first-child,
@@ -207,7 +206,6 @@
     :is(
         .settings-nav,
         .settings-section,
-        .parameter-list,
         .settings-submodal .modal-body,
         .settings-submodal-content,
         .telegram-chat-messages,
@@ -268,8 +266,6 @@
         .settings-sort-option.active .sort-icon,
         .settings-entry-button:hover .settings-entry-chevron,
         .parameter-value,
-        .telegram-selection-bar strong,
-        .telegram-selection-cancel,
         #managedUserActionsName,
         .source-mark,
         .source-mark:hover
@@ -329,7 +325,6 @@
         .settings-inline-action.save,
         .settings-toast.is-success .toast-header,
         .settings-toast.is-success .toast-body,
-        .managed-user-status.is-active,
         .login-toast.is-success > *
     ) {
     color: var(--success-text);
@@ -342,7 +337,6 @@
         .settings-inline-action.cancel:hover,
         .settings-toast.is-danger .toast-header,
         .settings-toast.is-danger .toast-body,
-        .managed-user-status.is-inactive,
         .settings-outbox-detail,
         .settings-outbox-error:hover,
         .login-toast.is-danger > *
@@ -375,7 +369,7 @@
         .btn-login,
         .status-btn.btn-review,
         .telegram-chat-toggle,
-        .telegram-chat-form button,
+        .telegram-chat-form > button,
         .telegram-message.outgoing
     ) {
     background: #2055a4 !important;
@@ -388,7 +382,7 @@
         .btn-login,
         .status-btn.btn-review,
         .telegram-chat-toggle,
-        .telegram-chat-form button
+        .telegram-chat-form > button
     ):hover:not(:disabled) {
     background: #173f7b !important;
 }
@@ -412,7 +406,7 @@
         .btn-modal-submit,
         .btn-modal-cancel,
         .btn-modal-danger,
-        .telegram-chat-form button,
+        .telegram-chat-form > button,
         .telegram-chat-delete
     ):disabled {
     background: #e6ebf2 !important;
@@ -420,10 +414,6 @@
     color: var(--muted) !important;
     box-shadow: none !important;
 }
-[data-bs-theme="light"] :is(.telegram-message.incoming, .telegram-selection-bar) {
+[data-bs-theme="light"] :is(.telegram-message.incoming, .telegram-toolbar) {
     background: var(--table-head);
-}
-[data-bs-theme="light"] .telegram-selection-cancel:hover {
-    background: var(--hover);
-    color: var(--primary);
 }

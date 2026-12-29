@@ -4,6 +4,7 @@ import json
 import re
 from contextlib import nullcontext
 
+from cryptography.fernet import InvalidToken
 from sqlmodel import select
 
 from app.core.account_scope import current_account
@@ -70,27 +71,69 @@ def verified_cards(session, last4=None):
     return cards
 
 
+def _owner_snapshot(row):
+    try:
+        value = json.loads(owner_cipher().decrypt(row.value.encode()))
+    except (InvalidToken, ValueError, TypeError, AttributeError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _pending_names(marker):
+    waiting = _owner_snapshot(marker) if marker.value else {}
+    if waiting is None or not all(
+        re.fullmatch(r"[0-9]{4}", key) and isinstance(value, str) and value.strip()
+        for key, value in waiting.items()
+    ):
+        return None
+    return waiting
+
+
 def resolve_pending_owner(db, number=None, *, discard=False):
     """İlk doğrulamada aynı işlemde eşle. Elle verilen adı asla ezme."""
     marker = db.get(AppSetting, "card_owner_migration_34")
-    if not marker or not marker.value:
+    if not marker:
         return
-    cipher = owner_cipher()
-    waiting = json.loads(cipher.decrypt(marker.value.encode()))
+    waiting = _pending_names(marker)
+    if waiting is None:
+        return
     if number is not None and number not in waiting:
         return
     cards = {} if discard else verified_cards(db, number)
-    changed = False
+    count = len(waiting)
     for last4 in list(waiting) if number is None else (number,):
         candidates = [card for card in cards.values() if card[2] == last4]
-        if not candidates and not discard:
-            continue
-        if len(candidates) == 1:
+        if not discard:
+            if len(candidates) != 1:
+                continue
             _, slug, card = candidates[0]
             if db.get(CardOwner, (slug, card)) is None:
                 set_owner(db, slug, card, waiting[last4])
         del waiting[last4]
-        changed = True
-    if not changed:
+    if not waiting:
+        db.delete(marker)
+    elif len(waiting) != count:
+        marker.value = owner_cipher().encrypt(json.dumps(waiting).encode()).decode()
+
+
+def retire_owner_backup(db):
+    backup = db.get(AppSetting, "card_owner_backup_34")
+    if not backup or db.get(AppSetting, "card_owner_migration_34"):
         return
-    marker.value = cipher.encrypt(json.dumps(waiting).encode()).decode() if waiting else ""
+    snapshot = _owner_snapshot(backup)
+    if not snapshot or snapshot.keys() != {"owners", "labels"} or snapshot["labels"] != {}:
+        return
+    owners = snapshot["owners"]
+    if not isinstance(owners, dict):
+        return
+    try:
+        current = active_card_owners(db)
+    except (InvalidToken, ValueError, TypeError, AttributeError):
+        return
+    for key, name in owners.items():
+        matches = [
+            value for card, value in current.items() if card == key or card.split(":")[-1] == key
+        ]
+        if matches != [name]:
+            return
+    db.delete(backup)

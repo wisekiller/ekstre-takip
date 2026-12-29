@@ -70,7 +70,7 @@ export function initializeHistory() {
         const list = document.getElementById(listId);
         let request;
         modal.addEventListener("hide.bs.modal", () => request?.abort());
-        modal.addEventListener("show.bs.modal", async () => {
+        const loadHistory = async () => {
             request?.abort();
             request = new AbortController();
             const { signal } = request;
@@ -106,7 +106,20 @@ export function initializeHistory() {
                 }
             }
             await loadPage(null);
+        };
+        let deferred = false;
+        modal.addEventListener("show.bs.modal", event => {
+            deferred = event?.relatedTarget?.id === "telegramReminders";
+            if (!deferred) return loadHistory();
         });
+        if (listId === "notificationList") {
+            document.getElementById("inboxTab")?.addEventListener("shown.bs.tab", () => {
+                if (deferred && modal.classList.contains("show")) {
+                    deferred = false;
+                    loadHistory();
+                }
+            });
+        }
     }
     attachHistory(
         document.getElementById("scanHistoryModal"), "scanHistoryList", "/scan-history",

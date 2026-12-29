@@ -31,7 +31,11 @@ from app.persistence.archive_naming import (
     name_key,
     upload_name,
 )
-from app.persistence.card_owners import active_card_owners, resolve_pending_owner
+from app.persistence.card_owners import (
+    active_card_owners,
+    resolve_pending_owner,
+    retire_owner_backup,
+)
 from app.persistence.database import GlobalSession, Session
 from app.persistence.disk_usage import clear_archive_summary
 from app.persistence.models import (
@@ -435,6 +439,7 @@ def _prepare_account_data(engine, *, strict):
     directory = account_uploads_dir()
     with Session(engine) as session:
         resolve_pending_owner(session)
+        retire_owner_backup(session)
         for job in session.exec(
             select(BackgroundJob).where(
                 BackgroundJob.kind == "upload",

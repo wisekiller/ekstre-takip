@@ -19,7 +19,7 @@ from app.core.account_settings import (
     save_integration_settings,
 )
 from app.core.auth import USERNAME_PATTERN, hash_password, validate_new_password
-from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
+from app.core.config import APP_USER, EDITABLE_PARAMETER_DEFAULTS, MIN_PASSWORD_LENGTH, SETTINGS
 from app.core.locking import file_lock
 from app.core.permissions import (
     FEATURE_DESCRIPTIONS,
@@ -295,10 +295,12 @@ def get_integrations():
     values = integration_settings()
     with AccountSession(engine) as db:
         features = feature_state(db, values)
-    hidden = _hidden_integration_fields() | {"card_owners", "card_owners_enabled"}
+    hidden = _hidden_integration_fields()
     return {
         "values": {
-            key: value for key, value in values.items() if key not in SECRET_FIELDS | hidden
+            key: value
+            for key, value in values.items()
+            if key in INTEGRATION_FIELDS - SECRET_FIELDS - hidden
         },
         "mail_revision": _mail_revision(values) if "email_user" not in hidden else None,
         "configured": {key: bool(values[key]) for key in SECRET_FIELDS - hidden},
@@ -393,6 +395,12 @@ def test_connection(service: Literal["mail", "gemini", "telegram"], changes: dic
 
 MAIL_FIELDS = CHECK_FIELDS["mail"] | {"mail_enabled"}
 TELEGRAM_FIELDS = CHECK_FIELDS["telegram"] | {"telegram_enabled"}
+INTEGRATION_FIELDS = (
+    MAIL_FIELDS
+    | TELEGRAM_FIELDS
+    | ADMIN_INTEGRATION_FIELDS
+    | {key.lower() for key in EDITABLE_PARAMETER_DEFAULTS}
+)
 
 
 def _mail_revision(values):
@@ -425,7 +433,7 @@ def _verify_mail_account(changes):
 
 
 def _merge_integrations(before, changes):
-    editable = before.keys() - {"card_owners", "card_owners_enabled"}
+    editable = before.keys() & INTEGRATION_FIELDS
     if changes.keys() - editable:
         raise HTTPException(400, "Bilinmeyen entegrasyon ayarı.")
     values = {**before, **{key: _integration_value(key, value) for key, value in changes.items()}}

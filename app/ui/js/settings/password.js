@@ -40,6 +40,53 @@ function initializePasswordPair(form) {
     });
 }
 
+// Both account forms replace an overview inside the same settings section.
+export function accountTransition(button, form, overview) {
+    const panel = form.closest(".settings-section");
+    let finish;
+    return (open, animate = true) => {
+        finish?.();
+        const from = open ? overview : form;
+        const to = open ? form : overview;
+        const moving = animate && !from.hidden && panel.offsetHeight &&
+            !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const height = panel.offsetHeight;
+        const top = from.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientTop;
+        const layer = moving ? from.cloneNode(true) : null;
+        from.hidden = true;
+        to.hidden = false;
+        button.setAttribute("aria-expanded", String(open));
+        if (open) form.querySelector("input:not([type=hidden])")?.focus({ preventScroll: true });
+        else form.reset();
+        if (!layer) return;
+
+        const end = panel.offsetHeight;
+        layer.inert = true;
+        layer.removeAttribute("id");
+        layer.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+        layer.classList.add("account-outgoing");
+        layer.style.top = top + "px";
+        panel.classList.add("account-transition");
+        panel.append(layer);
+        const direction = open ? 1 : -1;
+        const duration = open ? 260 : 200;
+        const size = panel.animate([{ height: height + "px" }, { height: end + "px" }],
+            { duration, easing: "cubic-bezier(.32,0,.18,1)" });
+        const exit = layer.animate([{ opacity: 1 }, { opacity: 0, transform: `translateX(${-10 * direction}px)` }],
+            { duration: duration * .39, easing: "ease-in", fill: "forwards" });
+        const enter = to.animate([{ opacity: 0, transform: `translateX(${16 * direction}px)` }, { opacity: 1, transform: "none" }],
+            { duration: duration * .72, delay: duration * .28, easing: "cubic-bezier(.2,.75,.3,1)", fill: "backwards" });
+        finish = () => {
+            size.onfinish = null;
+            for (const animation of [size, exit, enter]) animation.cancel();
+            layer.remove();
+            panel.classList.remove("account-transition");
+            finish = null;
+        };
+        size.onfinish = finish;
+    };
+}
+
 export function initializePasswordForm() {
     document.querySelectorAll("#changePasswordForm, #managedUserForm, #resetUserForm").forEach(initializePasswordPair);
     const changePasswordForm = document.getElementById("changePasswordForm");
@@ -55,18 +102,15 @@ export function initializePasswordForm() {
     approval.addEventListener("hide.bs.modal", (event) => {
         if (submitButton.disabled) event.preventDefault();
     });
-    function toggle(open) {
-        edit.setAttribute("aria-expanded", String(open));
+    const transition = accountTransition(edit, changePasswordForm, overview);
+    function toggle(open, animate = false) {
         edit.textContent = open ? "Vazgeç" : "Şifreyi değiştir";
         const icon = document.createElement("i");
         icon.className = open ? "bi bi-x-lg" : "bi bi-key";
         edit.prepend(icon);
-        changePasswordForm.hidden = !open;
-        overview.hidden = open;
-        if (open) document.getElementById("currentPassword").focus();
-        else changePasswordForm.reset();
+        transition(open, animate);
     }
-    edit.addEventListener("click", () => toggle(changePasswordForm.hidden));
+    edit.addEventListener("click", () => toggle(changePasswordForm.hidden, true));
     document.getElementById("settingsModal").addEventListener("hidden.bs.modal", () => toggle(false));
     document
         .querySelectorAll('[data-settings-tab]:not([data-settings-tab="security"])')

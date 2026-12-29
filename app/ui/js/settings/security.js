@@ -141,9 +141,22 @@ export function initializeSecurity(setupTooltips) {
             paginate();
         }
     }).observe(pages);
+    const viewport = root.closest(".modal-body");
+    let summary = [];
+    function fitSummary() {
+        if (expanded || !events.offsetWidth || !summary.length) return;
+        const space = viewport.getBoundingClientRect().bottom - events.getBoundingClientRect().top - 26;
+        const height = events.firstElementChild.offsetHeight || 44;
+        const count = Math.max(4, Math.floor(space / height));
+        summary.forEach((row, index) => row.hidden = index >= count);
+        expand.hidden = pageCount <= 1 && summary.length <= count;
+    }
+    const availableSpace = new ResizeObserver(fitSummary);
+    availableSpace.observe(viewport);
+    availableSpace.observe(sessions);
     async function load() {
         const request = ++revision;
-        const limit = expanded ? 10 : 4;
+        const limit = expanded ? 10 : 25;
         const name = username();
         const params = new URLSearchParams({ status: filter.querySelector("input").value, offset, limit });
         if (name) params.set("username", name);
@@ -169,7 +182,9 @@ export function initializeSecurity(setupTooltips) {
             disposeTips(sessions);
             clearEventTips();
             sessions.replaceChildren(...data.sessions.map(sessionRow));
-            events.replaceChildren(...data.events.map(loginRow));
+            const rows = data.events.map(loginRow);
+            summary = expanded ? [] : rows;
+            events.replaceChildren(...rows);
             setupTooltips(sessions);
             for (const cell of events.querySelectorAll(".login-row>*")) clippedCells.observe(cell);
             if (!data.events.length) setListMessage(events, "Bu seçim için giriş kaydı bulunmuyor.");
@@ -177,12 +192,14 @@ export function initializeSecurity(setupTooltips) {
             expand.textContent = expanded ? "Özete dön" : "Tümünü gör";
             pages.hidden = !expanded || (!offset && !data.more);
             pageCount = Math.max(1, Math.ceil(data.total / limit));
+            fitSummary();
             paginate();
         } catch (error) {
             if (request !== revision) return;
             disposeTips(sessions);
             clearEventTips();
             setListMessage(sessions, error.message, false, "error");
+            summary = [];
             events.replaceChildren();
             byId("sessionCount").textContent = "";
             others.hidden = pages.hidden = expand.hidden = true;

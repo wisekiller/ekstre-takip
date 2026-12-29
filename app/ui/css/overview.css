@@ -282,7 +282,8 @@
 }
 @media (max-width: 1359.98px) {
     .telegram-chat-toggle {
-        position: static;
+        position: relative;
+        inset: auto;
         margin: -78px max(18px, calc((100vw - 1216px) / 2)) 18px auto;
     }
 }

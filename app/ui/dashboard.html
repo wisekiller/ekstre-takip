@@ -316,29 +316,51 @@
 </div>
 <button type="button" id="telegramChatToggle" class="telegram-chat-toggle" aria-label="Telegram sohbetini aç" aria-expanded="false" {% if not features or not features.chat_visible %}hidden{% endif %}>
     <i class="bi bi-telegram"></i>
+    <span id="telegramUnread" class="badge rounded-pill bg-danger" hidden></span>
 </button>
-<section id="telegramChatPanel" class="telegram-chat-panel" aria-label="Telegram sohbeti" hidden>
+<section data-account="{{ current_username }}" id="telegramChatPanel" class="telegram-chat-panel" aria-label="Telegram sohbeti" hidden>
     <header class="telegram-chat-header">
         <div class="telegram-chat-heading">
             <span class="telegram-chat-avatar"><i class="bi bi-telegram"></i></span>
-            <div><strong>Ekstre Takip Bot</strong><small>Telegram sohbeti</small></div>
+            <strong>Ekstre Takip Bot</strong>
         </div>
         <div class="telegram-chat-window-actions">
-            <button type="button" id="telegramChatClose" class="telegram-chat-close" aria-label="Sohbeti küçült"><i class="bi bi-dash-lg"></i></button>
+            <button type="button" id="telegramReminders" class="telegram-tool" data-panel-tooltip data-bs-title="Hatırlatmalar" aria-label="Hatırlatmalar"><i class="bi bi-bell"></i></button>
+            <div class="dropdown statement-actions">
+                <button type="button" class="telegram-tool" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Sohbet işlemleri"><i class="bi bi-three-dots-vertical"></i></button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><button type="button" class="dropdown-item" id="telegramSearchOpen"><i class="bi bi-search me-2"></i>Sohbette ara</button></li>
+                    <li><button type="button" class="dropdown-item" id="telegramSelect"><i class="bi bi-check-square me-2"></i>Mesajları seç</button></li>
+                    <li><button type="button" class="dropdown-item" id="telegramSettings"><i class="bi bi-gear me-2"></i>Telegram ayarları</button></li>
+                </ul>
+            </div>
+            <button type="button" id="telegramChatClose" class="telegram-tool" aria-label="Sohbeti küçült"><i class="bi bi-dash-lg"></i></button>
         </div>
     </header>
-    <div id="telegramChatMessages" class="telegram-chat-messages">
-        <div class="telegram-chat-state"><span class="spinner-border spinner-border-sm me-2"></span>Mesajlar yükleniyor...</div>
+    <div id="telegramSearchBar" class="telegram-toolbar" hidden>
+        <div class="telegram-query"><i class="bi bi-search"></i><input type="text" id="telegramQuery" aria-label="Son 50 mesajda ara" placeholder="Son 50 mesajda ara" maxlength="150" autocomplete="off"><small id="telegramMatches" role="status"></small></div>
+        <button type="button" class="telegram-tool" id="telegramPrevious" aria-label="Önceki sonuç"><i class="bi bi-chevron-up"></i></button>
+        <button type="button" class="telegram-tool" id="telegramNext" aria-label="Sonraki sonuç"><i class="bi bi-chevron-down"></i></button>
+        <button type="button" class="telegram-tool" id="telegramSearchClose" aria-label="Aramayı kapat"><i class="bi bi-x-lg"></i></button>
     </div>
-    <div id="telegramSelectionBar" class="telegram-selection-bar" hidden>
-        <span><strong id="telegramSelectedCount">0</strong> mesaj seçildi</span>
-        <div>
-            <button type="button" id="telegramCancelSelection" class="telegram-selection-cancel">Seçimleri iptal et</button>
-            <button type="button" id="telegramDeleteSelected" class="telegram-chat-delete" aria-label="Seçilen mesajları sil"><i class="bi bi-trash"></i><span>Sil</span></button>
+    <div id="telegramSelectionBar" class="telegram-toolbar" hidden>
+        <button type="button" id="telegramCancelSelection" class="telegram-tool" aria-label="Seçimden çık"><i class="bi bi-x-lg"></i></button>
+        <span class="me-auto" role="status"><strong id="telegramSelectedCount">0</strong> mesaj seçildi</span>
+        <button type="button" id="telegramDeleteSelected" class="telegram-chat-delete" disabled><i class="bi bi-trash"></i>Sil</button>
+    </div>
+    <div class="telegram-thread">
+        <div id="telegramChatMessages" class="telegram-chat-messages" tabindex="0" aria-label="Sohbet geçmişi">
+            <div class="telegram-chat-state"><span class="spinner-border spinner-border-sm me-2"></span>Mesajlar yükleniyor...</div>
         </div>
+        <button type="button" id="telegramBottom" class="telegram-tool" hidden aria-label="En son mesaja git"><i class="bi bi-arrow-down"></i></button>
     </div>
     <p id="telegramSendingDisabled" class="small text-secondary m-2" {% if telegram_notifications_enabled %}hidden{% endif %}>Bu hesap için Telegram gönderimleri kapalı.</p>
     <form id="telegramChatForm" class="telegram-chat-form" {% if not telegram_notifications_enabled %}hidden{% endif %}>
+        <div id="telegramAttachment" hidden>
+            <i class="bi bi-file-earmark"></i>
+            <div><strong></strong><small></small></div>
+            <button type="button" id="telegramRemoveFile" class="telegram-tool" aria-label="Dosyayı kaldır"><i class="bi bi-x-lg"></i></button>
+        </div>
         <button type="button" id="telegramChatFileButton" class="telegram-file-button" aria-label="Dosya ekle"><i class="bi bi-paperclip"></i></button>
         <input type="file" id="telegramChatFile" data-max-file-mb="{{ settings.max_telegram_file_mb }}" hidden>
         <textarea class="form-control" id="telegramChatInput" rows="1" maxlength="4000" placeholder="Mesaj yazın..." aria-label="Telegram mesajı"></textarea>

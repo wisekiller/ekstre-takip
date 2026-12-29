@@ -314,10 +314,17 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header"><h5 class="modal-title fs-6"><i class="bi bi-trash me-2 text-danger"></i>Mesajları Sil</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
-                <div class="modal-body">Seçilen mesajları silmek istediğinize emin misiniz?</div>
+                <div class="modal-body">Seçili mesajlar Telegram’dan ve bu sohbetten silinecek. Devam etmek istiyor musunuz?</div>
                 <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmTelegramDeleteBtn" class="btn btn-modal-danger">Sil</button></div>
             </div>
         </div>
+    </div>
+    <div class="modal fade" id="retryTargetModal" tabindex="-1" aria-labelledby="retryTargetTitle" aria-describedby="retryTargetText" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header"><h5 class="modal-title fs-6" id="retryTargetTitle">Telegram hesabını doğrulayın</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button></div>
+            <div class="modal-body" id="retryTargetText"></div>
+            <div class="modal-footer"><button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button><button type="button" id="confirmRetryTarget" class="btn btn-modal-submit">Yeniden gönder</button></div>
+        </div></div>
     </div>
     <div class="modal fade" id="failedNotificationDeleteModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered"><div class="modal-content">

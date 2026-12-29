@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlmodel import select
@@ -20,6 +20,7 @@ from app.integrations.telegram import (
     send_telegram_message_detailed,
 )
 from app.notifications.admin import (
+    TargetChanged,
     confirm_uncertain_notifications,
     count_dead_notifications,
     delete_dead_notifications,
@@ -71,9 +72,13 @@ def failed_notifications(page: int = 1, *, _: TelegramLogin):
     return {"items": items, "page": page, "pages": pages, "total": total}
 
 
-async def _validated_outbox_keys(request: Request) -> list[str]:
+class RetryRequest(OutboxKeysRequest):
+    confirmation: str | None = None
+
+
+async def _validated_outbox_request(request: Request, schema=OutboxKeysRequest):
     try:
-        return OutboxKeysRequest.model_validate(await request.json()).keys
+        return schema.model_validate(await request.json())
     except (ValueError, ValidationError):
         raise HTTPException(status_code=400, detail="Geçersiz bildirim listesi.") from None
 
@@ -84,9 +89,13 @@ async def retry_failed_notifications(
     _: TelegramLogin,
     csrf: CsrfCheck,
 ):
-    keys = await _validated_outbox_keys(request)
+    body = await _validated_outbox_request(request, RetryRequest)
     try:
-        count = await run_in_threadpool(retry_dead_notifications, engine, keys)
+        count = await run_in_threadpool(
+            retry_dead_notifications, engine, body.keys, body.confirmation
+        )
+    except TargetChanged as exc:
+        return JSONResponse({"detail": str(exc), "confirmation": exc.confirmation}, status_code=409)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if count:
@@ -104,7 +113,7 @@ async def confirm_failed_notifications(
     _: TelegramLogin,
     csrf: CsrfCheck,
 ):
-    keys = await _validated_outbox_keys(request)
+    keys = (await _validated_outbox_request(request)).keys
     count = await run_in_threadpool(confirm_uncertain_notifications, engine, keys)
     if count:
         _write_activity_log("tg.confirm", f"{count} bildirim · Elle doğrulandı", request)
@@ -121,7 +130,7 @@ async def delete_failed_notifications(
     _: TelegramLogin,
     csrf: CsrfCheck,
 ):
-    keys = await _validated_outbox_keys(request)
+    keys = (await _validated_outbox_request(request)).keys
     count = await run_in_threadpool(delete_dead_notifications, engine, keys)
     if count:
         _write_activity_log("tg.cleared", f"{count} bildirim", request)
@@ -129,11 +138,28 @@ async def delete_failed_notifications(
 
 
 @router.get("/messages")
-def telegram_messages(_: TelegramLogin):
+def telegram_messages(
+    _: TelegramLogin, since: Annotated[int | None, Query(ge=0, le=9223372036854775807)] = None
+):
     _, current_chat = _telegram_credentials()
     with Session(engine) as session:
+        if since is not None:
+            # Closed panels only need the incoming cursor, never message contents.
+            ids = session.exec(
+                select(TelegramMessage.id)
+                .where(
+                    TelegramMessage.direction == "incoming",
+                    TelegramMessage.chat_id == current_chat,
+                    TelegramMessage.id > since,
+                )
+                .order_by(TelegramMessage.id.desc())
+                .limit(100)
+            ).all()
+            return {"count": len(ids), "latest": ids[0] if ids else since}
         messages = session.exec(
-            select(TelegramMessage).order_by(TelegramMessage.sent_at.desc()).limit(50)
+            select(TelegramMessage)
+            .order_by(TelegramMessage.sent_at.desc(), TelegramMessage.id.desc())
+            .limit(50)
         ).all()
     return {
         "items": [

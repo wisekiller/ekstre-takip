@@ -1,5 +1,10 @@
+import hmac
+import json
+
 from sqlmodel import func, select
 
+from app.core.account_scope import current_account
+from app.core.config import SETTINGS
 from app.core.locking import file_lock
 from app.integrations.telegram import (
     NOTIFICATIONS_DISABLED,
@@ -45,8 +50,34 @@ def count_dead_notifications(engine) -> int:
         ).one()
 
 
-def retry_dead_notifications(engine, keys: list[str]) -> int:
-    with file_lock("notification-outbox"), Session(engine) as session:
+class TargetChanged(ValueError):
+    def __init__(self, confirmation):
+        super().__init__(
+            "Seçilen bildirimlerin önceki Telegram hedefi farklı veya bilinmiyor. Bildirimleri şu anda bağlı Telegram hesabına göndermek istiyor musunuz?"
+        )
+        self.confirmation = confirmation
+
+
+def _confirm_target(records, target, confirmation):
+    if all(item.target == target for item in records):
+        return
+    account = current_account.get()
+    selection = sorted(
+        (item.notification_key, item.target, item.message, item.status, item.failed_at)
+        for item in records
+    )
+    payload = json.dumps([account.id if account else None, target, selection]).encode()
+    expected = hmac.digest(SETTINGS.secret_key.encode(), payload, "sha256").hex()
+    if not confirmation or not hmac.compare_digest(confirmation.encode(), expected.encode()):
+        raise TargetChanged(expected)
+
+
+def retry_dead_notifications(engine, keys: list[str], confirmation=None) -> int:
+    with (
+        file_lock("notification-delivery"),
+        file_lock("notification-outbox"),
+        Session(engine) as session,
+    ):
         if not telegram_notifications_enabled(session):
             raise ValueError(NOTIFICATIONS_DISABLED)
         if not telegram_is_configured():
@@ -57,9 +88,10 @@ def retry_dead_notifications(engine, keys: list[str]) -> int:
                 NotificationOutbox.status.in_(REVIEW_STATUSES),
             )
         ).all()
+        target = telegram_target()
+        _confirm_target(records, target, confirmation)
         for item in records:
-            if item.target is None:
-                item.target = telegram_target()
+            item.target = target
             item.status = "pending"
             item.attempts = 0
             item.next_attempt = 0
