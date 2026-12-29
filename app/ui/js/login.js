@@ -1,5 +1,5 @@
 import { showToast } from "./toast.js";
-import { APP_FLASH_STORAGE_KEY as flashStorageKey } from "./dashboard/navigation.js";
+import { APP_FLASH_STORAGE_KEY as flashStorageKey } from "./navigation.js";
 
 const $ = (id) => document.getElementById(id);
 

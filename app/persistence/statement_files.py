@@ -17,22 +17,29 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import load_only
 from sqlmodel import select
 
-from app.core import account_scope as account_scope_module
 from app.core.account_scope import (
     AccountUnavailable,
     account_scope,
     account_uploads_dir,
     current_account,
-    legacy_account_uploads_dir,
-    migrate_account_directory,
 )
 from app.core.locking import file_lock
 from app.jobs.status import ACTIVE, JobStatus
-from app.persistence.archive_naming import alternatives, archive_names, name_key, upload_name
-from app.persistence.card_owners import active_card_owners
+from app.persistence.archive_naming import (
+    alternatives,
+    archive_names,
+    name_key,
+    upload_name,
+)
+from app.persistence.card_owners import active_card_owners, resolve_pending_owner
 from app.persistence.database import GlobalSession, Session
 from app.persistence.disk_usage import clear_archive_summary
-from app.persistence.models import AppUser, BackgroundJob, Statement, StatementFileOperation
+from app.persistence.models import (
+    AppUser,
+    BackgroundJob,
+    Statement,
+    StatementFileOperation,
+)
 
 
 @dataclass(frozen=True)
@@ -72,93 +79,24 @@ def archive_digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def _legacy_root_file(path):
-    # Eski kurulum sahibinin arşivi yalnız kök, tarihsiz ve YYYY/MM dizinleriydi.
-    scope = current_account.get()
-    if not scope or not scope.legacy:
-        return False
-    try:
-        parent = path.relative_to(Path(account_scope_module.UPLOADS_DIR).resolve()).parent
-    except ValueError:
-        return False
-    return parent.as_posix() in (".", "tarihsiz") or bool(
-        re.fullmatch(r"\d{4}/\d{2}", parent.as_posix())
-    )
-
-
 def _statement_path(directory, path):
     root = Path(directory).resolve()
     candidate = root / path
     if ".." in candidate.parts or candidate.suffix.lower() != ".pdf" or candidate.is_symlink():
         raise ValueError("Geçersiz PDF yolu.")
     resolved = candidate.resolve()
-    legacy = legacy_account_uploads_dir()
     if resolved != candidate.absolute():
         raise ValueError("Bağlantılı dizin kullanılamaz.")
-    if resolved.is_relative_to(root) or _legacy_root_file(resolved):
-        return resolved
-    if legacy and legacy.resolve() == legacy and resolved.is_relative_to(legacy):
+    if resolved.is_relative_to(root):
         return resolved
     raise ValueError("Dosya bu hesabın arşivinde değil.")
-
-
-def _legacy_period_pdfs(directory):
-    """Linux'ta glob uzantı harflerini ayırır. Dosya adının geri kalanını koru."""
-    for entry in Path(directory).glob("*/*/*"):
-        if (
-            entry.parent.parent.name.isdigit()
-            and entry.suffix.casefold() == ".pdf"
-            and not entry.is_symlink()
-            and entry.is_file()
-        ):
-            yield entry
 
 
 def _absolute_source(path):
     return path.startswith("/") or re.match(r"^[A-Za-z]:[/\\]", path)
 
 
-def _matching_legacy_pdfs(directory, filename, legacy_index):
-    if re.match(r"(?:(?:mail|html)_uid_\d+_|[0-9a-fA-F]{32}_)", filename):
-        file = Path(filename)
-        if file.suffix.casefold() != ".pdf":
-            return
-        if legacy_index is not None:
-            yield from legacy_index.get(file.stem, ())
-            return
-        for entry in _legacy_period_pdfs(directory):
-            if entry.stem == file.stem:
-                yield entry
-
-
-def _old_candidates(directory, path, legacy_index=None):
-    """Yalnız eski mutlak adresleri çöz. Yeni göreli yollarda ad araması yapılmaz."""
-    raw = str(path).replace("\\", "/")
-    scope = current_account.get()
-    if not scope or not _absolute_source(raw):
-        return
-    if "/uploads/" not in raw:
-        return
-    tail = raw.rsplit("/uploads/", 1)[1]
-    for prefix in (
-        f"users/{scope.previous_directory_name}/pdf/",
-        f"{scope.directory_name}/pdf/",
-        f"accounts/{scope.id}/pdf/",
-    ):
-        if tail.startswith(prefix):
-            if prefix.startswith("accounts/"):
-                yield legacy_account_uploads_dir() / tail[len(prefix) :]
-            yield Path(directory) / tail[len(prefix) :]
-            return
-    if scope.legacy and re.fullmatch(r"(?:(?:\d{4}/\d{2}|tarihsiz)/)?[^/]+", tail):
-        # Eski arşivdeki benzersiz teknik adlar için tekil eşleşme şart.
-        yield Path(account_scope_module.UPLOADS_DIR) / tail
-        yield Path(directory) / tail
-        filename = tail.split("/")[-1]
-        yield from _matching_legacy_pdfs(directory, filename, legacy_index)
-
-
-def get_valid_file_path(uploads_dir, source_path, legacy_index=None):
+def get_valid_file_path(uploads_dir, source_path):
     if not source_path:
         return ""
     try:
@@ -167,15 +105,7 @@ def get_valid_file_path(uploads_dir, source_path, legacy_index=None):
             return str(exact)
     except (OSError, ValueError):
         pass
-    matches = set()
-    for candidate in _old_candidates(uploads_dir, source_path, legacy_index):
-        try:
-            resolved = _statement_path(uploads_dir, candidate)
-            if resolved.is_file():
-                matches.add(resolved)
-        except (OSError, ValueError):
-            continue
-    return str(matches.pop()) if len(matches) == 1 else ""
+    return ""
 
 
 _YEAR = re.compile(r"[0-9]{4}")
@@ -250,7 +180,6 @@ def queue_archive_refresh(session):
 
 
 def queue_statement_archive(session, uploads_dir, statement):
-    from app.persistence.card_migration import resolve_pending_owner
     from app.statements.validation import statement_needs_review
 
     if statement.card_last_4 and not statement_needs_review(statement):
@@ -281,7 +210,7 @@ def _referenced_sources(session, directory):
     for source in session.exec(select(Statement.source)):
         if source:
             referenced.add(name_key(source))
-            # Geçişte hem kayıt hem de kuyruk eski mutlak yolu taşıyabilir.
+            # Mutlak ve göreli başvurular aynı PDF’i korumalı.
             if _absolute_source(source):
                 actual = get_valid_file_path(directory, source)
                 if actual:
@@ -300,14 +229,14 @@ def _unlink_queued(session, directory):
         return
     referenced = _referenced_sources(session, directory)
     for op in operations:
-        # Eski sürümün taşıma hedefini kullanma. Güncel kayda göre yeniden planla.
+        # Taşıma hedefini güncel kayda göre yeniden planla.
         if op.destination:
             queue_archive_refresh(session)
             session.delete(op)
             continue
         try:
             # Silmede yalnız tam yol eşleşmesine izin ver, dosya adıyla arama yapma.
-            actual = get_valid_file_path(directory, op.source, legacy_index={})
+            actual = get_valid_file_path(directory, op.source)
             path = _statement_path(directory, actual or op.source)
             if path.is_file():
                 if not op.archive_hash or archive_digest(path) != op.archive_hash:
@@ -355,14 +284,10 @@ def _copy_verified(source, destination, digest):
 def _archive_sources(directory, rows, names):
     paths = {}
     reserved = set()
-    legacy_index = {}
-    if any(row.source and _absolute_source(row.source) for row in rows):
-        for entry in _legacy_period_pdfs(directory):
-            legacy_index.setdefault(entry.stem, []).append(entry)
     for row in rows:
         if not row.source:
             continue
-        actual = get_valid_file_path(directory, row.source, legacy_index)
+        actual = get_valid_file_path(directory, row.source)
         if not actual:
             reserved.add(name_key(row.source))
             continue
@@ -492,8 +417,6 @@ def process_statement_file_operations(engine, uploads_dir, *, strict=False, star
 
 
 def prepare_account_archive(engine, *, strict=True):
-    with file_lock("schema"):
-        migrate_account_directory()
     try:
         _prepare_account_data(engine, strict=strict)
     except (InvalidToken, ValueError, TypeError, SQLAlchemyError, OSError):
@@ -509,11 +432,9 @@ def prepare_account_archive(engine, *, strict=True):
 
 
 def _prepare_account_data(engine, *, strict):
-    from app.persistence.card_migration import migrate_card_data
-
-    migrate_card_data()
     directory = account_uploads_dir()
     with Session(engine) as session:
+        resolve_pending_owner(session)
         for job in session.exec(
             select(BackgroundJob).where(
                 BackgroundJob.kind == "upload",
@@ -540,7 +461,7 @@ def missing_sources(uploads_dir, sources):
 
 
 def prepare_archives(engine, *, strict=True):
-    """Ayrı hesaplar boş veritabanıyla açılmadan önce bütün eski dizinleri taşı."""
+    """Her hesabın arşivini kendi veritabanı bağlamında doğrula."""
     with GlobalSession(engine) as db:
         users = db.exec(select(AppUser).order_by(AppUser.id)).all()
     for user in users:

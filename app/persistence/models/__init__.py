@@ -9,7 +9,7 @@ from app.persistence.models.account import (
     NotificationRead,
 )
 from app.persistence.models.job import BackgroundJob, ProcessedMail, ScheduledRun
-from app.persistence.models.payment import Reminder, ReminderOccurrence
+from app.persistence.models.reminder import Reminder, ReminderOccurrence
 from app.persistence.models.statement import (
     CardBankName,
     CardClosure,

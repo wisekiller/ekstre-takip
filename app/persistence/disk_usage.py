@@ -1,5 +1,4 @@
 import os
-import re
 import shutil
 import stat
 import time
@@ -14,7 +13,6 @@ from app.core.account_scope import (
     account_scope,
     account_uploads_dir,
     current_account,
-    legacy_account_uploads_dir,
 )
 from app.persistence.database import GlobalSession, main_database_path
 from app.persistence.database_layout import account_database_path
@@ -29,20 +27,14 @@ def clear_archive_summary():
         _ARCHIVE_SUMMARY.clear()
 
 
-def _archive_summary(uploads_dir, *, exclude_account_dirs=False):
-    cache_key = (os.path.realpath(uploads_dir), exclude_account_dirs)
+def _archive_summary(uploads_dir):
+    cache_key = os.path.realpath(uploads_dir)
     with _ARCHIVE_SUMMARY_LOCK:
         cached = _ARCHIVE_SUMMARY.get(cache_key)
         if cached and time.monotonic() < cached[0]:
             return cached[1]
         size, pdf_count = 0, 0
-        for root, dirs, files in os.walk(cache_key[0]):
-            if exclude_account_dirs and root == cache_key[0]:
-                dirs[:] = [
-                    folder
-                    for folder in dirs
-                    if folder == "tarihsiz" or re.fullmatch(r"\d{4}", folder)
-                ]
+        for root, _, files in os.walk(cache_key):
             for file_name in files:
                 path = Path(root) / file_name
                 if path.suffix.lower() != ".pdf" or path.is_symlink():
@@ -103,7 +95,7 @@ def _logo_size(directory):
     return size
 
 
-def _account_disk_usage(engine, uploads_dir):
+def _account_disk_usage(engine):
     with GlobalSession(engine) as db:
         users = db.exec(select(AppUser).order_by(AppUser.username)).all()
     root_database = engine.url.database if engine.url.drivername.startswith("sqlite") else None
@@ -111,15 +103,8 @@ def _account_disk_usage(engine, uploads_dir):
     for user in users:
         with suppress(AccountUnavailable), account_scope(user):
             current_dir = Path(account_uploads_dir())
-            legacy_dir = legacy_account_uploads_dir()
             size, count = _archive_summary(current_dir)
-            legacy_size, legacy_count = _archive_summary(legacy_dir)
-            size += legacy_size
-            count += legacy_count
-            if current_account.get().legacy:
-                old_size, old_count = _archive_summary(uploads_dir, exclude_account_dirs=True)
-                size += old_size
-                count += old_count
+            if current_account.get().is_owner:
                 database_size = _database_size(root_database) if root_database else 0
             else:
                 database_size = _database_size(
@@ -160,7 +145,7 @@ def disk_usage_summary(engine, project_root: str, uploads_dir: str):
         return None
 
     uploads_size, uploads_pdf_count = _archive_summary(uploads_dir)
-    accounts = _account_disk_usage(engine, uploads_dir)
+    accounts = _account_disk_usage(engine)
 
     database_size = None
     if engine.url.drivername.startswith("sqlite") and engine.url.database not in (

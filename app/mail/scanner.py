@@ -20,7 +20,7 @@ from app.integrations.telegram import (
 from app.jobs.queue import JobCancelledError
 from app.mail.imap_client import fetch_and_process_emails
 from app.notifications.messages import scan_notification_entry
-from app.notifications.reminders import notify_mail_scan_error
+from app.notifications.statement_notifications import notify_mail_scan_error
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import summary
 from app.persistence.database import Session, engine

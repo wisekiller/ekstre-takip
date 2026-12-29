@@ -18,13 +18,20 @@ from app.core.config import (
 )
 from app.core.locking import file_lock
 from app.core.permissions import Feature
-from app.integrations.telegram import telegram_chat_enabled, telegram_notifications_enabled
+from app.integrations.telegram import (
+    telegram_chat_enabled,
+    telegram_notifications_enabled,
+)
 from app.notifications.messages import reminder_days
 from app.notifications.outbox import cancel_pending_notifications
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import setting_detail, summary
-from app.persistence.card_migration import resolve_pending_owner
-from app.persistence.card_owners import active_card_owners, set_owner, verified_cards
+from app.persistence.card_owners import (
+    active_card_owners,
+    resolve_pending_owner,
+    set_owner,
+    verified_cards,
+)
 from app.persistence.database import Session, engine
 from app.persistence.models import (
     AppSetting,
@@ -45,7 +52,13 @@ from app.statements.validation import (
     statement_needs_review,
 )
 from app.web.dashboard_data import year_statistics
-from app.web.dependencies import ApiLogin, CsrfCheck, PageLogin, feature_state, require_telegram
+from app.web.dependencies import (
+    ApiLogin,
+    CsrfCheck,
+    PageLogin,
+    feature_state,
+    require_telegram,
+)
 from app.web.schemas import (
     AccountSettingsRequest,
     CardBankDeleteRequest,

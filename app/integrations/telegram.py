@@ -84,7 +84,7 @@ def telegram_is_configured(settings=None) -> bool:
 
 def get_telegram_webhook_secret() -> str:
     account = current_account.get()
-    if account and not account.legacy:
+    if account and not account.is_owner:
         return hmac.new(
             SETTINGS.secret_key.encode(), f"telegram:{account.id}".encode(), hashlib.sha256
         ).hexdigest()
@@ -248,7 +248,7 @@ def configure_telegram_webhook() -> tuple[bool, str | None]:
     secret = get_telegram_webhook_secret()
     account = current_account.get()
     webhook_url = SETTINGS.telegram_webhook_url
-    if account and not account.legacy and webhook_url:
+    if account and not account.is_owner and webhook_url:
         webhook_url = webhook_url.rstrip("/") + f"/{account.id}"
     if not token or not secret or not webhook_url:
         if token:

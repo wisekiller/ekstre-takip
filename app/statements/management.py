@@ -2,7 +2,9 @@ import logging
 import re
 import time
 from decimal import Decimal
+from enum import StrEnum
 
+from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
@@ -16,7 +18,11 @@ from app.integrations.gemini import (
     extract_statement_fields,
     extract_statement_info,
 )
-from app.integrations.pdf import PDFProcessingError, extract_text_from_pdf, is_pdf_content
+from app.integrations.pdf import (
+    PDFProcessingError,
+    extract_text_from_pdf,
+    is_pdf_content,
+)
 from app.integrations.telegram import telegram_is_configured
 from app.jobs.queue import JobCancelledError, create_job
 from app.mail.imap_client import reopen_deleted_sources
@@ -24,7 +30,7 @@ from app.notifications.messages import (
     new_statement_notification,
 )
 from app.notifications.outbox import enqueue_notification_in_session
-from app.notifications.reminders import notify_unreadable_statement
+from app.notifications.statement_notifications import notify_unreadable_statement
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import deletion_detail, file_detail
 from app.persistence.database import engine
@@ -36,7 +42,9 @@ from app.persistence.statement_files import (
     queue_statement_archive,
     queue_statement_file_deletion,
 )
-from app.persistence.statement_files import get_valid_file_path as resolve_valid_file_path
+from app.persistence.statement_files import (
+    get_valid_file_path as resolve_valid_file_path,
+)
 from app.persistence.statement_files import persist_uploaded_pdf as save_uploaded_pdf
 from app.statements.banks import bank_key
 from app.statements.changes import record_changes
@@ -47,7 +55,6 @@ from app.statements.ingestion import (
     update_card_bank_mapping,
 )
 from app.statements.money import as_tl, to_kurus
-from app.statements.results import StatementProcessResult
 from app.statements.validation import (
     format_card_display_name,
     format_date_display,
@@ -57,6 +64,25 @@ from app.statements.validation import (
     statement_deduplication_key,
     statement_warning_list,
 )
+
+
+class StatementResultStatus(StrEnum):
+    ADDED = "added"
+    DUPLICATE = "duplicate"
+    RETRY = "retry"
+    ERROR = "error"
+
+
+class StatementProcessResult(BaseModel):
+    status: StatementResultStatus
+    bank_name: str
+    message: str | None = None
+    file_name: str | None = None
+    statement_date: str | None = None
+    total_debt: float | None = None
+    retryable: bool = False
+    needs_review: bool = False
+    statement_id: int | None = None
 
 
 def persist_uploaded_pdf(content: bytes, original_name: str, request=None) -> str:

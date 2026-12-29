@@ -1,6 +1,5 @@
 import { apiRequest } from "../api.js";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
-import { bankImage } from "./banks.js";
+import { initializeFilterMenus, setFilterValue, bankImage } from "../shared/panel_controls.js";
 import { money } from "../money.js";
 
 const months = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split(" ");

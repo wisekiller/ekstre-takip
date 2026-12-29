@@ -26,7 +26,7 @@ root=$(pwd -P)
 [[ $root =~ ^/[a-zA-Z0-9_./-]+$ && $root != /tmp/* && $root != /var/tmp/* ]] || fail "Geçici olmayan, boşluksuz bir kurulum dizini kullanın."
 
 # Kullanıcıya ait dosya ya da bağlantı üzerinden root kodu çalıştırma.
-for path in . "$source_script" .env .env.example app update.sh .venv venv data requirements.txt app/requirements.txt; do
+for path in . "$source_script" .env .env.example app update.sh .venv venv data app/requirements.txt; do
     [[ ! -L $path ]] || fail "$path simgesel bağlantı olamaz."
     [[ -e $path ]] || continue
     [[ $(stat -c %u -- "$path") == 0 ]] || fail "$path root hesabına ait olmalı."
@@ -113,7 +113,7 @@ def package_local(source, archive):
     with tarfile.open(archive,"w:gz") as tar:
         for name in ("app","update.sh",".env.example"):
             tar.add(source/name,arcname="release/"+name,filter=checked)
-        for name in ("requirements.txt", "LICENSE"):
+        for name in ("LICENSE",):
             if (source/name).is_file():
                 tar.add(source/name,arcname="release/"+name,filter=checked)
 
@@ -147,16 +147,12 @@ def bootstrap(source=None):
                 rel=parts[1:]
                 if rel == ("LICENSE",):
                     rel = ("app", "LICENSE")
-                if not rel or (rel[0]!="app" and rel not in (("update.sh",),("requirements.txt",),(".env.example",))):
+                if not rel or (rel[0]!="app" and rel not in (("update.sh",),(".env.example",))):
                     continue
                 target=stage.joinpath(*rel)
                 target.parent.mkdir(parents=True,exist_ok=True)
                 with tar.extractfile(entry) as src, target.open("xb") as dst:
                     shutil.copyfileobj(src,dst)
-        if (stage/"requirements.txt").is_file():
-            if (stage/"app/requirements.txt").exists():
-                raise RuntimeError("İki bağımlılık listesi bulundu.")
-            (stage/"requirements.txt").rename(stage/"app/requirements.txt")
         for name in ("app/core/defaults.py","app/setup.py","app/main.py","app/doctor.py","app/core/local_access.py","app/version.py","update.sh","app/requirements.txt",".env.example"):
             if not (stage/name).is_file():
                 raise RuntimeError("Paket eksik: "+name)
@@ -186,7 +182,7 @@ if __name__=="__main__":
     except Exception as error:
         sys.exit(f"Kaynak paketi hazırlanamadı ({type(error).__name__}).")
 BOOTSTRAP
-    elif [[ ! -e .env && -f .env.example && ( -f app/requirements.txt || -f requirements.txt ) && -f update.sh ]]; then
+    elif [[ ! -e .env && -f .env.example && -f app/requirements.txt && -f update.sh ]]; then
         (set -C; cat .env.example > .env)
     fi
 fi
@@ -195,7 +191,6 @@ fi
 [[ -f app/core/defaults.py ]] || fail "app/core/defaults.py eksik."
 python3 -I -B app/core/defaults.py
 req=app/requirements.txt
-[[ -f $req ]] || req=requirements.txt
 [[ -f $req ]] || fail "Bağımlılık listesi eksik."
 chmod 600 .env
 # Aynı portta çalışan eski bir servis varsa yeni hesap veya servis oluşturma.

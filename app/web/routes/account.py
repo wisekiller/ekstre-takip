@@ -227,7 +227,7 @@ def _devices(request):
 
 def _login_rows(status, offset, limit, username):
     actor = current_account.get()
-    root = actor.legacy and actor.role == "admin"
+    root = actor.is_owner and actor.role == "admin"
     if username and not root:
         raise HTTPException(403, "Kullanıcı filtresi yalnızca ana yöneticiye açıktır.")
     with GlobalSession(engine) as db:

@@ -2,10 +2,9 @@
 
 import re
 import unicodedata
-from contextlib import contextmanager
 from contextvars import ContextVar
 
-from app.persistence.bank_catalog import installation_data, read_catalog
+from app.persistence.bank_catalog import read_catalog
 
 
 def _fold(name):
@@ -16,22 +15,12 @@ def _fold(name):
 _catalog = ContextVar("bank_catalog", default=None)
 
 
-@contextmanager
-def migration_bank_catalog():
-    # Şema 24–25 sırasında hesap bağlantısını yeniden açma.
-    token = _catalog.set(False)
-    try:
-        yield
-    finally:
-        _catalog.reset(token)
-
-
 def bank_settings(*, refresh=False):
     from app.core.account_scope import current_account
 
     scope = current_account.get()
     cached = _catalog.get()
-    if scope is None or cached is False:
+    if scope is None:
         from app.persistence.migrations import standalone_bank_catalog
 
         return standalone_bank_catalog()
@@ -68,8 +57,6 @@ def bank_key(name):
     if not token:
         return ""
     settings = bank_settings()
-    if _catalog.get() is False:
-        token = installation_data()[1].get(token, token)
     if token in settings.old_keys:
         return settings.old_keys[token]
     if token in settings:

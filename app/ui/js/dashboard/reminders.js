@@ -1,10 +1,9 @@
-import { setupCalendar, parseDate } from "./review_calendar.js";
-import { setupTimePicker } from "./time_picker.js";
+import { setupCalendar, parseDate } from "../shared/date_picker.js";
+import { setupTimePicker } from "../shared/time_picker.js";
 import { apiRequest } from "../api.js";
-import { showSettingsToast } from "./feedback.js";
+import { showSettingsToast } from "../shared/feedback.js";
 import { showToast } from "../toast.js";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
-import { element, icon } from "./panel_controls.js";
+import { initializeFilterMenus, setFilterValue, element, icon } from "../shared/panel_controls.js";
 
 const repeats = { once: "Tek sefer", daily: "Her gün", weekly: "Her hafta", monthly: "Her ay", yearly: "Her yıl" };
 const actions = { edit: "Düzenle", delete: "Sil" };
@@ -22,7 +21,7 @@ const dayLabel = new Intl.DateTimeFormat("tr-TR", { dateStyle: "full", timeZone:
 const statuses = {
     paused: "Duraklatıldı", pending: "Gönderim bekliyor", processing: "Gönderiliyor",
     sent: "Gönderildi", dead: "Gönderilemedi", uncertain: "Teslim durumu belirsiz",
-    skipped: "Telegram kapalıydı", cancelled: "Gönderim iptal edildi", legacy: "Geçmiş kayıt",
+    skipped: "Telegram kapalıydı", cancelled: "Gönderim iptal edildi", historical: "Geçmiş kayıt",
 };
 
 const post = (path, data) => apiRequest("/reminders" + path, {

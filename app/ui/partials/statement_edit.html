@@ -1,4 +1,4 @@
-{% from "partials/statement_fields.html" import statement_field with context %}
+{% from "partials/statement_fields.html" import statement_field, statement_history with context %}
 
 <div class="modal fade review-modal statement-edit" id="statementEditModal" tabindex="-1"
      data-bs-backdrop="static" aria-labelledby="edit-title" aria-hidden="true">
@@ -45,7 +45,7 @@
                         </section>
                     </div>
                 </div>
-                {% include "partials/statement_history.html" %}
+                {{ statement_history() }}
                 <div class="review-warning" data-question tabindex="-1" role="alert" hidden>
                     <i class="bi bi-exclamation-triangle" aria-hidden="true"></i><strong>Değişiklikleri onaylayın</strong><span></span>
                 </div>

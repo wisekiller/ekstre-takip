@@ -93,15 +93,12 @@ def html_to_pdf(html_content, output_path, cancel_event=None, *, plain_text=Fals
 def reopen_deleted_sources(session, sources):
     identities = {uid for uid, _ in sources if uid}
     hashes = {digest for _, digest in sources if digest}
-    manual = any(not uid and digest for uid, digest in sources)
     reopened = 0
     for completed_mail in session.exec(select(ProcessedMail)).all():
         recorded_hashes = set(safe_json_list(completed_mail.file_hashes))
-        legacy_manual_match = manual and completed_mail.file_hashes is None
         if (
             completed_mail.mail_identity in identities
             or hashes.intersection(recorded_hashes)
-            or legacy_manual_match
         ):
             session.delete(completed_mail)
             reopened += 1

@@ -1,4 +1,4 @@
-{% from "partials/statement_fields.html" import statement_field with context %}
+{% from "partials/statement_fields.html" import statement_field, statement_history with context %}
 {% set attention, read = item.review_groups %}
 {% set document = "Mail" if item.is_mail_document else "PDF" %}
 <div class="modal fade review-modal" id="reviewModal-{{ item.id }}" tabindex="-1"
@@ -30,7 +30,7 @@
                     {% endif %}
                 </div>
                 <div data-status role="status" tabindex="-1" hidden></div>
-                {% include "partials/statement_history.html" %}
+                {{ statement_history() }}
                 <div data-review-fields>
                     <div class="review-warning" id="review-notice-{{ item.id }}">
                         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>

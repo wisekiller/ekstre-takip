@@ -1,5 +1,5 @@
 import re
-from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
+from contextlib import ExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,7 +17,7 @@ class AccountScope:
     disabled_features: frozenset[str]
 
     @property
-    def legacy(self) -> bool:
+    def is_owner(self) -> bool:
         return self.username == APP_USER
 
     @property
@@ -27,10 +27,6 @@ class AccountScope:
             or self.username.isdecimal()
         ):
             return "~" + self.username
-        return self.previous_directory_name
-
-    @property
-    def previous_directory_name(self) -> str:
         reserved = re.fullmatch(
             r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", self.username, re.IGNORECASE
         )
@@ -59,7 +55,7 @@ def _locked_account(user):
         user.id, user.username, user.role, disabled_features(user.disabled_features)
     )
     with ExitStack() as stack:
-        if not scope.legacy:
+        if not scope.is_owner:
             try:
                 stack.enter_context(account_access(scope.id))
             except BlockingIOError as exc:
@@ -110,27 +106,3 @@ def account_uploads_dir() -> str:
     if (directory / "pdf").resolve() != root.resolve() / scope.directory_name / "pdf":
         raise ValueError("Geçersiz hesap dizini.")
     return str(directory / "pdf")
-
-
-def migrate_account_directory():
-    """Servis başlarken, hesap veritabanı açılmadan önce WAL dahil dizini taşı."""
-    scope = current_account.get()
-    target = Path(account_uploads_dir()).parent
-    old = Path(UPLOADS_DIR) / "users" / scope.previous_directory_name
-    if not old.exists():
-        return
-    if old.resolve() != Path(UPLOADS_DIR).resolve() / "users" / scope.previous_directory_name:
-        raise ValueError("Eski hesap dizini geçersiz.")
-    if target.exists():
-        raise RuntimeError(
-            "Hem yeni hem eski hesap dizini mevcut. Otomatik birleştirme durduruldu."
-        )
-    old.rename(target)
-    # Başka hesaplar henüz taşınmamış olabilir.
-    with suppress(OSError):
-        old.parent.rmdir()
-
-
-def legacy_account_uploads_dir() -> Path | None:
-    scope = current_account.get()
-    return Path(UPLOADS_DIR) / "accounts" / str(scope.id) / "pdf" if scope else None

@@ -5,6 +5,7 @@ from app.integrations.telegram import (
     NOTIFICATIONS_DISABLED,
     telegram_is_configured,
     telegram_notifications_enabled,
+    telegram_target,
 )
 from app.persistence.database import Session
 from app.persistence.models import NotificationOutbox, TelegramNotification
@@ -57,6 +58,8 @@ def retry_dead_notifications(engine, keys: list[str]) -> int:
             )
         ).all()
         for item in records:
+            if item.target is None:
+                item.target = telegram_target()
             item.status = "pending"
             item.attempts = 0
             item.next_attempt = 0

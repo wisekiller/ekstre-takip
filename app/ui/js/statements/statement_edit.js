@@ -1,8 +1,8 @@
 import { apiRequest } from "../api.js";
-import { redirectWithFlash } from "./navigation.js";
+import { redirectWithFlash } from "../navigation.js";
 import { statementHistory } from "./statement_history.js";
-import { infoTooltip, statementControls } from "./review.js";
-
+import { infoTooltip } from "../shared/panel_controls.js";
+import { statementControls } from "./statement_form.js";
 import { displayAmount } from "../money.js";
 
 const shortLabels = {

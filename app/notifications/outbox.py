@@ -132,7 +132,7 @@ def _pending_message(key):
             return None
         statement = db.get(Statement, item.statement_id) if item.statement_id is not None else None
         if (
-            (item.target is not None and item.target != telegram_target())
+            item.target != telegram_target()
             or (item.statement_id is not None and not statement)
             or (statement and ":due:" in item.notification_key and statement.is_paid)
             or db.get(TelegramNotification, key)

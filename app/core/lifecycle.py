@@ -50,8 +50,8 @@ from app.jobs.queue import (
 from app.jobs.status import ACTIVE
 from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
 from app.notifications.outbox import flush_outbox
-from app.notifications.personal import run_personal_reminders
-from app.notifications.reminders import (
+from app.notifications.personal_reminders import run_personal_reminders
+from app.notifications.statement_notifications import (
     notify_mail_scan_error,
     run_delayed_mail_notifications,
     run_due_date_notifications,
@@ -128,10 +128,10 @@ def ensure_app_user():
 
         clear_bootstrap_parameters()
     with file_lock("auth-users"), GlobalSession(engine) as db:
-        legacy = db.exec(select(AppUser).where(AppUser.username == APP_USER)).one()
-        with account_scope(legacy):
+        owner = db.exec(select(AppUser).where(AppUser.username == APP_USER)).one()
+        with account_scope(owner):
             settings = integration_settings()
-            if db.get(AccountIntegration, legacy.id) is None:
+            if db.get(AccountIntegration, owner.id) is None:
                 save_integration_settings(settings)
 
 

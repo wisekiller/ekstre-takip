@@ -1,7 +1,6 @@
 import { initializeManagedUsers } from "./managed_users.js";
 import { apiRequest } from "../api.js";
-import { setButtonLoading, showSettingsToast } from "./feedback.js";
-
+import { setButtonLoading, showSettingsToast } from "../shared/feedback.js";
 import { registerDraft } from "./drafts.js";
 
 export function initializeAccountSettings(preferences) {

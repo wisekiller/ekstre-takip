@@ -13,8 +13,7 @@ class Reminder(SQLModel, table=True):
     anchor: int
     stop: date | None = None  # Exclusive end of a series.
     version: int = 1
-    telegram: bool = True
-    paused: bool = False  # Preserve disabled legacy schedules until explicitly edited.
+    paused: bool = False
 
 
 class ReminderOccurrence(SQLModel, table=True):

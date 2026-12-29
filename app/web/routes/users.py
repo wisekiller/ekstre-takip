@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, update
+from sqlalchemy import delete, func
 from sqlmodel import Session, select
 
 from app.core.account_scope import account_scope, current_account, feature_allowed
@@ -21,18 +21,28 @@ from app.core.account_settings import (
 from app.core.auth import USERNAME_PATTERN, hash_password, validate_new_password
 from app.core.config import APP_USER, MIN_PASSWORD_LENGTH, SETTINGS
 from app.core.locking import file_lock
-from app.core.permissions import FEATURE_DESCRIPTIONS, FEATURE_LABELS, Feature, disabled_features
+from app.core.permissions import (
+    FEATURE_DESCRIPTIONS,
+    FEATURE_LABELS,
+    Feature,
+    disabled_features,
+)
 from app.integrations.checks import check_service
-from app.integrations.telegram import ensure_telegram_webhook, telegram_target
+from app.integrations.telegram import ensure_telegram_webhook
 from app.notifications.outbox import cancel_pending_notifications
 from app.persistence.account_deletion import LAST_DELETED_ID, delete_account
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import setting_detail, summary
 from app.persistence.database import Session as AccountSession
 from app.persistence.database import engine
-from app.persistence.models import AppSetting, AppUser, AuthSession, NotificationOutbox
+from app.persistence.models import AppSetting, AppUser, AuthSession
 from app.persistence.models.account import DeletedAccount
-from app.web.dependencies import feature_state, require_admin, require_api_login, require_csrf
+from app.web.dependencies import (
+    feature_state,
+    require_admin,
+    require_api_login,
+    require_csrf,
+)
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 ADMIN_INTEGRATION_FIELDS = {"gemini_api_key"}
@@ -395,17 +405,6 @@ def _check_mail_revision(values, changes, revision):
         raise HTTPException(409, "Gmail ayarları değişti. Ayarları yenileyip tekrar deneyin.")
 
 
-def _bind_legacy_notifications(before):
-    # Older releases did not store the destination on queued messages.
-    with AccountSession(engine) as db:
-        db.exec(
-            update(NotificationOutbox)
-            .where(NotificationOutbox.target.is_(None))
-            .values(target=telegram_target(before))
-        )
-        db.commit()
-
-
 def _new_mail_account(values, changes):
     if "email_user" not in changes:
         return False
@@ -463,8 +462,6 @@ def update_integrations(changes: dict):
         bot_id = values["telegram_bot_token"].partition(":")[0]
         _check_bot_owner(bot_id)
         detail = setting_detail(before, {key: values[key] for key in changes})
-        if telegram_changed:
-            _bind_legacy_notifications(before)
         save_integration_settings(values)
     if telegram_changed and values["telegram_enabled"]:
         ensure_telegram_webhook(force=True)

@@ -1,9 +1,7 @@
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
-import { parseDate, setupCalendar } from "./review_calendar.js";
+import { initializeFilterMenus, setFilterValue, element, icon } from "../shared/panel_controls.js";
+import { parseDate, setupCalendar } from "../shared/date_picker.js";
 import { apiRequest } from "../api.js";
-import { setListMessage } from "./feedback.js";
-
-import { element, icon } from "./panel_controls.js";
+import { setListMessage } from "../shared/feedback.js";
 
 function activity(log, today) {
     const row = element("div", "line act");

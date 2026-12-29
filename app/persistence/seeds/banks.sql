@@ -1,17 +1,16 @@
--- Yalnızca kurulum ve önceki şemaları okuma sırasında bellekte açılır.
-CREATE TABLE seed_bank (bank_key TEXT PRIMARY KEY, name TEXT, domain TEXT, logo TEXT, old_domain TEXT);
+-- Yeni kurulumun banka ve kart tanımları.
+CREATE TABLE seed_bank (bank_key TEXT PRIMARY KEY, name TEXT, domain TEXT, logo TEXT);
 CREATE TABLE seed_rule (bank_key TEXT, kind TEXT, value TEXT);
-CREATE TABLE old_identity (token TEXT PRIMARY KEY, bank_key TEXT);
 
 INSERT INTO seed_bank VALUES
-    ('akbank', 'Akbank', 'akbank.com', 'akbank', ''),
-    ('halkbank', 'Halkbank', 'halkbank.com.tr', 'halkbank', ''),
-    ('is-bankasi', 'İş Bankası', 'isbank.com.tr', 'isbank', ''),
-    ('qnb', 'QNB', 'qnb.com.tr', 'qnb', 'qnbfinansbank.com'),
-    ('teb', 'TEB', 'teb.com.tr', 'teb', 'cepteteb.com.tr'),
-    ('vakifbank', 'VakıfBank', 'vakifbank.com.tr', 'vakifbank', ''),
-    ('yapi-kredi', 'Yapı Kredi', 'yapikredi.com.tr', 'yapikredi', ''),
-    ('ziraat-bankasi', 'Ziraat Bankası', 'ziraatbank.com.tr', 'ziraatbank', '');
+    ('akbank', 'Akbank', 'akbank.com', 'akbank'),
+    ('halkbank', 'Halkbank', 'halkbank.com.tr', 'halkbank'),
+    ('is-bankasi', 'İş Bankası', 'isbank.com.tr', 'isbank'),
+    ('qnb', 'QNB', 'qnb.com.tr', 'qnb'),
+    ('teb', 'TEB', 'teb.com.tr', 'teb'),
+    ('vakifbank', 'VakıfBank', 'vakifbank.com.tr', 'vakifbank'),
+    ('yapi-kredi', 'Yapı Kredi', 'yapikredi.com.tr', 'yapikredi'),
+    ('ziraat-bankasi', 'Ziraat Bankası', 'ziraatbank.com.tr', 'ziraatbank');
 
 INSERT INTO seed_rule VALUES
     ('akbank', 'alias', 'Akbank T.A.Ş.'),
@@ -59,15 +58,3 @@ INSERT INTO seed_rule VALUES
     ('ziraat-bankasi', 'alias', 'Ziraatbank'),
     ('ziraat-bankasi', 'brand', 'Bankkart'),
     ('ziraat-bankasi', 'brand', 'Bankkart Combo');
-
--- Eski kayıtların kimlik dönüşümü. Yeni ekstre tanımasında kullanılmaz.
-INSERT INTO old_identity VALUES
-    ('kuveytturk', 'kuveyt-turk'),
-    ('garantibbva', 'garanti-bbva'),
-    ('turkiyefinans', 'turkiye-finans'),
-    ('vakifkatilim', 'vakif-katilim'),
-    ('ziraatkatilim', 'ziraat-katilim'),
-    ('albarakaturk', 'albaraka'),
-    ('garanti', 'garanti-bbva'),
-    ('garantibankasi', 'garanti-bbva'),
-    ('ingbank', 'ing');

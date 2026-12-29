@@ -1,6 +1,6 @@
 import { apiRequest } from "../api.js";
-import { setButtonLoading, showSettingsToast } from "./feedback.js";
-import { redirectWithFlash } from "./navigation.js";
+import { setButtonLoading, showSettingsToast } from "../shared/feedback.js";
+import { redirectWithFlash } from "../navigation.js";
 
 function initializePasswordPair(form) {
     const [password, repeat] = form.querySelectorAll('[autocomplete="new-password"]');

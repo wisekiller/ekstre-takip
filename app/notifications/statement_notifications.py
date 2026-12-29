@@ -1,15 +1,19 @@
 import secrets
 from datetime import datetime
 
-from sqlmodel import select
-
 from app.core.account_settings import account_clock
 from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock
-from app.integrations.telegram import telegram_is_configured, telegram_notifications_enabled
+from app.integrations.telegram import (
+    telegram_is_configured,
+    telegram_notifications_enabled,
+)
 from app.notifications.delayed import query_delayed_mail_warnings
 from app.notifications.messages import build_delayed_mail_message, due_reminder_message
-from app.notifications.outbox import enqueue_notification, enqueue_notification_in_session
+from app.notifications.outbox import (
+    enqueue_notification,
+    enqueue_notification_in_session,
+)
 from app.persistence.database import Session, engine
 from app.persistence.models import ScheduledRun, Statement
 
@@ -57,12 +61,6 @@ def run_delayed_mail_notifications(local_now: datetime):
     run_key = f"delayed-mail-check:{day}"
     with file_lock("notification-outbox"), Session(engine) as session:
         if not telegram_notifications_enabled(session) or session.get(ScheduledRun, run_key):
-            return
-        # Earlier releases included the configured clock in the daily identity.
-        legacy = select(ScheduledRun.key).where(
-            ScheduledRun.key.like(f"delayed-mail-check:%:{day}")
-        )
-        if session.exec(legacy).first():
             return
         warnings = query_delayed_mail_warnings(session)
         if warnings:

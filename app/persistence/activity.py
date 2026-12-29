@@ -3,13 +3,13 @@ import re
 import unicodedata
 from datetime import UTC, datetime, time, timedelta
 
-from sqlalchemy import delete, func, or_
+from sqlalchemy import delete, func
 from sqlmodel import select
 
 from app.core.account_scope import current_account
 from app.core.config import SETTINGS, TURKEY_TIMEZONE
 from app.core.log_store import cutoff
-from app.persistence.activity_events import CATEGORIES, EVENTS, LEGACY, summary
+from app.persistence.activity_events import CATEGORIES, EVENTS, summary
 from app.persistence.database import Session
 from app.persistence.database import engine as application_engine
 from app.persistence.models import ActivityLog, AppSetting
@@ -75,18 +75,12 @@ def log_application_activity(code, details="", request=None, username=None):
 
 
 def login_failure():
-    return or_(
-        ActivityLog.event_code == "login.failed",
-        ActivityLog.event_code.is_(None) & (ActivityLog.action == "Başarısız giriş"),
-    )
+    return ActivityLog.event_code == "login.failed"
 
 
 def _category_filter(category):
     codes = [code for code, (group, _) in EVENTS.items() if group == category]
-    legacy = or_(*(ActivityLog.action.startswith(prefix) for prefix in LEGACY[category]))
-    if category == "statement":
-        legacy = legacy & ~ActivityLog.action.startswith("Ekstre takibi")
-    return or_(ActivityLog.event_code.in_(codes), ActivityLog.event_code.is_(None) & legacy)
+    return ActivityLog.event_code.in_([*codes, f"history.{category}"])
 
 
 def _day_start(day):

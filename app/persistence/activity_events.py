@@ -15,22 +15,6 @@ CATEGORIES = {
     "settings": "Ayarlar",
     "users": "Kullanıcılar",
 }
-LEGACY = {
-    "login": ("Giriş", "Başarısız giriş", "Çıkış", "Şifre"),
-    "telegram": ("Telegram", "Başarısız Telegram"),
-    "mail": ("Mail",),
-    "statement": ("Ekstre", "PDF", "Ödeme", "Yükleme"),
-    "card": ("Kart takibi", "Kart-banka", "Ekstre takibi"),
-    "system": ("Bildirim",),
-    "settings": (
-        "Hesap ayarları",
-        "Parametre ayarları",
-        "Otomatik işlemler",
-        "Çalışma tercihleri",
-        "Entegrasyon ayarları",
-    ),
-    "users": ("Kullanıcı",),
-}
 EVENTS = {
     "login.ok": ("login", "Giriş yapıldı"),
     "login.failed": ("login", "Başarısız giriş"),

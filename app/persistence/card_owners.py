@@ -1,5 +1,6 @@
 """Hesap veritabanındaki kart sahipleri. Yalnız özel adlar saklanır."""
 
+import json
 import re
 from contextlib import nullcontext
 
@@ -8,7 +9,7 @@ from sqlmodel import select
 from app.core.account_scope import current_account
 from app.core.account_settings import account_cipher
 from app.persistence.database import account_session
-from app.persistence.models import CardOwner, Statement
+from app.persistence.models import AppSetting, CardOwner, Statement
 from app.statements.banks import owner_key
 from app.statements.validation import bank_identity, statement_needs_review
 
@@ -67,3 +68,29 @@ def verified_cards(session, last4=None):
         if slug:
             cards[key] = (bank, slug, card)
     return cards
+
+
+def resolve_pending_owner(db, number=None, *, discard=False):
+    """İlk doğrulamada aynı işlemde eşle. Elle verilen adı asla ezme."""
+    marker = db.get(AppSetting, "card_owner_migration_34")
+    if not marker or not marker.value:
+        return
+    cipher = owner_cipher()
+    waiting = json.loads(cipher.decrypt(marker.value.encode()))
+    if number is not None and number not in waiting:
+        return
+    cards = {} if discard else verified_cards(db, number)
+    changed = False
+    for last4 in list(waiting) if number is None else (number,):
+        candidates = [card for card in cards.values() if card[2] == last4]
+        if not candidates and not discard:
+            continue
+        if len(candidates) == 1:
+            _, slug, card = candidates[0]
+            if db.get(CardOwner, (slug, card)) is None:
+                set_owner(db, slug, card, waiting[last4])
+        del waiting[last4]
+        changed = True
+    if not changed:
+        return
+    marker.value = cipher.encrypt(json.dumps(waiting).encode()).decode() if waiting else ""

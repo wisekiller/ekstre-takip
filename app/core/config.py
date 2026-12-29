@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import tempfile
@@ -106,26 +105,6 @@ def clear_bootstrap_parameters():
                 logging.getLogger(__name__).warning("Geçici kurulum dosyası temizlenemedi.")
 
 
-def _card_owners() -> dict[str, str]:
-    raw = _text("CARD_OWNERS_JSON", "{}")
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ConfigurationError("CARD_OWNERS_JSON geçerli JSON olmalı.") from exc
-    if not isinstance(parsed, dict):
-        raise ConfigurationError("CARD_OWNERS_JSON bir JSON nesnesi olmalı.")
-    result = {}
-    for card, owner in parsed.items():
-        last_four = str(card)[-4:]
-        clean_owner = str(owner).strip()
-        if not last_four.isdigit() or not clean_owner:
-            raise ConfigurationError(
-                "CARD_OWNERS_JSON kart anahtarları dört rakam ve sahip adları dolu olmalı."
-            )
-        result[last_four] = clean_owner
-    return result
-
-
 def _timezone(name: str) -> ZoneInfo:
     try:
         return ZoneInfo(name)
@@ -176,7 +155,6 @@ class AppSettings:
     ocr_language: str
     job_max_pending: int
     failed_upload_retention_days: int
-    card_owners: dict[str, str]
 
     def resolve_project_path(self, configured_path: str) -> Path:
         path = Path(configured_path)
@@ -248,7 +226,6 @@ def load_settings() -> AppSettings:
         ocr_language=_text("OCR_LANGUAGE"),
         job_max_pending=_integer("JOB_MAX_PENDING"),
         failed_upload_retention_days=_integer("FAILED_UPLOAD_RETENTION_DAYS"),
-        card_owners=_card_owners(),
     )
 
 

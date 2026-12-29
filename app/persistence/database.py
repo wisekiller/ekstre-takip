@@ -7,13 +7,15 @@ from sqlalchemy.pool import NullPool
 from sqlmodel import Session as GlobalSession
 from sqlmodel import create_engine, select
 
-from app.core.account_scope import account_uploads_dir, current_account, legacy_account_uploads_dir
+from app.core.account_scope import current_account
 from app.core.config import PROJECT_ROOT, SETTINGS
 from app.core.locking import file_lock
-from app.persistence import models as _models  # Bütün tabloları SQLModel üstverisine kaydeder.
+from app.persistence import (
+    models as _models,  # Bütün tabloları SQLModel üstverisine kaydeder.
+)
 from app.persistence.database_layout import (
     account_database_path,
-    prepare_account_database,
+    prepare_database,
     prepare_layout,
 )
 from app.persistence.migrations import initialize_schema
@@ -51,18 +53,14 @@ def _account_engine(database_path):
     )
     event.listen(account_engine, "connect", _enable_sqlite_foreign_keys)
     with file_lock("schema"):
-        prepare_account_database(
-            database_path,
-            Path(account_uploads_dir()).parent,
-            legacy_account_uploads_dir().parent,
-        )
+        prepare_database(database_path)
         initialize_schema(account_engine)
     return account_engine
 
 
 def data_engine(bind=engine):
     scope = current_account.get()
-    if not scope or scope.legacy or bind is not engine:
+    if not scope or scope.is_owner or bind is not engine:
         return bind
     return _account_engine(account_database_path(main_database_path(bind), scope.id))
 
@@ -106,7 +104,6 @@ def init_db():
                 PROJECT_ROOT,
                 main_database_path(engine),
                 PROJECT_ROOT / SETTINGS.uploads_dir,
-                PROJECT_ROOT / SETTINGS.locks_dir,
             )
         initialize_schema(engine)
 

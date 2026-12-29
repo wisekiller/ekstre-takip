@@ -226,7 +226,7 @@ def _update(db, settings, key, name, identifiers, domain, action, replace_rules)
     return key
 
 
-async def _reject_legacy_fields(request: Request):
+async def _reject_stale_form(request: Request):
     # Eski bir sekmenin tanımları sessizce silmesine izin verme.
     form = await request.form()
     if {"aliases", "brands", "domains"}.intersection(form) or form.get("action") == "reset":
@@ -247,7 +247,7 @@ def _commit_with_logo(db, key, action, image, reset_logo):
         raise
 
 
-@router.post("", dependencies=[Depends(require_csrf), Depends(_reject_legacy_fields)])
+@router.post("", dependencies=[Depends(require_csrf), Depends(_reject_stale_form)])
 def save_bank(
     *,
     key: Annotated[str, Form()] = "",

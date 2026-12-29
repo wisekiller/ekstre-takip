@@ -1,78 +1,20 @@
-import { setupTimePicker } from "./time_picker.js";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
-import { configureNestedModal } from "./modals.js";
-import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js";
+import { setupTimePicker } from "../shared/time_picker.js";
+import { element, createSettingsPagination } from "../shared/panel_controls.js";
+import { configureNestedModal } from "../shared/modals.js";
 import { initializePasswordForm } from "./password.js";
 import { initializeSecurity } from "./security.js";
-import { initializeStatistics } from "./statistics.js";
-import { initializeBanks, bankImage } from "./banks.js";
+import { initializeStatistics } from "../dashboard/statistics.js";
+import { initializeBanks, initializeCardMappings } from "./banks.js";
 import { apiRequest } from "../api.js";
 import {
     setButtonLoading,
     setListMessage,
     showAppFeedback,
     showSettingsToast,
-} from "./feedback.js";
-import { APP_FLASH_STORAGE_KEY } from "./navigation.js";
-
+} from "../shared/feedback.js";
+import { APP_FLASH_STORAGE_KEY } from "../navigation.js";
 import { registerDraft, guardSettings } from "./drafts.js";
-
-import { money } from "../money.js";
-
-const SETTINGS_PAGE_SIZE = 10;
-const sortCachedSettingsItems = (items, sortBy, direction) => {
-    // Her iki liste de sunucudan azalan ID sırasıyla geliyor.
-    if (sortBy === "id") return direction === "desc" ? items : items.toReversed();
-    return items.toSorted((left, right) => {
-        let result = 0;
-        if (sortBy === "status")
-            result = Number(left.status !== "active") - Number(right.status !== "active");
-        else if (sortBy === "amount") {
-            if ((left.amount == null) !== (right.amount == null)) return left.amount == null ? 1 : -1;
-            result = left.amount - right.amount;
-        } else if (sortBy === "period") {
-            if (!!left.period_sort !== !!right.period_sort) return left.period_sort ? -1 : 1;
-            result = (left.period_sort || "").localeCompare(right.period_sort || "");
-        } else if (sortBy === "closed_at") {
-            if (Boolean(left.closed_at_sort) !== Boolean(right.closed_at_sort))
-                return left.closed_at_sort ? -1 : 1;
-            result = (left.closed_at_sort || "").localeCompare(right.closed_at_sort || "");
-        } else if (sortBy === "created_at")
-            result = (left.created_at_sort || "").localeCompare(right.created_at_sort || "");
-        else if (sortBy === "owner")
-            result = left.owner.localeCompare(right.owner, "tr", { sensitivity: "base" });
-        else if (sortBy === "bank")
-            result = String(left.bank_name || "").localeCompare(String(right.bank_name || ""), "tr", {
-                sensitivity: "base",
-                numeric: true,
-            });
-        else
-            result = String(left.card_last_4 || "").localeCompare(String(right.card_last_4 || ""), "tr", {
-                numeric: true,
-            });
-        if (result === 0) result = (Number(left.id) || 0) - (Number(right.id) || 0);
-        return direction === "asc" ? result : -result;
-    });
-};
-const cachedPageData = (items, page) => {
-    const total = items.length,
-        pages = Math.max(1, Math.ceil(total / SETTINGS_PAGE_SIZE)),
-        safePage = Math.min(Math.max(1, page), pages);
-    return {
-        page: safePage,
-        pages,
-        total,
-        items: items.slice((safePage - 1) * SETTINGS_PAGE_SIZE, safePage * SETTINGS_PAGE_SIZE),
-    };
-};
-
-function bankNameCell(image, name, showTip = false) {
-    const cell = element("div", "settings-bank-cell");
-    const bank = element("span", "settings-bank-name", name);
-    if (showTip) panelTip(bank, name);
-    cell.append(bankImage(image), bank);
-    return cell;
-}
+import { initializeStatementSettings } from "../statements/statements.js";
 
 function initializeVersionPanel(modal) {
     const panel = document.getElementById("versionPanel");
@@ -106,90 +48,13 @@ function initializeVersionPanel(modal) {
     });
 }
 
-function bindSort(selector, dataKey, onChange) {
-    const buttons = document.querySelectorAll(selector);
-    const sort = {
-        key: "id",
-        direction: "desc",
-        reset() {
-            sort.key = "id";
-            sort.direction = "desc";
-            draw();
-        },
-    };
-    function draw() {
-        buttons.forEach((item) => {
-            const active = item.dataset[dataKey] === sort.key;
-            item.classList.toggle("active", active);
-            item.setAttribute("aria-selected", String(active));
-            item.setAttribute(
-                "aria-sort",
-                active ? (sort.direction === "asc" ? "ascending" : "descending") : "none",
-            );
-            const icon = item.querySelector(".sort-icon");
-            if (icon)
-                icon.className = `bi ${active ? (sort.direction === "asc" ? "bi-arrow-up" : "bi-arrow-down") : "bi-arrow-down-up"} sort-icon`;
-            const tip = active
-                ? `${sort.direction === "asc" ? "Artan" : "Azalan"} sıralama · yönü değiştirmek için tekrar tıklayın`
-                : "Bu sütuna göre sırala";
-            item.dataset.bsTitle = tip;
-            bootstrap.Tooltip.getOrCreateInstance(item, {
-                trigger: "hover focus",
-                container: "body",
-                customClass: "app-tooltip sort-tooltip",
-                title: () => item.dataset.bsTitle,
-                animation: false,
-            }).hide();
-        });
-    }
-    for (const button of buttons) {
-        button.addEventListener("click", () => {
-            const key = button.dataset[dataKey];
-            if (key === sort.key) sort.direction = sort.direction === "asc" ? "desc" : "asc";
-            else sort.direction = key === "id" ? "desc" : "asc";
-            sort.key = key;
-            draw();
-            onChange();
-        });
-    }
-    draw();
-    return sort;
-}
-
 export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskUsage }) {
     const settingsModal = document.getElementById("settingsModal");
     const settingsModalInstance = settingsModal
         ? bootstrap.Modal.getOrCreateInstance(settingsModal, { focus: false })
         : null;
-    const openCardBankSettingsBtn = document.getElementById("openCardBankSettingsBtn");
-    const cardBankSettingsModalElement = document.getElementById("cardBankSettingsModal");
-    const cardBankSettingsModal = cardBankSettingsModalElement
-        ? bootstrap.Modal.getOrCreateInstance(cardBankSettingsModalElement, { focus: false })
-        : null;
-    const statementSettingsToggle = document.getElementById("statementSettingsToggle");
-    const statementSettingsModalElement = document.getElementById("statementSettingsModal");
-    const statementSettingsModal = statementSettingsModalElement
-        ? bootstrap.Modal.getOrCreateInstance(statementSettingsModalElement, { focus: false })
-        : null;
-    const statementSettingsList = document.getElementById("statementSettingsList");
-    const deleteStatementsBtn = document.getElementById("deleteStatementsBtn");
-    const statementDeleteModalElement = document.getElementById("statementDeleteModal");
-    const statementDeleteModal = statementDeleteModalElement
-        ? bootstrap.Modal.getOrCreateInstance(statementDeleteModalElement)
-        : null;
-    const statementDeleteSummary = document.getElementById("statementDeleteSummary");
-    const confirmStatementDeleteBtn = document.getElementById("confirmStatementDeleteBtn");
     const loadStatistics = initializeStatistics();
     const loadSecurity = initializeSecurity(setupTooltips);
-    const cardBankNameList = document.getElementById("cardBankNameList");
-    const cardBankPagination = document.getElementById("cardBankPagination");
-    const deleteCardBankNamesBtn = document.getElementById("deleteCardBankNamesBtn");
-    const settingsDeleteModalElement = document.getElementById("settingsDeleteModal");
-    const settingsDeleteModal = settingsDeleteModalElement
-        ? bootstrap.Modal.getOrCreateInstance(settingsDeleteModalElement)
-        : null;
-    const confirmSettingsDeleteBtn = document.getElementById("confirmSettingsDeleteBtn");
-    const settingsDeleteSummary = document.getElementById("settingsDeleteSummary");
 
     const telegramChatEnabledSetting = document.getElementById("telegramChatEnabledSetting");
     const telegramNotificationsEnabledSetting = document.getElementById(
@@ -217,25 +82,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const confirmFailedNotificationDeleteBtn = document.getElementById("confirmFailedNotificationDeleteBtn");
     const settingsTabs = Array.from(document.querySelectorAll("[data-settings-tab]"));
     const settingsPanels = Array.from(document.querySelectorAll("[data-settings-panel]"));
-    const statementPagination = document.getElementById("statementPagination");
-    const selectedCardMappings = new Set();
-    let cardMappingItems = [];
-    let defaultOwner = "";
-    let ownerSaving = false;
-    const cardSort = bindSort("[data-settings-sort]", "settingsSort", () => {
-        currentCardPage = 1;
-        renderCardBankNames();
-    });
-    let currentCardPage = 1;
-    let cardMappingsLoaded = false;
-    const statementSort = bindSort("[data-statement-sort]", "statementSort", () => {
-        currentStatementPage = 1;
-        renderStatementSettings();
-    });
-    let currentStatementPage = 1;
-    let statementSettingsLoaded = false;
-    let statementItems = [];
-    const selectedStatements = new Set();
     let savedTelegramChatEnabled = Boolean(telegramChatEnabledSetting?.checked);
     let savedTelegramNotificationsEnabled = Boolean(telegramNotificationsEnabledSetting?.checked);
     const reminders = document.getElementById("reminderDays");
@@ -262,359 +108,12 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     let currentFailedPage = 1;
     let failedSelectAllCheckbox = null;
     let failedNotificationsLoaded = false;
-    const updateCardDeleteButton = () => {
-        if (deleteCardBankNamesBtn) deleteCardBankNamesBtn.disabled = selectedCardMappings.size === 0;
-    };
-    const updateStatementButtons = () => {
-        const count = selectedStatements.size;
-        deleteStatementsBtn.disabled = !count;
-        document.getElementById("selectionCount").textContent = count ? `Toplam ${count} seçili` : "";
-    };
-    const createSettingsPagination = (data, onPage) => {
-        const page = Number(data.page) || 1,
-            pages = Number(data.pages) || 1,
-            total = Number(data.total) || 0;
-        const footer = document.createElement("div");
-        footer.className = "settings-pagination";
-        const info = document.createElement("span");
-        info.className = "settings-pagination-info";
-        info.textContent = `${total.toLocaleString("tr-TR")} kayıt · ${page}/${pages}`;
-        const controls = document.createElement("nav");
-        controls.setAttribute("aria-label", "Kayıt sayfaları");
-        footer.append(info, controls);
-        const draw = () => renderPages(controls, page, pages, onPage);
-        draw();
-        new ResizeObserver(draw).observe(controls);
-        return footer;
-    };
     try {
         const flash = JSON.parse(sessionStorage.getItem(APP_FLASH_STORAGE_KEY) || "null");
         sessionStorage.removeItem(APP_FLASH_STORAGE_KEY);
         if (flash?.message) showSettingsToast(flash.message, flash.type || "success");
     } catch {
         sessionStorage.removeItem(APP_FLASH_STORAGE_KEY);
-    }
-    function rowSelection(row, id, selected, updateButtons, label) {
-        const checkbox = document.createElement("input");
-        checkbox.type = "checkbox";
-        checkbox.value = String(id);
-        checkbox.className = "form-check-input";
-        checkbox.setAttribute("aria-label", label);
-        checkbox.checked = selected.has(id);
-        row.classList.toggle("selected", checkbox.checked);
-        checkbox.addEventListener("change", () => {
-            checkbox.checked ? selected.add(id) : selected.delete(id);
-            row.classList.toggle("selected", checkbox.checked);
-            updateButtons();
-        });
-        row.addEventListener("click", (event) => {
-            if (!event.target.closest("button,input")) checkbox.click();
-        });
-        const recordId = document.createElement("span");
-        recordId.className = "settings-record-id";
-        recordId.textContent = "#" + id;
-        return [checkbox, recordId];
-    }
-    function ownerCell(item) {
-        const form = document.getElementById("cardOwnerCell").content.firstElementChild.cloneNode(true);
-        const name = form.querySelector(".owner-name");
-        const edit = form.querySelector(".owner-edit");
-        const input = form.querySelector("input");
-        const save = form.querySelector(".save");
-        const cancel = form.querySelector(".cancel");
-        const label = item.bank_name + " •••• " + item.card_last_4 + " kart sahibi";
-        form.addEventListener("click", (event) => event.stopPropagation());
-        name.textContent = item.owner || "—";
-        if (!item.editable) {
-            panelTip(form, "Kart sahibini düzenlemek için doğrulanmış ekstre gerekir.");
-            edit.hidden = true;
-            return form;
-        }
-        edit.setAttribute("aria-label", label + " bilgisini düzenle");
-        input.setAttribute("aria-label", label);
-        input.placeholder = defaultOwner;
-        function toggle(open) {
-            for (const button of [edit, save, cancel]) bootstrap.Tooltip.getInstance(button)?.hide();
-            edit.hidden = name.hidden = open;
-            input.hidden = save.hidden = cancel.hidden = !open;
-            cardBankPagination.inert = open;
-            cardBankSettingsModalElement.querySelector(".settings-mapping-columns").inert = open;
-            for (const row of cardBankNameList.querySelectorAll(".settings-mapping-row")) {
-                row.inert = open && !row.contains(form);
-                const checkbox = row.querySelector(".form-check-input");
-                if (checkbox) checkbox.disabled = open || row.classList.contains("protected");
-            }
-            if (open) {
-                deleteCardBankNamesBtn.disabled = true;
-                input.value = item.owner;
-                input.focus({ preventScroll: true });
-                input.select();
-            } else {
-                updateCardDeleteButton();
-                edit.focus({ preventScroll: true });
-            }
-        }
-        edit.addEventListener("click", () => toggle(true));
-        cancel.addEventListener("click", () => toggle(false));
-        form.addEventListener("keydown", (event) => {
-            if (event.key !== "Escape" || input.hidden) return;
-            event.stopPropagation();
-            if (!ownerSaving) toggle(false);
-        });
-        form.addEventListener("submit", async (event) => {
-            event.preventDefault();
-            if (ownerSaving || input.hidden) return;
-            const owner = input.value.trim();
-            if ((owner || defaultOwner) === item.owner) {
-                toggle(false);
-                return;
-            }
-            ownerSaving = input.disabled = cancel.disabled = save.disabled = true;
-            try {
-                const result = await apiRequest(
-                    "/settings/card-bank-names/owner",
-                    {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ key: item.key, owner, previous: item.owner }),
-                    },
-                    "Kart sahibi kaydedilemedi.",
-                );
-                name.textContent = item.owner = result.owner;
-                for (const badge of document.querySelectorAll("[data-card-owner-for]")) {
-                    if (badge.dataset.cardOwnerFor !== item.key) continue;
-                    badge.textContent = item.owner;
-                    badge.hidden = false;
-                }
-                document.dispatchEvent(new Event("card-owner:updated"));
-                toggle(false);
-                if (cardSort.key === "owner") {
-                    const sorted = sortCachedSettingsItems(
-                        cardMappingItems,
-                        cardSort.key,
-                        cardSort.direction,
-                    );
-                    const index = sorted.indexOf(item);
-                    currentCardPage = Math.floor(index / SETTINGS_PAGE_SIZE) + 1;
-                    renderCardBankNames();
-                    cardBankNameList.querySelectorAll(".owner-edit")[index % SETTINGS_PAGE_SIZE]?.focus();
-                }
-                showSettingsToast("Kart sahibi güncellendi.", "success");
-            } catch (error) {
-                showSettingsToast(error.message, "danger");
-            } finally {
-                ownerSaving = input.disabled = cancel.disabled = save.disabled = false;
-                if (!input.hidden) input.focus();
-            }
-        });
-        return form;
-    }
-    function renderCardBankNames() {
-        if (!cardBankNameList) return;
-        disposeTips(cardBankNameList);
-        cardBankNameList.replaceChildren();
-        if (cardBankPagination) cardBankPagination.replaceChildren();
-        const sorted = sortCachedSettingsItems(
-            cardMappingItems,
-            cardSort.key,
-            cardSort.direction,
-        );
-        const data = cachedPageData(sorted, currentCardPage);
-        currentCardPage = data.page;
-        if (!data.total) {
-            setListMessage(cardBankNameList, "Henüz kayıtlı kart bulunmuyor.");
-            return;
-        }
-        const table = document.createElement("div");
-        table.className = "settings-mapping-table";
-        data.items.forEach((item) => {
-            const row = document.createElement("div");
-            row.className = "settings-mapping-row";
-            const [checkbox, recordId] =
-                item.id === null
-                    ? [document.createElement("span"), document.createElement("span")]
-                    : rowSelection(
-                          row,
-                          item.id,
-                          selectedCardMappings,
-                          updateCardDeleteButton,
-                          `${item.bank_name} •••• ${item.card_last_4} eşlemesini seç`,
-                      );
-            if (item.id === null) {
-                row.classList.add("unmapped");
-                recordId.className = "settings-record-id";
-                recordId.textContent = "—";
-                panelTip(recordId, "Banka eşlemesi yok. Kart doğrulanmış ekstrelerden listeleniyor.");
-            }
-            const bankCell = bankNameCell(item.bank_icon, item.bank_name);
-            const card = element("span", "settings-card-number", `•••• ${item.card_last_4}`);
-            const status = document.createElement("span");
-            status.className = "badge card-tracking-status";
-            status.dataset.status = item.status;
-            status.textContent = item.status === "active" ? "Açık" : "Kapalı";
-            const closedDate = document.createElement("span");
-            closedDate.className = "card-tracking-date";
-            if (item.closed_date) {
-                const label = document.createElement("span");
-                label.className = "visually-hidden";
-                label.textContent = "Kapanış zamanı: ";
-                closedDate.append(label, item.closed_date);
-            }
-            const tracking = document.createElement("div");
-            tracking.className = "card-tracking-details";
-            tracking.append(status, closedDate);
-            if (item.id !== null && item.delete_blocked) {
-                row.classList.add("protected");
-                checkbox.disabled = true;
-                const lock = document.createElement("span");
-                lock.className = "mapping-lock";
-                lock.tabIndex = 0;
-                lock.setAttribute("role", "img");
-                lock.setAttribute("aria-label", item.delete_blocked);
-                panelTip(lock, item.delete_blocked);
-                lock.append(checkbox);
-                row.append(lock);
-            } else row.append(checkbox);
-            row.append(recordId, bankCell, card, ownerCell(item), tracking);
-            table.appendChild(row);
-        });
-        cardBankNameList.appendChild(table);
-        cardBankPagination?.appendChild(
-            createSettingsPagination(data, (page) => {
-                currentCardPage = page;
-                renderCardBankNames();
-            }),
-        );
-        setupTooltips(table);
-    }
-    async function loadCardBankNames() {
-        disposeTips(cardBankNameList);
-        setListMessage(cardBankNameList, "Kartlar yükleniyor…", true);
-        if (cardBankPagination) cardBankPagination.replaceChildren();
-        selectedCardMappings.clear();
-        updateCardDeleteButton();
-        try {
-            const data = await apiRequest(
-                "/settings/card-bank-names?sort_by=id&direction=desc&all_records=true",
-                { method: "GET" },
-                "Ayarlar yüklenemedi.",
-            );
-            defaultOwner = data.default_owner;
-            cardMappingItems = data.items || [];
-            currentCardPage = 1;
-            renderCardBankNames();
-            return true;
-        } catch (error) {
-            setListMessage(cardBankNameList, error.message || "Ayarlar yüklenemedi.", false, "error");
-            return false;
-        }
-    }
-    const yearMenu = document.querySelector('[data-filter="recordYear"]');
-    initializeFilterMenus(yearMenu.parentElement);
-    const recordYear = yearMenu.querySelector("input");
-    const recordSearch = document.getElementById("recordSearch");
-    const recordAmount = item => item.amount == null ? "Bilinmiyor" : money(item.amount);
-    const filterRecords = () => {
-        currentStatementPage = 1;
-        renderStatementSettings();
-    };
-    recordSearch.nextElementSibling.addEventListener("click", () => {
-        recordSearch.value = "";
-        recordSearch.focus();
-        filterRecords();
-    });
-    recordSearch.addEventListener("input", filterRecords);
-    recordYear.addEventListener("change", filterRecords);
-    function renderStatementSettings() {
-        if (!statementSettingsList) return;
-        disposeTips(statementSettingsList);
-        statementSettingsList.replaceChildren();
-        if (statementPagination) statementPagination.replaceChildren();
-        const query = recordSearch.value.trim().toLocaleLowerCase("tr");
-        const visible = statementItems.filter(item =>
-            (!recordYear.value || recordYear.value === item.year) &&
-            [item.id, item.bank_name, item.card_last_4, item.period].join(" ").toLocaleLowerCase("tr").includes(query)
-        );
-        const sorted = sortCachedSettingsItems(
-            visible,
-            statementSort.key,
-            statementSort.direction,
-        );
-        const data = cachedPageData(sorted, currentStatementPage);
-        currentStatementPage = data.page;
-        updateStatementButtons();
-        if (!data.total) {
-            setListMessage(statementSettingsList, statementItems.length ? "Filtreyle eşleşen ekstre bulunamadı." : "Kayıtlı ekstre bulunmuyor.");
-            return;
-        }
-        data.items.forEach((item) => {
-            const row = document.createElement("div");
-            row.className = "settings-statement-row";
-            const [checkbox, recordId] = rowSelection(
-                row,
-                item.id,
-                selectedStatements,
-                updateStatementButtons,
-                `#${item.id} numaralı ekstreyi seç`,
-            );
-            const bankCell = bankNameCell(item.bank_icon, item.bank_name || "-", true);
-            const number = item.card_last_4;
-            const card = element(
-                "span",
-                "settings-card-number",
-                number && number !== "-" ? `•••• ${number}` : "-",
-            );
-            const created = element("span", "settings-created-date", item.created_at || "—");
-            const period = element("span", "record-period", item.period);
-            if (item.needs_review) period.append(element("small", "d-block text-warning", "Kontrol gerekli"));
-            row.append(checkbox, recordId, bankCell, card, period, element("span", "record-amount", recordAmount(item)), created);
-            statementSettingsList.appendChild(row);
-        });
-        setupTooltips(statementSettingsList);
-        statementPagination?.appendChild(
-            createSettingsPagination(data, (page) => {
-                currentStatementPage = page;
-                renderStatementSettings();
-            }),
-        );
-    }
-    async function loadStatementSettings() {
-        if (!statementSettingsList) return false;
-        disposeTips(statementSettingsList);
-        setListMessage(statementSettingsList, "Ekstre kayıtları yükleniyor...", true);
-        if (statementPagination) statementPagination.replaceChildren();
-        selectedStatements.clear();
-        updateStatementButtons();
-        try {
-            const data = await apiRequest(
-                "/settings/statements?sort_by=id&direction=desc&all_records=true",
-                { method: "GET" },
-                "Ekstre kayıtları alınamadı.",
-            );
-            statementItems = data.items || [];
-            recordSearch.value = "";
-            const years = [...new Set(statementItems.map(item => item.year).filter(Boolean))].sort().reverse();
-            const options = yearMenu.querySelector(".dropdown-menu");
-            const all = options.firstElementChild;
-            options.replaceChildren(all, ...years.map(year => {
-                const option = all.cloneNode(false);
-                option.dataset.value = year;
-                option.textContent = year;
-                return option;
-            }));
-            setFilterValue(yearMenu, "");
-            currentStatementPage = 1;
-            renderStatementSettings();
-            return true;
-        } catch (error) {
-            setListMessage(
-                statementSettingsList,
-                error.message || "Ekstre kayıtları alınamadı.",
-                false,
-                "error",
-            );
-            return false;
-        }
     }
     const parameterFieldNames = {
         MAIL_SCAN_TIME: "mail_scan_time",
@@ -796,32 +295,26 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     });
     [
         failedNotificationsModalElement,
-        cardBankSettingsModalElement,
-        statementSettingsModalElement,
+        document.getElementById("cardBankSettingsModal"),
+        document.getElementById("statementSettingsModal"),
         document.getElementById("resetUserModal"),
         document.getElementById("managedUserActionsModal"),
         document.getElementById("bankManager"),
     ].forEach((element) => configureNestedModal(element, 1070, 1060));
     initializeBanks();
+    initializeCardMappings(settingsModal, setupTooltips);
+    initializeStatementSettings(settingsModal, setupTooltips);
     [
         document.getElementById("passwordApproval"),
         document.getElementById("userApproval"),
         document.getElementById("revokeModal"),
-        settingsDeleteModalElement,
-        statementDeleteModalElement,
+        document.getElementById("settingsDeleteModal"),
+        document.getElementById("statementDeleteModal"),
         failedNotificationDeleteModalElement,
         document.getElementById("bankConfirm"),
         document.getElementById("bankDeleteModal"),
     ].forEach((element) => configureNestedModal(element, 1090, 1080));
     settingsModal?.addEventListener("hidden.bs.modal", () => {
-        selectedCardMappings.clear();
-        currentCardPage = 1;
-        cardMappingsLoaded = false;
-        updateCardDeleteButton();
-        selectedStatements.clear();
-        currentStatementPage = 1;
-        statementSettingsLoaded = false;
-        updateStatementButtons();
         currentFailedPage = 1;
         failedNotificationsLoaded = false;
         selectedFailedNotifications.clear();
@@ -867,16 +360,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             updateParameterSaveButton();
         }
     }
-    openCardBankSettingsBtn?.addEventListener("click", async () => {
-        cardBankSettingsModal?.show();
-        if (!cardMappingsLoaded) {
-            cardMappingsLoaded = await loadCardBankNames();
-        }
-    });
-    statementSettingsToggle?.addEventListener("click", async () => {
-        statementSettingsModal?.show();
-        if (!statementSettingsLoaded) statementSettingsLoaded = await loadStatementSettings();
-    });
     const updateFailedNotificationActions = () => {
         const disabled = selectedFailedNotifications.size === 0;
         if (retryFailedNotificationsBtn)
@@ -1043,31 +526,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         failedNotificationsModal?.show();
         if (!failedNotificationsLoaded) await loadFailedNotifications();
     });
-    cardBankSettingsModalElement?.addEventListener("hide.bs.modal", (event) => {
-        if (ownerSaving) event.preventDefault();
-    });
-    cardBankSettingsModalElement?.addEventListener("hidden.bs.modal", () => {
-        cardBankPagination.inert = false;
-        cardBankSettingsModalElement.querySelector(".settings-mapping-columns").inert = false;
-        selectedCardMappings.clear();
-        cardMappingItems = [];
-        currentCardPage = 1;
-        cardSort.reset();
-        cardMappingsLoaded = false;
-        updateCardDeleteButton();
-        if (cardBankNameList) setListMessage(cardBankNameList, "Kartlar yükleniyor…");
-        if (cardBankPagination) cardBankPagination.replaceChildren();
-    });
-    statementSettingsModalElement?.addEventListener("hidden.bs.modal", () => {
-        selectedStatements.clear();
-        statementItems = [];
-        currentStatementPage = 1;
-        statementSort.reset();
-        statementSettingsLoaded = false;
-        updateStatementButtons();
-        if (statementSettingsList) setListMessage(statementSettingsList, "Ekstre kayıtları yükleniyor...");
-        if (statementPagination) statementPagination.replaceChildren();
-    });
     failedNotificationsModalElement?.addEventListener("hidden.bs.modal", () => {
         currentFailedPage = 1;
         failedNotificationsLoaded = false;
@@ -1159,93 +617,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         }
     }
     telegramNotificationsEnabledSetting?.addEventListener("change", updateReminderControls);
-    deleteCardBankNamesBtn?.addEventListener("click", () => {
-        if (selectedCardMappings.size) {
-            settingsDeleteSummary.replaceChildren();
-            cardMappingItems
-                .filter((item) => selectedCardMappings.has(item.id))
-                .forEach((item) => {
-                    const row = document.createElement("div");
-                    row.className = "settings-save-summary-item";
-                    const card = document.createElement("strong");
-                    card.textContent = `•••• ${item.card_last_4}`;
-                    const bank = document.createElement("span");
-                    bank.textContent = item.bank_name;
-                    row.append(card, bank);
-                    settingsDeleteSummary.appendChild(row);
-                });
-            settingsDeleteModal?.show();
-        }
-    });
-    confirmSettingsDeleteBtn?.addEventListener("click", async () => {
-        if (!selectedCardMappings.size) return;
-        setButtonLoading(confirmSettingsDeleteBtn, true, "Siliniyor...");
-        try {
-            const cards = Array.from(selectedCardMappings);
-            const data = await apiRequest(
-                "/settings/card-bank-names/delete",
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ cards }),
-                },
-                "Kayıtlar silinemedi.",
-            );
-            settingsDeleteModal?.hide();
-            cardMappingsLoaded = await loadCardBankNames();
-            showSettingsToast(`${data.deleted || cards.length} kart-banka eşlemesi silindi.`, "success");
-        } catch (error) {
-            showSettingsToast(error.message || "Kayıtlar silinemedi.", "danger");
-            updateCardDeleteButton();
-        } finally {
-            setButtonLoading(confirmSettingsDeleteBtn, false);
-        }
-    });
-    deleteStatementsBtn?.addEventListener("click", () => {
-        if (!selectedStatements.size) return;
-        statementDeleteSummary.replaceChildren();
-        statementItems
-            .filter((item) => selectedStatements.has(item.id))
-            .forEach((item) => {
-                const row = document.createElement("div");
-                row.className = "settings-save-summary-item";
-                const id = document.createElement("strong");
-                id.textContent = `#${item.id}`;
-                const info = document.createElement("span");
-                info.textContent = `${item.bank_name || "-"} · ${item.card_last_4 && item.card_last_4 !== "-" ? `•••• ${item.card_last_4}` : "Kart bilgisi yok"}`;
-                info.append(element("small", "d-block", item.period + " · " + recordAmount(item)));
-                row.append(id, info);
-                statementDeleteSummary.appendChild(row);
-            });
-        confirmStatementDeleteBtn.textContent = selectedStatements.size + " ekstreyi sil";
-        statementDeleteModal?.show();
-    });
-    confirmStatementDeleteBtn?.addEventListener("click", async () => {
-        if (!selectedStatements.size) return;
-        setButtonLoading(confirmStatementDeleteBtn, true, "Siliniyor...");
-        try {
-            const ids = Array.from(selectedStatements);
-            const data = await apiRequest(
-                "/settings/statements/delete",
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ids }),
-                },
-                "Ekstreler silinemedi.",
-            );
-            statementDeleteModal?.hide();
-            statementSettingsLoaded = await loadStatementSettings();
-            showSettingsToast(data.message || `${ids.length} ekstre silindi.`, "success");
-        } catch (error) {
-            statementDeleteModal?.hide();
-            statementSettingsLoaded = await loadStatementSettings();
-            showSettingsToast(error.message || "Ekstreler silinemedi.", "danger");
-            updateStatementButtons();
-        } finally {
-            setButtonLoading(confirmStatementDeleteBtn, false);
-        }
-    });
     initializeVersionPanel(settingsModal);
     initializePasswordForm();
     return { dirty: telegramDirty, changes: telegramChanges, save: saveTelegram, discard: resetTelegram };

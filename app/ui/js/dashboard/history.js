@@ -1,5 +1,5 @@
 import { apiRequest } from "../api.js";
-import { setListMessage, showSettingsToast } from "./feedback.js";
+import { setListMessage, showSettingsToast } from "../shared/feedback.js";
 import { formatDateDisplay, reviewLast, missingBankName, reviewLabel } from "./jobs.js";
 import { initializeReminders } from "./reminders.js";
 

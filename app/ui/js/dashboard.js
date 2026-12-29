@@ -1,47 +1,33 @@
-import { resetOnRelease } from "./dashboard/panel_controls.js";
-import { initializeModalFocus } from "./dashboard/modals.js";
-import { initializeReviewForms } from "./dashboard/review.js";
-import { initializeStatementEditor } from "./dashboard/statement_edit.js";
+import { resetOnRelease } from "./shared/panel_controls.js";
+import {
+    initializeModalFocus,
+    initializeConfirmModal,
+    watchDismissal,
+    finishImport,
+} from "./shared/modals.js";
+import { initializeReviewForms } from "./statements/statement_form.js";
+import { initializeStatementEditor } from "./statements/statement_edit.js";
 import { initializeHistory } from "./dashboard/history.js";
-import { initializeLogs } from "./dashboard/logs.js";
+import { initializeLogs } from "./settings/logs.js";
 import { apiRequest } from "./api.js";
-import { initializeAccountSettings } from "./dashboard/account_settings.js";
-import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js";
+import { initializeAccountSettings } from "./settings/account_settings.js";
+import { setButtonLoading, showAppFeedback, showSettingsToast } from "./shared/feedback.js";
 import {
     ACTIVE_JOB_STORAGE_KEY,
     appendElapsedTime,
-    createCompletionButton,
     rememberActiveJob,
     renderDeferredJobStatus,
     renderJobProgress,
-    renderMailScanProgress,
     renderResultItems,
     startAndWait,
     waitForJob,
 } from "./dashboard/jobs.js";
-import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js";
-import { initializeSettings } from "./dashboard/settings.js";
-import {
-    initializeSearch,
-    paymentTooltip,
-    sortTable,
-    initializePrivacy,
-} from "./dashboard/statements.js";
+import { redirectWithFlash, saveScrollPosition } from "./navigation.js";
+import { initializeSettings } from "./settings/settings.js";
+import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from "./statements/statements.js";
 import { initializeCardHistory } from "./dashboard/card_history.js";
 import { initializeTelegramChat } from "./dashboard/telegram.js";
 
-// Aynı panel yeniden açılmışsa eski işin yanıtını yeni forma yazma.
-function watchDismissal(modal) {
-    let dismissed = false;
-    modal.addEventListener(
-        "hide.bs.modal",
-        () => {
-            dismissed = true;
-        },
-        { once: true },
-    );
-    return () => dismissed;
-}
 document.addEventListener("DOMContentLoaded", () => {
     // Bootstrap pencere ayarlarını ilk oluşturulduğunda okur.
     document.querySelectorAll('.modal[data-bs-backdrop="static"]').forEach((modal) => {
@@ -421,232 +407,6 @@ document.addEventListener("DOMContentLoaded", () => {
         document.addEventListener(name, touch, { passive: true }),
     );
 })();
-
-function finishImport(container, button) {
-    const review = container.querySelector(".result-needs-review");
-    if (review) button.textContent = "Kontrol edilecekleri göster";
-    button.onclick = () => {
-        if (review) {
-            sessionStorage.removeItem("krediEkstreScrollPosition");
-            window.history.replaceState(null, "", "#reviewStatements");
-        } else saveScrollPosition();
-        window.location.reload();
-    };
-}
-
-function initializeConfirmModal() {
-    let pendingForm = null;
-    const confirmModalEl = document.getElementById("confirmModal");
-    const confirmModalInstance = confirmModalEl ? bootstrap.Modal.getOrCreateInstance(confirmModalEl) : null;
-    confirmModalEl?.addEventListener("shown.bs.modal", () => {
-        const backdrops = document.querySelectorAll(".modal-backdrop");
-        if (backdrops.length) backdrops[backdrops.length - 1].style.zIndex = "1080";
-    });
-    const submitBtn = document.getElementById("confirmModalSubmitBtn");
-    const cancelBtn = document.getElementById("confirmModalCancelBtn");
-    const closeBtn = document.getElementById("confirmModalCloseBtn");
-    const titleEl = document.getElementById("confirmModalTitle");
-    const bodyEl = document.getElementById("confirmModalBody");
-    const footerEl = document.getElementById("confirmModalFooter");
-    function resetConfirmModal() {
-        if (submitBtn) {
-            setButtonLoading(submitBtn, false);
-            submitBtn.style.display = "";
-            submitBtn.className = "btn btn-modal-submit";
-        }
-        if (closeBtn) closeBtn.style.display = "";
-        if (cancelBtn) {
-            cancelBtn.onclick = null;
-            cancelBtn.setAttribute("data-bs-dismiss", "modal");
-            cancelBtn.textContent = "Vazgeç";
-            cancelBtn.className = "btn btn-modal-cancel";
-            cancelBtn.disabled = false;
-            cancelBtn.style.display = "";
-        }
-        const existingDoneBtn = document.getElementById("scanDoneBtn");
-        if (existingDoneBtn) existingDoneBtn.remove();
-    }
-    submitBtn?.addEventListener("click", runAction);
-    async function runAction() {
-        if (!pendingForm) return;
-        const dismissed = watchDismissal(confirmModalEl);
-        if (pendingForm.dataset.showLoading === "true") {
-            confirmModalEl.focus({ preventScroll: true });
-
-            if (submitBtn) submitBtn.style.display = "none";
-            if (closeBtn) closeBtn.style.display = "none";
-            let scanJobId = null;
-            if (cancelBtn) {
-                cancelBtn.style.display = "";
-                cancelBtn.disabled = true;
-                cancelBtn.innerHTML = '<i class="bi bi-stop-circle me-1"></i><span>Taramayı durdur</span>';
-                cancelBtn.removeAttribute("data-bs-dismiss");
-                cancelBtn.onclick = async () => {
-                    if (!scanJobId) return;
-                    cancelBtn.disabled = true;
-                    cancelBtn.innerHTML =
-                        '<i class="bi bi-stop-circle-fill me-1"></i><span>Durduruluyor...</span>';
-                    try {
-                        await apiRequest(
-                            `/jobs/${encodeURIComponent(scanJobId)}/cancel`,
-                            { method: "POST" },
-                            "İptal isteği gönderilemedi.",
-                        );
-                    } catch {
-                        if (dismissed()) return;
-                        cancelBtn.disabled = false;
-                        cancelBtn.innerHTML =
-                            '<i class="bi bi-stop-circle me-1"></i><span>Taramayı durdur</span>';
-                        showAppFeedback("İptal isteği gönderilemedi.");
-                    }
-                };
-            }
-            if (titleEl)
-                titleEl.innerHTML =
-                    '<i class="bi bi-envelope-arrow-down me-2" aria-hidden="true"></i><span>Mail Taraması Yapılıyor</span>';
-            renderMailScanProgress(bodyEl, { status: "queued" });
-            const scanStartedAt = performance.now();
-            try {
-                let data,
-                    cancelled = false;
-                try {
-                    data = await startAndWait(
-                        pendingForm,
-                        (id) => {
-                            scanJobId = id;
-                            if (cancelBtn && !dismissed()) cancelBtn.disabled = false;
-                        },
-                        null,
-                        (status) => {
-                            if (dismissed()) return;
-                            if (status.status === "deferred") renderDeferredJobStatus(bodyEl, status);
-                            else renderMailScanProgress(bodyEl, status);
-                        },
-                    );
-                } catch (error) {
-                    if (!error.cancelled) throw error;
-                    cancelled = true;
-                    data = {
-                        result_items: [
-                            {
-                                status: "error",
-                                bank_name: "Tarama iptal edildi",
-                                message: "Tarama durduruldu. Daha önce eklenen ekstreler korundu.",
-                            },
-                        ],
-                    };
-                }
-                if (dismissed())
-                    return showSettingsToast(
-                        cancelled ? "Mail taraması durduruldu." : "Mail taraması tamamlandı.",
-                    );
-                if (cancelBtn) cancelBtn.style.display = "none";
-                if (titleEl) {
-                    titleEl.querySelector("i").className =
-                        `bi ${cancelled ? "bi-stop-circle" : "bi-envelope-check"} me-2`;
-                    titleEl.querySelector("span").textContent = cancelled
-                        ? "Mail Taraması İptal Edildi"
-                        : "Mail Taraması Tamamlandı";
-                }
-                renderResultItems(bodyEl, data.result_items || [], "Yeni ekstre bulunamadı.");
-                appendElapsedTime(bodyEl, scanStartedAt);
-                const done = createCompletionButton("scanDoneBtn", null);
-                finishImport(bodyEl, done);
-                footerEl.appendChild(done);
-            } catch (error) {
-                if (dismissed())
-                    return showSettingsToast(error.message || "Mail taraması tamamlanamadı.", "danger");
-                if (cancelBtn) cancelBtn.style.display = "none";
-                if (titleEl)
-                    titleEl.innerHTML = `<i class="bi bi-exclamation-triangle me-2 text-warning"></i>Mail Taraması Tamamlanamadı`;
-                renderResultItems(
-                    bodyEl,
-                    [
-                        {
-                            status: "error",
-                            bank_name: "Mail tarama hatası",
-                            message: error.message || "Mail taraması sırasında bir hata oluştu.",
-                        },
-                    ],
-                    "",
-                );
-                appendElapsedTime(bodyEl, scanStartedAt);
-                footerEl.appendChild(
-                    createCompletionButton("scanDoneBtn", () => {
-                        saveScrollPosition();
-                        window.location.reload();
-                    }),
-                );
-            }
-        } else if (new URL(pendingForm.action, window.location.href).pathname.startsWith("/delete/")) {
-            const form = pendingForm;
-
-            setButtonLoading(submitBtn, true, "Siliniyor...");
-            try {
-                const data = await apiRequest(
-                    form.action,
-                    {
-                        method: "POST",
-                        body: new FormData(form),
-                        headers: { "X-Requested-With": "XMLHttpRequest" },
-                    },
-                    "Ekstre silinemedi.",
-                );
-                if (dismissed()) return showSettingsToast(data.message || "Ekstre silindi.");
-                confirmModalInstance.hide();
-                pendingForm = null;
-                redirectWithFlash(
-                    data.redirect || "/",
-                    data.message || "Ekstre başarıyla silindi.",
-                    "success",
-                );
-            } catch (error) {
-                if (!dismissed()) confirmModalInstance.hide();
-                showSettingsToast(error.message || "Ekstre silinemedi.", "danger");
-            } finally {
-                if (!dismissed()) setButtonLoading(submitBtn, false);
-            }
-        } else {
-            saveScrollPosition();
-            pendingForm.dataset.confirmed = "true";
-            confirmModalInstance.hide();
-            pendingForm.submit();
-        }
-    }
-    document.addEventListener("submit", (e) => {
-        const form = e.target;
-        const confirmMsg = form.dataset.confirm;
-        const isMailScan = form.id === "scanForm";
-        if ((isMailScan || confirmMsg) && form.dataset.confirmed !== "true") {
-            e.preventDefault();
-            if (confirmModalEl.classList.contains("show")) return;
-            pendingForm = form;
-            resetConfirmModal();
-            if (isMailScan) {
-                submitBtn.style.display = "none";
-                confirmModalInstance.show();
-                runAction();
-                return;
-            }
-            const title = form.dataset.confirmTitle || "İşlem Onayı";
-            const btnText = form.dataset.confirmBtn || "Onayla";
-            const isDestructive = form.dataset.confirmBtnClass === "btn-danger";
-
-            if (titleEl) {
-                const icon = document.createElement("i");
-                icon.className = `bi ${form.dataset.showLoading === "true" ? "bi-envelope-check" : "bi-question-circle"} me-2`;
-                icon.setAttribute("aria-hidden", "true");
-                titleEl.replaceChildren(icon, document.createTextNode(title));
-            }
-            if (bodyEl) bodyEl.textContent = confirmMsg;
-            if (submitBtn) {
-                submitBtn.className = `btn ${isDestructive ? "btn-modal-danger" : "btn-modal-submit"}`;
-                submitBtn.textContent = btnText;
-            }
-            confirmModalInstance.show();
-        } else if (form.method.toLowerCase() === "post" && !form.dataset.confirm) saveScrollPosition();
-    });
-}
 
 function initializeUpload() {
     const uploadForm = document.getElementById("uploadForm");

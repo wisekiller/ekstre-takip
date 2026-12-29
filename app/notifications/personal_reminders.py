@@ -70,12 +70,8 @@ def run_personal_reminders(now=None):
                 key = f"payment:{item.id}:{day}"
                 # Keep the original message even if the user edits the next occurrence.
                 message = f"🔔 Hatırlatma\n\n{item.title}\n{day:%d/%m/%Y} · {item.clock}"
-                queued = (
-                    connected
-                    and item.telegram
-                    and enqueue_notification_in_session(
-                        db, None, key, message, intended_at=planned.timestamp()
-                    )
+                queued = connected and enqueue_notification_in_session(
+                    db, None, key, message, intended_at=planned.timestamp()
                 )
                 db.add(
                     ReminderOccurrence(

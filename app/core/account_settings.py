@@ -9,7 +9,13 @@ from cryptography.fernet import Fernet
 from sqlmodel import Session, select
 
 from app.core.account_scope import account_scope, current_account
-from app.core.config import APP_USER, DEFAULTS, EDITABLE_PARAMETER_DEFAULTS, SETTINGS, runtime_clock
+from app.core.config import (
+    APP_USER,
+    DEFAULTS,
+    EDITABLE_PARAMETER_DEFAULTS,
+    SETTINGS,
+    runtime_clock,
+)
 from app.persistence.database import engine
 from app.persistence.models import AccountIntegration, AppUser
 
@@ -41,7 +47,7 @@ def integration_settings():
         "telegram_chat_id": "",
         **{key.lower(): value for key, value in EDITABLE_PARAMETER_DEFAULTS.items()},
     }
-    if actor is None or actor.legacy:
+    if actor is None or actor.is_owner:
         for key in (
             "gemini_api_key",
             "email_user",
@@ -104,7 +110,7 @@ def account_clock(key: str):
 
 def gemini_service_key():
     account = current_account.get()
-    if account is None or account.legacy:
+    if account is None or account.is_owner:
         return integration_settings()["gemini_api_key"].strip()
     if account.role == "admin":
         own_key = integration_settings()["gemini_api_key"].strip()

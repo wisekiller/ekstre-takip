@@ -40,7 +40,7 @@ API = "https://api.github.com/repositories/1502371158"
 RELEASE_TIMEOUT = 10
 NGINX_SITE = Path("/etc/nginx/conf.d/ekstre-takip.conf")
 MOUNTINFO = Path("/proc/self/mountinfo") if sys.platform=="linux" else None
-CODE = ("app", "requirements.txt", "update.sh")
+CODE = ("app", "update.sh")
 RELEASE_FILES = (*CODE, "install.sh", "README.md", ".env.example", ".gitignore", ".gitattributes")
 RESERVE = 64 * 1024**2
 VERSION_RE = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
@@ -322,8 +322,7 @@ def unpack(path, dest, *, release=False):
 
 
 def requirements(folder):
-    bundled = folder/"app/requirements.txt"
-    return bundled if bundled.is_file() else folder/"requirements.txt"
+    return folder/"app/requirements.txt"
 
 
 def check_code(folder, release=False):
@@ -645,13 +644,12 @@ def apply_changes(state, targets, package, data, wheels, restoring):
     state["phase"]="applying"
     print("Önceki dosyalar korunarak kurulum hazırlanıyor…")
     # Dosya sistemi başına yeterli alan olmadan değişime başlama.
-    legacy = not (ROOT/"app/requirements.txt").exists()
     amounts={}
     for key,path in targets.items():
         if key=="unit" and not restoring:
             continue
         source=(package if key in CODE else data)/key
-        if not source.exists() and key in CODE and key not in ("app","requirements.txt"):
+        if not source.exists() and key in CODE and key!="app":
             continue
         parent=path.parent
         dev=parent.stat().st_dev
@@ -663,10 +661,6 @@ def apply_changes(state, targets, package, data, wheels, restoring):
         if key=="update.sh" or (key=="unit" and not restoring):
             continue
         source=(package if key in CODE else data)/key
-        if key=="requirements.txt" and not source.exists():
-            if path.exists() and legacy and not (ROOT/".git").exists():
-                replace(state,path,None)
-            continue
         replace(state,path,source if source.exists() else None)
     if wheels.exists():
         print(paint("Yeni Python ortamı kuruluyor…"))
@@ -700,20 +694,12 @@ def release_package(folder, tag):
     unpack(archive, folder, release=True)
     check_code(folder, release=True)
     require(version(folder)==tag, "Sürüm etiketi paketle uyuşmuyor.")
-    if (folder/"requirements.txt").exists():
-        require(not (folder/"app/requirements.txt").exists(), "İki bağımlılık listesi bulundu.")
-        (folder/"requirements.txt").rename(folder/"app/requirements.txt")
 
 
 def fingerprints(folder):
     sources = {"app": folder/"app", "update.sh": folder/"update.sh"}
     files = {key: digest(path) for key, path in inventory(sources, folder/"app/__pycache__")
              if path.is_file()}
-    # Eski kurulumlarda bağımlılık listesi kökte bulunabilir.
-    legacy = folder/"requirements.txt"
-    if "app/requirements.txt" not in files and legacy.is_file():
-        require(not legacy.is_symlink(), "Bağımlılık listesi bağlantı olamaz.")
-        files["app/requirements.txt"] = digest(legacy)
     return files
 
 
@@ -773,7 +759,7 @@ def plan_files(reference, target, repair):
     elif not repair and input(paint("Güncelleme başlatılsın mı? [e/H] ", 33)).strip().lower()!="e":
         return None
     for name in sorted(keep):
-        source = requirements(ROOT) if name=="app/requirements.txt" else ROOT/name
+        source = ROOT/name
         dest = target/name
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, dest)
@@ -1122,7 +1108,7 @@ def removal_targets():
     env=PY.parents[1]
     app=ROOT/"app"
     folders=[app,env,data/"uploads",data/"locks"]
-    reject_mounts([app,env,data,ROOT/".env",ROOT/"requirements.txt"])
+    reject_mounts([app,env,data,ROOT/".env"])
     for path in (data,db,*folders):
         require(not path.is_symlink() and (not path.exists() or path.is_dir()),
                 f"Kaldırma dizini doğrulanamadı: {path}")
@@ -1137,8 +1123,6 @@ def removal_targets():
             check_tree(path,code=path==app)
             targets.append(path)
     files=[ROOT/".env"]
-    if env.name=="venv" and not (app/"requirements.txt").exists():
-        files.append(ROOT/"requirements.txt")
     for path in files:
         if path.exists() or path.is_symlink():
             trusted(path)
