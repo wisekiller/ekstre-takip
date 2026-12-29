@@ -1,7 +1,7 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { saveScrollPosition } from "./navigation.js?v=20261225-10";
-import { showSettingsToast } from "./feedback.js?v=130";
-import { infoTooltip } from "./review.js?v=144";
+import { apiRequest } from "../api.js";
+import { saveScrollPosition } from "./navigation.js";
+import { showSettingsToast } from "./feedback.js";
+import { infoTooltip } from "./review.js";
 
 function tagField(input, container, onChange, valid) {
     let fixed = [],

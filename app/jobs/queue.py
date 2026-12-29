@@ -15,6 +15,7 @@ from app.core.config import SETTINGS
 from app.core.locking import file_lock
 from app.core.log_diagnostics import REASONS, UNKNOWN_JOB_ERROR, safe_error
 from app.core.permissions import FEATURE_LABELS, Feature, disabled_features
+from app.core.retry import retry_delay
 from app.core.system_log import JOB, elapsed_ms, event
 from app.jobs.status import ACTIVE
 from app.persistence.database import GlobalSession, account_session, engine
@@ -22,6 +23,7 @@ from app.persistence.models import AppUser, BackgroundJob
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 8
+MAIL_RETRY_SECONDS = 3600
 MAX_PENDING = SETTINGS.job_max_pending
 FAILED_UPLOAD_RETENTION_DAYS = SETTINGS.failed_upload_retention_days
 JOB_FEATURES = {"upload": Feature.MANUAL_PDF, "mail-scan": Feature.MAIL_PDF}
@@ -319,7 +321,7 @@ def _schedule_retry(job, kind, error):
         job.finished = time.time()
     else:
         job.next_attempt = time.time() + (
-            3600 if kind == "mail-scan" else min(3600, 60 * (2 ** min(job.attempts - 1, 6)))
+            MAIL_RETRY_SECONDS if kind == "mail-scan" else retry_delay(job.attempts)
         )
         job.finished = None
     return status, error

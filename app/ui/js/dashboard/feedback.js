@@ -1,4 +1,4 @@
-import { showToast } from "../toast.js?v=132c";
+import { showToast } from "../toast.js";
 
 function showAppFeedback(message, title = "İşlem tamamlanamadı", type = "error") {
     const modalElement = document.getElementById("appFeedbackModal");

@@ -10,6 +10,8 @@ import requests
 from app.core.config import SETTINGS
 from app.mail.imap_client import IMAP_PORT, IMAP_SERVER, mailbox_argument
 
+IMAP_CHECK_TIMEOUT = 10
+
 
 def folder_names(lines):
     def decode(match):
@@ -41,7 +43,7 @@ def folder_names(lines):
 
 def _mail(values):
     with imaplib.IMAP4_SSL(
-        IMAP_SERVER, IMAP_PORT, timeout=10, ssl_context=ssl.create_default_context()
+        IMAP_SERVER, IMAP_PORT, timeout=IMAP_CHECK_TIMEOUT, ssl_context=ssl.create_default_context()
     ) as mail:
         mail.login(values["email_user"], values["email_password"].replace(" ", ""))
         status, lines = mail.list('""', "*")

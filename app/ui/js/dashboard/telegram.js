@@ -1,5 +1,5 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showAppFeedback, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { apiRequest } from "../api.js";
+import { setButtonLoading, showAppFeedback, showSettingsToast } from "./feedback.js";
 
 export function initializeTelegramChat() {
     const telegramToggle = document.getElementById("telegramChatToggle");

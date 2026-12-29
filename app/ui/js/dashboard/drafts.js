@@ -1,4 +1,4 @@
-import { configureNestedModal } from "./modals.js?v=20261225-16";
+import { configureNestedModal } from "./modals.js";
 
 const drafts = new Map();
 

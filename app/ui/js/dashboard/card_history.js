@@ -1,5 +1,5 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { money } from "../money.js?v=20261225-10";
+import { apiRequest } from "../api.js";
+import { money } from "../money.js";
 
 const el = (id) => document.getElementById(id);
 const period = (m) => m.label + " " + m.year;

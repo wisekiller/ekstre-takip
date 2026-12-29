@@ -1,3 +1,13 @@
+{% macro settings_entry(id, label, description, icon="", extra="") -%}
+<button type="button" id="{{ id }}" class="settings-entry-button{% if extra %} {{ extra }}{% endif %}">
+    <span>
+        {% if icon %}<i class="bi bi-{{ icon }}" aria-hidden="true"></i>{% endif %}
+        <span class="settings-entry-copy"><strong>{{ label }}</strong><small>{{ description }}</small></span>
+    </span>
+    <i class="bi bi-box-arrow-up-right settings-entry-chevron" aria-hidden="true"></i>
+</button>
+{%- endmacro %}
+
 {% macro password_pair(first, second, name, repeat_name, label) %}
     {% for id, field, text, hint in [
         (first, name, label, "En az " ~ settings.min_password_length ~ " karakter"),
@@ -65,9 +75,9 @@
                         <section class="settings-section" data-settings-panel="database" hidden>
                             <div class="settings-section-heading"><span><i class="bi bi-collection"></i></span><div><strong>Kayıt Yönetimi</strong><small>Kartlarınızı, bankalarınızı ve ekstrelerinizi yönetin.</small></div></div>
                             <div class="settings-section-content">
-                                <button type="button" id="openCardBankSettingsBtn" class="settings-entry-button"><span><i class="bi bi-credit-card-2-front"></i><span class="settings-entry-copy"><strong>Kart Yönetimi</strong><small>Kart sahiplerini düzenleyin, kart durumlarını görüntüleyin ve kart ve banka bağlantılarıni silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
-                                <button type="button" id="openBanks" class="settings-entry-button mt-3"><span><i class="bi bi-bank2"></i><span class="settings-entry-copy"><strong>Banka Yönetimi</strong><small>Yeni banka ekleyin, logoları ve ekstre tanıma ayarlarını düzenleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
-                                <button type="button" id="statementSettingsToggle" class="settings-entry-button mt-3"><span><i class="bi bi-receipt"></i><span class="settings-entry-copy"><strong>Ekstre Yönetimi</strong><small>Seçtiğiniz ekstreleri PDF dosyalarıyla birlikte silin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                                {{ settings_entry("openCardBankSettingsBtn", "Kart Yönetimi", "Kart sahiplerini düzenleyin, kart durumlarını görüntüleyin ve banka bağlantılarını yönetin.", "credit-card-2-front", "") }}
+                                {{ settings_entry("openBanks", "Banka Yönetimi", "Yeni banka ekleyin, logoları ve ekstre tanıma ayarlarını düzenleyin.", "bank2", "mt-3") }}
+                                {{ settings_entry("statementSettingsToggle", "Ekstre Yönetimi", "Seçtiğiniz ekstreleri PDF dosyalarıyla birlikte silin.", "receipt", "mt-3") }}
                             </div>
                         </section>
                         <section class="settings-section" data-settings-panel="statistics" hidden>

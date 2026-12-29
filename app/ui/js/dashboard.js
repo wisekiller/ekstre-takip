@@ -1,12 +1,12 @@
-import { resetOnRelease } from "./dashboard/panel_controls.js?v=142";
-import { initializeModalFocus } from "./dashboard/modals.js?v=140c";
-import { initializeReviewForms } from "./dashboard/review.js?v=144";
-import { initializeStatementEditor } from "./dashboard/statement_edit.js?v=144";
-import { initializeHistory } from "./dashboard/history.js?v=143";
-import { initializeLogs } from "./dashboard/logs.js?v=143";
-import { apiRequest } from "./api.js?v=20261225-10";
-import { initializeAccountSettings } from "./dashboard/account_settings.js?v=143";
-import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js?v=132c";
+import { resetOnRelease } from "./dashboard/panel_controls.js";
+import { initializeModalFocus } from "./dashboard/modals.js";
+import { initializeReviewForms } from "./dashboard/review.js";
+import { initializeStatementEditor } from "./dashboard/statement_edit.js";
+import { initializeHistory } from "./dashboard/history.js";
+import { initializeLogs } from "./dashboard/logs.js";
+import { apiRequest } from "./api.js";
+import { initializeAccountSettings } from "./dashboard/account_settings.js";
+import { setButtonLoading, showAppFeedback, showSettingsToast } from "./dashboard/feedback.js";
 import {
     ACTIVE_JOB_STORAGE_KEY,
     appendElapsedTime,
@@ -18,17 +18,17 @@ import {
     renderResultItems,
     startAndWait,
     waitForJob,
-} from "./dashboard/jobs.js?v=130";
-import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js?v=20261225-10";
-import { initializeSettings } from "./dashboard/settings.js?v=143";
+} from "./dashboard/jobs.js";
+import { redirectWithFlash, saveScrollPosition } from "./dashboard/navigation.js";
+import { initializeSettings } from "./dashboard/settings.js";
 import {
     initializeSearch,
     paymentTooltip,
     sortTable,
     initializePrivacy,
-} from "./dashboard/statements.js?v=131";
-import { initializeCardHistory } from "./dashboard/card_history.js?v=20261226-2";
-import { initializeTelegramChat } from "./dashboard/telegram.js?v=20261225-10";
+} from "./dashboard/statements.js";
+import { initializeCardHistory } from "./dashboard/card_history.js";
+import { initializeTelegramChat } from "./dashboard/telegram.js";
 
 // Aynı panel yeniden açılmışsa eski işin yanıtını yeni forma yazma.
 function watchDismissal(modal) {
@@ -738,6 +738,10 @@ function initializeUpload() {
             submitBtn.disabled = false;
             submitBtn.style.display = "";
         };
+        const renderUploadResult = (items) => {
+            renderResultItems(progressContainer, items, "Ekstre işlenemedi.");
+            appendElapsedTime(progressContainer, uploadStartedAt);
+        };
         const showCompletionButton = () => {
             hideAbortButton();
             showSubmitButton();
@@ -791,38 +795,23 @@ function initializeUpload() {
                 },
             );
             if (dismissed()) return showSettingsToast("Ekstre yükleme tamamlandı.");
-            renderResultItems(progressContainer, result.result_items || [], "Ekstre işlenemedi.");
-            appendElapsedTime(progressContainer, uploadStartedAt);
+            renderUploadResult(result.result_items || []);
             showCompletionButton();
         } catch (error) {
             if (dismissed()) return showSettingsToast(error.message || "Yükleme tamamlanamadı.", "danger");
             if (error.cancelled) {
-                renderResultItems(
-                    progressContainer,
-                    [
-                        {
-                            status: "error",
-                            bank_name: "İşlem iptal edildi",
-                            message: "Yüklenen dosya ve bu işleme ait kayıtlar silindi.",
-                        },
-                    ],
-                    "",
-                );
-                appendElapsedTime(progressContainer, uploadStartedAt);
+                renderUploadResult([{
+                    status: "error",
+                    bank_name: "İşlem iptal edildi",
+                    message: "Yüklenen dosya ve bu işleme ait kayıtlar silindi.",
+                }]);
                 showCompletionButton();
             } else if (error.canRetry && error.jobId) {
-                renderResultItems(
-                    progressContainer,
-                    [
-                        {
-                            status: "error",
-                            bank_name: "Yükleme tamamlanamadı",
-                            message: `${error.message} Dosya korunuyor; yeniden deneyebilirsiniz.`,
-                        },
-                    ],
-                    "",
-                );
-                appendElapsedTime(progressContainer, uploadStartedAt);
+                renderUploadResult([{
+                    status: "error",
+                    bank_name: "Yükleme tamamlanamadı",
+                    message: `${error.message} Dosya korunuyor, yeniden deneyebilirsiniz.`,
+                }]);
                 hideAbortButton();
                 cancelBtn.style.display = "";
                 closeBtn.style.display = "";

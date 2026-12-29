@@ -14,6 +14,7 @@ from app.core.system_log import elapsed_ms, event
 from app.persistence.database import GlobalSession, Session, engine
 from app.persistence.models import AppSetting, AppUser
 
+WEBHOOK_RETRY_SECONDS = 15 * 60
 _LAST_WEBHOOK_ATTEMPTS = {}
 NOTIFICATIONS_DISABLED = "Bu hesap için Telegram bildirimleri kapalı."
 
@@ -105,7 +106,7 @@ def _post(token, method, *, timeout=30, track_delivery=False, delivery=None, **k
     diagnostic = delivery if delivery is not None else {}
     diagnostic.update(operation=method, timeout_seconds=timeout)
     if method == "setWebhook":
-        diagnostic.update(retry_after_seconds=900, state="deferred")
+        diagnostic.update(retry_after_seconds=WEBHOOK_RETRY_SECONDS, state="deferred")
     try:
         result = _request_telegram(
             token,
@@ -257,7 +258,7 @@ def configure_telegram_webhook() -> tuple[bool, str | None]:
                 operation="setWebhook",
                 reason="webhook_url" if not webhook_url else "webhook_secret",
                 state="deferred",
-                retry_after_seconds=900,
+                retry_after_seconds=WEBHOOK_RETRY_SECONDS,
             )
         return False, "Telegram webhook ayarları eksik."
     success, error, _ = _post(
@@ -277,7 +278,7 @@ def ensure_telegram_webhook(force: bool = False):
     key = account.id if account else None
     last_attempt = _LAST_WEBHOOK_ATTEMPTS.get(key, 0)
     now = time.monotonic()
-    if not force and (last_attempt == float("inf") or now - last_attempt < 900):
+    if not force and (last_attempt == float("inf") or now - last_attempt < WEBHOOK_RETRY_SECONDS):
         return
     if not telegram_is_configured():
         return

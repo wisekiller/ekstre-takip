@@ -39,6 +39,7 @@ from app.core.system_log import event, logging_session
 from app.integrations.gemini import GeminiPermanentError
 from app.integrations.telegram import ensure_telegram_webhook, telegram_is_configured
 from app.jobs.queue import (
+    MAIL_RETRY_SECONDS,
     FeatureDeniedError,
     QueueFullError,
     RetryableJobError,
@@ -274,7 +275,7 @@ def maintenance_tick(app: FastAPI):
                 backoff = (
                     scheduled_recent
                     and scheduled_recent.finished
-                    and time.time() - scheduled_recent.finished < 3600
+                    and time.time() - scheduled_recent.finished < MAIL_RETRY_SECONDS
                     and scheduled_recent.status in ("error", "cancelled")
                 )
             mail_settings = integration_settings()

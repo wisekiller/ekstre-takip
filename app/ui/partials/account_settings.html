@@ -121,7 +121,7 @@
                         </div>
                     </div>
                 </div>
-                <button type="button" id="failedNotificationsToggle" class="settings-entry-button mt-3 w-100"><span><span class="settings-entry-copy"><strong>Gönderilemeyen bildirimler</strong><small>Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.</small></span></span><i class="bi bi-box-arrow-up-right settings-entry-chevron"></i></button>
+                {{ settings_entry("failedNotificationsToggle", "Gönderilemeyen bildirimler", "Gönderilemeyen ve teslimi belirsiz bildirimleri inceleyin.", "", "mt-3 w-100") }}
             {% endcall %}
             {% endif %}
             {% set no_integrations = not (is_admin or can_scan_mail|default(true) or can_telegram|default(true)) %}

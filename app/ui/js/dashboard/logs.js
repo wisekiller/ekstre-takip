@@ -1,9 +1,9 @@
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
-import { parseDate, setupCalendar } from "./review_calendar.js?v=20261225-10";
-import { apiRequest } from "../api.js?v=20261225-10";
-import { setListMessage } from "./feedback.js?v=20261225-10";
+import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
+import { parseDate, setupCalendar } from "./review_calendar.js";
+import { apiRequest } from "../api.js";
+import { setListMessage } from "./feedback.js";
 
-import { element, icon } from "./panel_controls.js?v=20261225-10";
+import { element, icon } from "./panel_controls.js";
 
 function activity(log, today) {
     const row = element("div", "line act");

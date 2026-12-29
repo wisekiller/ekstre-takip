@@ -1,23 +1,23 @@
-import { setupTimePicker } from "./time_picker.js?v=142";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
-import { configureNestedModal } from "./modals.js?v=20261225-16";
-import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=142";
-import { initializePasswordForm } from "./password.js?v=130";
-import { initializeSecurity } from "./security.js?v=140a";
-import { initializeStatistics } from "./statistics.js?v=143";
-import { initializeBanks, bankImage } from "./banks.js?v=130";
-import { apiRequest } from "../api.js?v=20261225-10";
+import { setupTimePicker } from "./time_picker.js";
+import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
+import { configureNestedModal } from "./modals.js";
+import { element, renderPages, panelTip, disposeTips } from "./panel_controls.js";
+import { initializePasswordForm } from "./password.js";
+import { initializeSecurity } from "./security.js";
+import { initializeStatistics } from "./statistics.js";
+import { initializeBanks, bankImage } from "./banks.js";
+import { apiRequest } from "../api.js";
 import {
     setButtonLoading,
     setListMessage,
     showAppFeedback,
     showSettingsToast,
-} from "./feedback.js?v=130";
-import { APP_FLASH_STORAGE_KEY } from "./navigation.js?v=20261225-10";
+} from "./feedback.js";
+import { APP_FLASH_STORAGE_KEY } from "./navigation.js";
 
-import { registerDraft, guardSettings } from "./drafts.js?v=132b";
+import { registerDraft, guardSettings } from "./drafts.js";
 
-import { money } from "../money.js?v=20261225-10";
+import { money } from "../money.js";
 
 const SETTINGS_PAGE_SIZE = 10;
 const sortCachedSettingsItems = (items, sortBy, direction) => {
@@ -106,6 +106,56 @@ function initializeVersionPanel(modal) {
     });
 }
 
+function bindSort(selector, dataKey, onChange) {
+    const buttons = document.querySelectorAll(selector);
+    const sort = {
+        key: "id",
+        direction: "desc",
+        reset() {
+            sort.key = "id";
+            sort.direction = "desc";
+            draw();
+        },
+    };
+    function draw() {
+        buttons.forEach((item) => {
+            const active = item.dataset[dataKey] === sort.key;
+            item.classList.toggle("active", active);
+            item.setAttribute("aria-selected", String(active));
+            item.setAttribute(
+                "aria-sort",
+                active ? (sort.direction === "asc" ? "ascending" : "descending") : "none",
+            );
+            const icon = item.querySelector(".sort-icon");
+            if (icon)
+                icon.className = `bi ${active ? (sort.direction === "asc" ? "bi-arrow-up" : "bi-arrow-down") : "bi-arrow-down-up"} sort-icon`;
+            const tip = active
+                ? `${sort.direction === "asc" ? "Artan" : "Azalan"} sıralama · yönü değiştirmek için tekrar tıklayın`
+                : "Bu sütuna göre sırala";
+            item.dataset.bsTitle = tip;
+            bootstrap.Tooltip.getOrCreateInstance(item, {
+                trigger: "hover focus",
+                container: "body",
+                customClass: "app-tooltip sort-tooltip",
+                title: () => item.dataset.bsTitle,
+                animation: false,
+            }).hide();
+        });
+    }
+    for (const button of buttons) {
+        button.addEventListener("click", () => {
+            const key = button.dataset[dataKey];
+            if (key === sort.key) sort.direction = sort.direction === "asc" ? "desc" : "asc";
+            else sort.direction = key === "id" ? "desc" : "asc";
+            sort.key = key;
+            draw();
+            onChange();
+        });
+    }
+    draw();
+    return sort;
+}
+
 export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskUsage }) {
     const settingsModal = document.getElementById("settingsModal");
     const settingsModalInstance = settingsModal
@@ -172,12 +222,16 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     let cardMappingItems = [];
     let defaultOwner = "";
     let ownerSaving = false;
-    let currentSettingsSort = "id";
-    let currentSettingsDirection = "desc";
+    const cardSort = bindSort("[data-settings-sort]", "settingsSort", () => {
+        currentCardPage = 1;
+        renderCardBankNames();
+    });
     let currentCardPage = 1;
     let cardMappingsLoaded = false;
-    let currentStatementSort = "id";
-    let currentStatementDirection = "desc";
+    const statementSort = bindSort("[data-statement-sort]", "statementSort", () => {
+        currentStatementPage = 1;
+        renderStatementSettings();
+    });
     let currentStatementPage = 1;
     let statementSettingsLoaded = false;
     let statementItems = [];
@@ -334,11 +388,11 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 }
                 document.dispatchEvent(new Event("card-owner:updated"));
                 toggle(false);
-                if (currentSettingsSort === "owner") {
+                if (cardSort.key === "owner") {
                     const sorted = sortCachedSettingsItems(
                         cardMappingItems,
-                        currentSettingsSort,
-                        currentSettingsDirection,
+                        cardSort.key,
+                        cardSort.direction,
                     );
                     const index = sorted.indexOf(item);
                     currentCardPage = Math.floor(index / SETTINGS_PAGE_SIZE) + 1;
@@ -362,8 +416,8 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         if (cardBankPagination) cardBankPagination.replaceChildren();
         const sorted = sortCachedSettingsItems(
             cardMappingItems,
-            currentSettingsSort,
-            currentSettingsDirection,
+            cardSort.key,
+            cardSort.direction,
         );
         const data = cachedPageData(sorted, currentCardPage);
         currentCardPage = data.page;
@@ -483,8 +537,8 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         );
         const sorted = sortCachedSettingsItems(
             visible,
-            currentStatementSort,
-            currentStatementDirection,
+            statementSort.key,
+            statementSort.direction,
         );
         const data = cachedPageData(sorted, currentStatementPage);
         currentStatementPage = data.page;
@@ -680,57 +734,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     settingsTabs.forEach((button) =>
         button.addEventListener("click", () => activateSettingsTab(button.dataset.settingsTab)),
     );
-    const updateSortButtons = (selector, dataKey, activeSort, direction) => {
-        document.querySelectorAll(selector).forEach((item) => {
-            const active = item.dataset[dataKey] === activeSort;
-            item.classList.toggle("active", active);
-            item.setAttribute("aria-selected", String(active));
-            item.setAttribute(
-                "aria-sort",
-                active ? (direction === "asc" ? "ascending" : "descending") : "none",
-            );
-            const icon = item.querySelector(".sort-icon");
-            if (icon)
-                icon.className = `bi ${active ? (direction === "asc" ? "bi-arrow-up" : "bi-arrow-down") : "bi-arrow-down-up"} sort-icon`;
-            const tip = active
-                ? `${direction === "asc" ? "Artan" : "Azalan"} sıralama · yönü değiştirmek için tekrar tıklayın`
-                : "Bu sütuna göre sırala";
-            item.dataset.bsTitle = tip;
-            bootstrap.Tooltip.getOrCreateInstance(item, {
-                trigger: "hover focus",
-                container: "body",
-                customClass: "app-tooltip sort-tooltip",
-                title: () => item.dataset.bsTitle,
-                animation: false,
-            }).hide();
-        });
-    };
-    updateSortButtons("[data-settings-sort]", "settingsSort", currentSettingsSort, currentSettingsDirection);
-    updateSortButtons(
-        "[data-statement-sort]",
-        "statementSort",
-        currentStatementSort,
-        currentStatementDirection,
-    );
-    document.querySelectorAll("[data-settings-sort]").forEach((button) =>
-        button.addEventListener("click", async () => {
-            const nextSort = button.dataset.settingsSort;
-            if (nextSort === currentSettingsSort)
-                currentSettingsDirection = currentSettingsDirection === "asc" ? "desc" : "asc";
-            else {
-                currentSettingsSort = nextSort;
-                currentSettingsDirection = nextSort === "id" ? "desc" : "asc";
-            }
-            currentCardPage = 1;
-            updateSortButtons(
-                "[data-settings-sort]",
-                "settingsSort",
-                currentSettingsSort,
-                currentSettingsDirection,
-            );
-            renderCardBankNames();
-        }),
-    );
     const geminiSetup = document.getElementById("geminiSetup");
     const applyFeatures = (state) => {
         if (!state?.default_tab) return;
@@ -874,25 +877,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         statementSettingsModal?.show();
         if (!statementSettingsLoaded) statementSettingsLoaded = await loadStatementSettings();
     });
-    document.querySelectorAll("[data-statement-sort]").forEach((button) =>
-        button.addEventListener("click", async () => {
-            const nextSort = button.dataset.statementSort;
-            if (nextSort === currentStatementSort)
-                currentStatementDirection = currentStatementDirection === "asc" ? "desc" : "asc";
-            else {
-                currentStatementSort = nextSort;
-                currentStatementDirection = nextSort === "id" ? "desc" : "asc";
-            }
-            currentStatementPage = 1;
-            updateSortButtons(
-                "[data-statement-sort]",
-                "statementSort",
-                currentStatementSort,
-                currentStatementDirection,
-            );
-            renderStatementSettings();
-        }),
-    );
     const updateFailedNotificationActions = () => {
         const disabled = selectedFailedNotifications.size === 0;
         if (retryFailedNotificationsBtn)
@@ -1068,16 +1052,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         selectedCardMappings.clear();
         cardMappingItems = [];
         currentCardPage = 1;
-        currentSettingsSort = "id";
-        currentSettingsDirection = "desc";
+        cardSort.reset();
         cardMappingsLoaded = false;
         updateCardDeleteButton();
-        updateSortButtons(
-            "[data-settings-sort]",
-            "settingsSort",
-            currentSettingsSort,
-            currentSettingsDirection,
-        );
         if (cardBankNameList) setListMessage(cardBankNameList, "Kartlar yükleniyor…");
         if (cardBankPagination) cardBankPagination.replaceChildren();
     });
@@ -1085,16 +1062,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         selectedStatements.clear();
         statementItems = [];
         currentStatementPage = 1;
-        currentStatementSort = "id";
-        currentStatementDirection = "desc";
+        statementSort.reset();
         statementSettingsLoaded = false;
         updateStatementButtons();
-        updateSortButtons(
-            "[data-statement-sort]",
-            "statementSort",
-            currentStatementSort,
-            currentStatementDirection,
-        );
         if (statementSettingsList) setListMessage(statementSettingsList, "Ekstre kayıtları yükleniyor...");
         if (statementPagination) statementPagination.replaceChildren();
     });

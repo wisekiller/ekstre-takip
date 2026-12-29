@@ -1,9 +1,9 @@
-import { statementHistory } from "./statement_history.js?v=20261225-10";
-import { initializeReviewDates } from "./review_calendar.js?v=20261225-10";
-import { initializeBankPicker } from "./bank_picker.js?v=20261225-10";
-import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
-import { redirectWithFlash } from "./navigation.js?v=20261225-10";
+import { statementHistory } from "./statement_history.js";
+import { initializeReviewDates } from "./review_calendar.js";
+import { initializeBankPicker } from "./bank_picker.js";
+import { apiRequest } from "../api.js";
+import { setButtonLoading, showSettingsToast } from "./feedback.js";
+import { redirectWithFlash } from "./navigation.js";
 
 export function infoTooltip(button, title) {
     const tooltip = new bootstrap.Tooltip(button, {

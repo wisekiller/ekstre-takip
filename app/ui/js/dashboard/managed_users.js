@@ -1,5 +1,5 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
+import { apiRequest } from "../api.js";
+import { setButtonLoading, showSettingsToast } from "./feedback.js";
 
 export function initializeManagedUsers({ getData, postData, showError }) {
     const userForm = document.getElementById("managedUserForm");

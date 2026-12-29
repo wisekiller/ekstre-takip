@@ -1,7 +1,7 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
-import { bankImage } from "./banks.js?v=20261225-10";
-import { money } from "../money.js?v=20261225-10";
+import { apiRequest } from "../api.js";
+import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
+import { bankImage } from "./banks.js";
+import { money } from "../money.js";
 
 const months = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split(" ");
 const colors = ["#589dff", "#f87581", "#a78bfa", "#31c6aa", "#efb84c", "#46bddc", "#fc9264", "#a5b4cd"];

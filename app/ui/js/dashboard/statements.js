@@ -1,4 +1,4 @@
-import { money } from "../money.js?v=20261225-10";
+import { money } from "../money.js";
 
 function fold(text) {
     return text

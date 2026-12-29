@@ -1,7 +1,7 @@
-import { element, icon, renderPages, panelTip, disposeTips } from "./panel_controls.js?v=20261225-10";
-import { apiRequest } from "../api.js?v=20261225-10";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
-import { setButtonLoading, setListMessage, showSettingsToast } from "./feedback.js?v=20261225-10";
+import { element, icon, renderPages, panelTip, disposeTips } from "./panel_controls.js";
+import { apiRequest } from "../api.js";
+import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
+import { setButtonLoading, setListMessage, showSettingsToast } from "./feedback.js";
 
 function elapsed(seconds) {
     if (seconds < 60) return "Şimdi";

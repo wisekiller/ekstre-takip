@@ -1,9 +1,9 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { redirectWithFlash } from "./navigation.js?v=20261225-10";
-import { statementHistory } from "./statement_history.js?v=20261225-10";
-import { infoTooltip, statementControls } from "./review.js?v=144";
+import { apiRequest } from "../api.js";
+import { redirectWithFlash } from "./navigation.js";
+import { statementHistory } from "./statement_history.js";
+import { infoTooltip, statementControls } from "./review.js";
 
-import { displayAmount } from "../money.js?v=20261225-10";
+import { displayAmount } from "../money.js";
 
 const shortLabels = {
     bank_name: "Banka",

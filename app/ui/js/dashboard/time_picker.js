@@ -1,4 +1,4 @@
-import { element, icon, resetOnRelease } from "./panel_controls.js?v=142";
+import { element, icon, resetOnRelease } from "./panel_controls.js";
 
 export function setupTimePicker(trigger, label, minimum) {
     const text = element("span");

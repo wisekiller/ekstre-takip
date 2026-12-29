@@ -1,10 +1,10 @@
-import { setupCalendar, parseDate } from "./review_calendar.js?v=132c";
-import { setupTimePicker } from "./time_picker.js?v=142";
-import { apiRequest } from "../api.js?v=20261225-10";
-import { showSettingsToast } from "./feedback.js?v=132c";
-import { showToast } from "../toast.js?v=142";
-import { initializeFilterMenus, setFilterValue } from "./filter_menu.js?v=20261225-10";
-import { element, icon } from "./panel_controls.js?v=142";
+import { setupCalendar, parseDate } from "./review_calendar.js";
+import { setupTimePicker } from "./time_picker.js";
+import { apiRequest } from "../api.js";
+import { showSettingsToast } from "./feedback.js";
+import { showToast } from "../toast.js";
+import { initializeFilterMenus, setFilterValue } from "./filter_menu.js";
+import { element, icon } from "./panel_controls.js";
 
 const repeats = { once: "Tek sefer", daily: "Her gün", weekly: "Her hafta", monthly: "Her ay", yearly: "Her yıl" };
 const actions = { edit: "Düzenle", delete: "Sil" };

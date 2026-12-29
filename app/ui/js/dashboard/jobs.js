@@ -1,10 +1,17 @@
-import { apiRequest } from "../api.js?v=20261225-10";
+import { apiRequest } from "../api.js";
+
+const JOB_WATCH_MS = 30 * 60 * 1000;
+const JOB_POLL_MS = 1000;
+const DEFERRED_POLL_MIN_MS = 4000;
+const DEFERRED_POLL_MAX_MS = 30000;
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
 function deferredJobLabel(status) {
-    const attempt = `${Number(status.attempts) || 0}/${Number(status.max_attempts) || 8}`;
+    const count = Number(status.attempts);
+    const limit = Number(status.max_attempts);
+    const attempt = count > 0 ? (limit >= count ? ` (${count}/${limit})` : ` (${count}. deneme)`) : "";
     const timeZone = document.body.dataset.appTimezone || undefined;
     const next =
         Number(status.next_attempt) > 0
@@ -14,7 +21,7 @@ function deferredJobLabel(status) {
                   timeZone,
               })
             : "birazdan";
-    return `Tekrar denenecek: ${next} (${attempt})`;
+    return `Tekrar denenecek: ${next}${attempt}`;
 }
 function renderDeferredJobStatus(container, status) {
     if (!container) return;
@@ -154,14 +161,17 @@ function forgetActiveJob(jobId) {
     }
 }
 async function waitForJob(jobId, onStatus = null) {
-    const deadline = Date.now() + 30 * 60 * 1000;
+    const deadline = Date.now() + JOB_WATCH_MS;
     while (Date.now() < deadline) {
-        await sleep(1000);
+        await sleep(JOB_POLL_MS);
         const status = await apiRequest(
             `/jobs/${encodeURIComponent(jobId)}`,
             { method: "GET" },
             "İşlem durumu alınamadı.",
-        );
+        ).catch((error) => {
+            if (error.status === 404 && error.data?.error_code === "JobNotFoundError") forgetActiveJob(jobId);
+            throw error;
+        });
         if (!status.status) throw new Error("Geçersiz iş durumu yanıtı.");
         if (onStatus) onStatus(status);
         if (status.status === "done") {
@@ -185,7 +195,7 @@ async function waitForJob(jobId, onStatus = null) {
         }
         if (status.status === "deferred") {
             const waitUntil = Number(status.next_attempt || 0) * 1000;
-            await sleep(Math.min(30000, Math.max(4000, waitUntil - Date.now())));
+            await sleep(Math.min(DEFERRED_POLL_MAX_MS, Math.max(DEFERRED_POLL_MIN_MS, waitUntil - Date.now())));
         }
     }
     const error = new Error("İşlem arka planda sürüyor. Durumu daha sonra kontrol edin.");

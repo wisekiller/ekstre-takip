@@ -1240,12 +1240,9 @@ th.sortable.sort-active .sort-icon {
     align-self: start;
 }
 .settings-nav-item {
-    width: 100%;
-    min-height: 42px;
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 9px 10px;
     border: 0;
     border-radius: 8px;
     background: transparent;
@@ -1257,10 +1254,6 @@ th.sortable.sort-active .sort-icon {
 .settings-nav-item:hover {
     background: var(--hover);
     color: var(--text-secondary);
-}
-.settings-nav-item.active {
-    background: rgba(37, 99, 235, 0.16);
-    color: #bfdbfe;
 }
 .settings-section {
     min-width: 0;
@@ -1329,10 +1322,6 @@ th.sortable.sort-active .sort-icon {
     cursor: pointer;
     transition: var(--transition);
 }
-.settings-entry-button:hover {
-    border-color: #3b82f6;
-    background: rgba(37, 99, 235, 0.1);
-}
 :where(html:not(.escape-return)) .settings-entry-button:focus-visible {
     outline: 0;
     border-color: var(--primary);
@@ -1344,7 +1333,6 @@ th.sortable.sort-active .sort-icon {
     font-size: 14px;
 }
 .settings-entry-button:hover .settings-entry-chevron {
-    color: #93c5fd;
     transform: translateX(2px);
 }
 .settings-option-icon {
@@ -1389,26 +1377,14 @@ th.sortable.sort-active .sort-icon {
     background: #101827;
 }
 .settings-sort-option {
-    min-height: 30px;
-    padding: 5px 9px;
     border: 0;
-    border-radius: 6px;
     background: transparent;
     color: var(--muted);
     font-size: 11px;
     font-weight: 650;
 }
 .settings-sort-option:hover {
-    background: var(--hover);
     color: var(--text-secondary);
-}
-.settings-sort-option.active {
-    background: rgba(59, 130, 246, 0.16);
-    color: #93c5fd;
-    box-shadow: inset 0 -2px 0 #3b82f6;
-}
-.settings-mapping-table {
-    padding: 6px;
 }
 .settings-mapping-row:hover,
 .settings-mapping-row.selected {
@@ -1419,7 +1395,6 @@ th.sortable.sort-active .sort-icon {
 }
 .settings-record-id {
     color: var(--muted);
-    font-size: 11px;
     font-variant-numeric: tabular-nums;
 }
 .settings-card-number {
@@ -1458,7 +1433,6 @@ th.sortable.sort-active .sort-icon {
     opacity: 0.65;
 }
 .settings-sort-option.active .sort-icon {
-    color: #60a5fa;
     opacity: 1;
 }
 .settings-bank-cell {
@@ -1521,14 +1495,8 @@ th.sortable.sort-active .sort-icon {
 .settings-toast.is-success {
     border-color: rgba(34, 197, 94, 0.4);
 }
-.settings-toast.is-success #settingsToastIcon {
-    color: #4ade80;
-}
 .settings-toast.is-danger {
     border-color: rgba(239, 68, 68, 0.5);
-}
-.settings-toast.is-danger #settingsToastIcon {
-    color: #f87171;
 }
 
 .password-toggle {
@@ -1585,38 +1553,6 @@ th.sortable.sort-active .sort-icon {
         border-color 0.2s ease,
         color 0.2s ease,
         box-shadow 0.2s ease;
-}
-.btn-modal-cancel {
-    background: #1e293b !important;
-    border: 1px solid var(--border) !important;
-    color: var(--text-secondary) !important;
-}
-.btn-modal-cancel:hover,
-.btn-modal-cancel:focus {
-    background: var(--hover) !important;
-    color: var(--text) !important;
-    border-color: #475569 !important;
-}
-.btn-modal-cancel:active {
-    background: #334155 !important;
-    border-color: #64748b !important;
-}
-.btn-modal-submit {
-    background: #2563eb;
-    border: 1px solid #3b82f6;
-    color: #fff;
-    font-weight: 650;
-}
-.btn-modal-submit:hover,
-.btn-modal-submit:focus {
-    background: #1d4ed8;
-    border-color: #60a5fa;
-    color: #fff;
-    box-shadow: none;
-}
-.btn-modal-submit:active {
-    background: #1e40af !important;
-    border-color: #1d4ed8 !important;
 }
 .settings-empty-note {
     display: grid;
@@ -1748,9 +1684,6 @@ th.sortable.sort-active .sort-icon {
 }
 .telegram-chat-toggle.active {
     background: #1d4ed8;
-    box-shadow:
-        0 0 0 4px rgba(34, 158, 217, 0.18),
-        0 10px 28px rgba(0, 0, 0, 0.38);
 }
 .telegram-chat-panel {
     position: fixed;
@@ -1896,20 +1829,11 @@ th.sortable.sort-active .sort-icon {
     padding: 0 8px;
     border: 1px solid rgba(248, 113, 113, 0.28);
     border-radius: 8px;
-    background: rgba(239, 68, 68, 0.08);
-    color: #fca5a5;
     font-size: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 5px;
-}
-.telegram-chat-delete:hover:not(:disabled) {
-    background: rgba(239, 68, 68, 0.18);
-    color: #fecaca;
-}
-.telegram-chat-delete:disabled {
-    opacity: 0.38;
 }
 .telegram-chat-messages {
     flex: 1;
@@ -2025,9 +1949,6 @@ th.sortable.sort-active .sort-icon {
 .telegram-chat-form button:hover {
     background: #1d4ed8;
 }
-.telegram-chat-form button:disabled {
-    opacity: 0.55;
-}
 .telegram-file-button {
     width: 44px;
     height: 44px;
@@ -2078,13 +1999,8 @@ th.sortable.sort-active .sort-icon {
     border: 0;
     border-radius: 8px;
     background: transparent;
-    color: #93c5fd;
     font-size: 11px;
     font-weight: 650;
-}
-.telegram-selection-cancel:hover {
-    background: rgba(59, 130, 246, 0.12);
-    color: #dbeafe;
 }
 @keyframes telegram-selection-in {
     from {
@@ -2598,6 +2514,7 @@ summary:focus-visible,
     padding: 0 12px;
     background: #101827;
 }
+.settings-statement-columns > .settings-sort-option,
 .settings-mapping-columns > .settings-sort-option {
     display: flex;
     align-items: center;
@@ -2608,6 +2525,7 @@ summary:focus-visible,
     border-radius: 0;
     text-align: left;
 }
+.settings-statement-columns > .settings-sort-option:hover,
 .settings-mapping-columns > .settings-sort-option:hover {
     border-color: transparent;
     background: transparent;
@@ -2616,8 +2534,6 @@ summary:focus-visible,
 .settings-mapping-columns > .settings-sort-option.active {
     border-color: transparent;
     background: transparent;
-    box-shadow: inset 0 -2px 0 var(--primary);
-    color: #93c5fd;
 }
 .settings-mapping-columns > .settings-sort-option:is(.card-status-heading, .card-date-heading) {
     justify-content: center;
@@ -2669,8 +2585,7 @@ summary:focus-visible,
     }
 }
 
-/* Koyu tema için ortak ana işlem düğmesi adayı */
-.btn-primary-action,
+/* Ana işlem düğmeleri */
 .btn-modal-submit {
     --action-accent: #79a8d8;
     position: relative;
@@ -2700,7 +2615,6 @@ summary:focus-visible,
         transform 0.18s ease,
         background 0.18s ease;
 }
-.btn-primary-action::before,
 .btn-modal-submit::before {
     content: "";
     position: absolute;
@@ -2710,7 +2624,6 @@ summary:focus-visible,
     transform: translateX(-115%);
     transition: transform 0.4s ease;
 }
-.btn-primary-action::after,
 .btn-modal-submit::after {
     content: "";
     position: absolute;
@@ -2721,13 +2634,11 @@ summary:focus-visible,
     background: linear-gradient(90deg, transparent, var(--action-accent), transparent);
     opacity: 0.58;
 }
-.btn-primary-action > .bi,
 .btn-modal-submit > .bi {
     font-size: 14px;
     color: #a9cbea;
     filter: drop-shadow(0 0 5px rgba(121, 168, 216, 0.18));
 }
-.btn-primary-action:hover,
 .btn-modal-submit:hover {
     border-color: rgba(137, 184, 229, 0.46) !important;
     background: linear-gradient(145deg, #315574, #26445f) !important;
@@ -2736,16 +2647,12 @@ summary:focus-visible,
         inset 0 1px 0 rgba(218, 235, 250, 0.1),
         0 7px 18px rgba(3, 12, 22, 0.3) !important;
 }
-.btn-primary-action:hover::before,
 .btn-modal-submit:hover::before {
     transform: translateX(115%);
 }
-.btn-primary-action:hover > .bi,
 .btn-modal-submit:hover > .bi {
     color: #c1dcf3;
 }
-.btn-primary-action:focus,
-.btn-primary-action:focus-visible,
 .btn-modal-submit:focus,
 .btn-modal-submit:focus-visible {
     border-color: rgba(137, 184, 229, 0.5) !important;
@@ -2755,7 +2662,6 @@ summary:focus-visible,
         0 0 0 0.17rem rgba(82, 132, 177, 0.14),
         0 6px 16px rgba(3, 12, 22, 0.27) !important;
 }
-.btn-primary-action:active,
 .btn-modal-submit:active {
     transform: translateY(1px);
     border-color: rgba(104, 151, 194, 0.34) !important;
@@ -2763,7 +2669,6 @@ summary:focus-visible,
     color: #dceaf7 !important;
     box-shadow: inset 0 2px 5px rgba(4, 13, 23, 0.28) !important;
 }
-.btn-primary-action:disabled,
 .btn-modal-submit:disabled {
     border-color: rgba(100, 116, 139, 0.14) !important;
     background: linear-gradient(145deg, #202c39, #1b2632) !important;
@@ -2772,13 +2677,10 @@ summary:focus-visible,
     opacity: 0.72;
     cursor: not-allowed;
 }
-.btn-primary-action:disabled::before,
-.btn-primary-action:disabled::after,
 .btn-modal-submit:disabled::before,
 .btn-modal-submit:disabled::after {
     display: none;
 }
-.btn-primary-action:disabled > .bi,
 .btn-modal-submit:disabled > .bi {
     color: #64748b;
     filter: none;
@@ -2837,15 +2739,11 @@ summary:focus-visible,
 }
 
 /* Odak, basılı tutma ve imleci dışarıda bırakma durumlarında eski Bootstrap mavisini engelle. */
-.btn-primary-action:focus,
-.btn-primary-action:focus-visible,
 .btn-modal-submit:focus,
 .btn-modal-submit:focus-visible {
     background: linear-gradient(145deg, #294966, #203a53) !important;
 }
-.btn-primary-action.active,
 .btn-modal-submit.active,
-.btn-primary-action:first-child:active,
 .btn-modal-submit:first-child:active {
     border-color: rgba(104, 151, 194, 0.34) !important;
     background: #20384f !important;
@@ -3118,21 +3016,6 @@ summary:focus-visible,
     padding: 0 12px;
     background: #101827;
 }
-.settings-statement-columns > .settings-sort-option {
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    min-height: 44px;
-    padding: 9px 0;
-    border: 0;
-    border-radius: 0;
-    text-align: left;
-}
-.settings-statement-columns > .settings-sort-option:hover {
-    border-color: transparent;
-    background: transparent;
-    color: #bfdbfe;
-}
 .settings-statement-columns > .settings-sort-option.active {
     border-color: transparent;
     background: transparent;
@@ -3344,8 +3227,7 @@ summary:focus-visible,
 .settings-preference-row > .settings-entry-copy {
     flex: 1;
 }
-.settings-entry-button > span > .bi,
-.settings-entry-icon {
+.settings-entry-button > span > .bi {
     flex: 0 0 30px;
     width: 30px;
     height: 30px;

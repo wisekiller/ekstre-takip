@@ -306,7 +306,10 @@ def apply_security_headers(request, response):
         )
     if SETTINGS.https:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
-    if request.url.path == "/login":
+    if request.url.path.startswith(("/static/js/", "/static/css/")):
+        # Stable module URLs share a single instance. Revalidate cached assets by ETag.
+        response.headers["Cache-Control"] = "no-cache"
+    elif request.url.path == "/login":
         response.headers["Cache-Control"] = "no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
     elif request.url.path != "/favicon.ico" and not request.url.path.startswith(

@@ -131,12 +131,11 @@ def notification_page(session, offset=0, limit=10):
             {
                 "scan": scan,
                 "keys": [],
-                "all_read": True,
                 "latest_notification": notification.created_at,
             },
         )
-        entry["keys"].append(notification.notification_key)
-        entry["all_read"] = entry["all_read"] and notification.read_at is not None
+        if notification.read_at is None:
+            entry["keys"].append(notification.notification_key)
         entry["latest_notification"] = max(entry["latest_notification"], notification.created_at)
 
     items = _items_by_scan(session, (entry["scan"] for entry in grouped.values()))
@@ -149,7 +148,7 @@ def notification_page(session, offset=0, limit=10):
             {
                 "scan_id": scan.id,
                 "notification_keys": entry["keys"],
-                "is_read": entry["all_read"],
+                "is_read": not entry["keys"],
                 "scan_type": scan.scan_type,
                 "scanned_at": format_datetime_display(entry["latest_notification"]),
                 "added_count": scan.added_count,

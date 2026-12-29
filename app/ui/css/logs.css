@@ -143,8 +143,6 @@
     color: var(--text);
 }
 #activityLogModal .line.chosen {
-    background: #f871710b;
-    border-left: 2px solid #f87171;
     padding-left: 10px;
 }
 #activityLogModal .detail {

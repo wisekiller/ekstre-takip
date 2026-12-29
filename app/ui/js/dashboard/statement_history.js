@@ -1,4 +1,4 @@
-import { apiRequest } from "../api.js?v=20261225-10";
+import { apiRequest } from "../api.js";
 
 function node(tag, text, className) {
     const el = document.createElement(tag);

@@ -1,7 +1,7 @@
-import { apiRequest } from "../api.js?v=20261225-10";
-import { setListMessage } from "./feedback.js?v=20261225-10";
-import { formatDateDisplay, reviewLast, missingBankName, reviewLabel } from "./jobs.js?v=20261225-10";
-import { initializeReminders } from "./reminders.js?v=143";
+import { apiRequest } from "../api.js";
+import { setListMessage, showSettingsToast } from "./feedback.js";
+import { formatDateDisplay, reviewLast, missingBankName, reviewLabel } from "./jobs.js";
+import { initializeReminders } from "./reminders.js";
 
 export function initializeHistory() {
     function createMoreButton(handler) {
@@ -65,54 +65,57 @@ export function initializeHistory() {
         });
         container.insertBefore(row, before);
     }
-    const scanHistoryModal = document.getElementById("scanHistoryModal");
-    if (scanHistoryModal) {
-        let loaded = false;
-        let offset = 0;
-        scanHistoryModal.addEventListener("show.bs.modal", async () => {
-            if (loaded) return;
-            loaded = true;
-            const list = document.getElementById("scanHistoryList");
-            setListMessage(list, "Tarama geçmişi yükleniyor...", true);
-            const load = () =>
-                apiRequest(
-                    `/scan-history?offset=${offset}`,
-                    { method: "GET" },
-                    "Tarama geçmişi yüklenemedi.",
-                );
-            try {
-                const data = await load();
-                list.replaceChildren();
-                data.items.forEach((item) => addScanHistoryItem(list, item, null));
-                offset += data.items.length;
-                if (!data.items.length) setListMessage(list, "Henüz mail taraması yapılmadı.");
-                else if (data.has_more) {
-                    const more = createMoreButton(async () => {
-                        more.disabled = true;
-                        try {
-                            const next = await load();
-                            next.items.forEach((item) => addScanHistoryItem(list, item, more));
-                            offset += next.items.length;
-                            if (!next.has_more) more.remove();
-                            else more.disabled = false;
-                        } catch {
-                            more.disabled = false;
-                        }
-                    });
-                    list.appendChild(more);
+    function attachHistory(modal, listId, endpoint, title, emptyText, addItem, onLoaded) {
+        if (!modal) return;
+        const list = document.getElementById(listId);
+        let request;
+        modal.addEventListener("hide.bs.modal", () => request?.abort());
+        modal.addEventListener("show.bs.modal", async () => {
+            request?.abort();
+            request = new AbortController();
+            const { signal } = request;
+            let offset = 0;
+            setListMessage(list, title + " yükleniyor...", true);
+
+            async function loadPage(more) {
+                if (more) more.disabled = true;
+                try {
+                    const data = await apiRequest(
+                        `${endpoint}?offset=${offset}`,
+                        { method: "GET", signal },
+                        title + " yüklenemedi.",
+                    );
+                    if (signal.aborted) return;
+                    if (!more) list.replaceChildren();
+                    for (const item of data.items) addItem(list, item, more);
+                    offset += data.items.length;
+                    if (!offset) setListMessage(list, emptyText);
+                    else if (!data.has_more) more?.remove();
+                    else if (!more) {
+                        const button = createMoreButton(() => loadPage(button));
+                        list.appendChild(button);
+                    }
+                    if (onLoaded) await onLoaded(data.items);
+                } catch {
+                    if (signal.aborted) return;
+                    const message = title + " yüklenemedi. Tekrar deneyin.";
+                    if (more) showSettingsToast(message, "danger");
+                    else setListMessage(list, message, false, "error");
+                } finally {
+                    if (more) more.disabled = false;
                 }
-            } catch {
-                loaded = false;
-                setListMessage(list, "Tarama geçmişi yüklenemedi. Tekrar deneyin.", false, "error");
             }
+            await loadPage(null);
         });
     }
+    attachHistory(
+        document.getElementById("scanHistoryModal"), "scanHistoryList", "/scan-history",
+        "Tarama geçmişi", "Henüz mail taraması yapılmadı.", addScanHistoryItem,
+    );
+
     function addNotificationItem(container, item, before) {
         const row = document.createElement("div");
         row.className = `scan-list-item${item.is_read ? " notification-read" : ""}`;
-        row.dataset.notificationKeys = JSON.stringify(
-            item.notification_keys || [item.notification_key].filter(Boolean),
-        );
         const heading = document.createElement("div");
         heading.className = "notification-item-heading";
         const title = document.createElement("div");
@@ -156,7 +159,15 @@ export function initializeHistory() {
         notificationBadge.textContent = count > 9 ? "9+" : String(count);
         notificationBadge.classList.toggle("d-none", count < 1);
     };
+    let refreshing = false;
+    let refreshPending = false;
     const refreshNotificationBadge = async () => {
+        if (document.hidden) return;
+        if (refreshing) {
+            refreshPending = true;
+            return;
+        }
+        refreshing = true;
         try {
             const data = await apiRequest(
                 "/notifications/unread-count",
@@ -166,68 +177,48 @@ export function initializeHistory() {
             updateNotificationBadge(Number(data.count) || 0);
         } catch {
             /* Son sayıyı koru. Bir sonraki sorguda tekrar denenecek. */
+        } finally {
+            refreshing = false;
+            if (refreshPending) {
+                refreshPending = false;
+                void refreshNotificationBadge();
+            }
         }
     };
-    window.setInterval(refreshNotificationBadge, 60000);
+    let timer;
+    function followVisibility() {
+        window.clearInterval(timer);
+        if (!document.hidden) {
+            timer = window.setInterval(refreshNotificationBadge, 60000);
+            return refreshNotificationBadge();
+        }
+    }
+    if (!document.hidden) timer = window.setInterval(refreshNotificationBadge, 60000);
+    document.addEventListener("visibilitychange", followVisibility);
+
+    async function markRead(items) {
+        const keys = items.filter(item => !item.is_read)
+            .flatMap(item => item.notification_keys ?? [item.notification_key].filter(Boolean));
+        if (!keys.length) return;
+        const batchSize = 100;
+        try {
+            for (let i = 0; i < keys.length; i += batchSize) {
+                const batch = keys.slice(i, i + batchSize);
+                await apiRequest("/notifications/read", {
+                    method: "POST",
+                    body: new URLSearchParams({ notification_keys: JSON.stringify(batch) }),
+                }, "Bildirimler okundu olarak işaretlenemedi.");
+            }
+        } catch {
+            showSettingsToast("Bildirimler okundu olarak işaretlenemedi.", "danger");
+        }
+        await refreshNotificationBadge();
+    }
     if (notificationsModal) {
         initializeReminders(notificationsModal);
-        let offset = 0;
-        notificationsModal.addEventListener("show.bs.modal", async () => {
-            offset = 0;
-            const list = document.getElementById("notificationList");
-            setListMessage(list, "Bildirimler yükleniyor...", true);
-            const load = () =>
-                apiRequest(`/notifications?offset=${offset}`, { method: "GET" }, "Bildirimler yüklenemedi.");
-            try {
-                const data = await load();
-                list.replaceChildren();
-                data.items.forEach((item) => addNotificationItem(list, item, null));
-                offset += data.items.length;
-                const markRead = async () => {
-                    const keys = Array.from(list.querySelectorAll("[data-notification-keys]"), (item) => {
-                        try {
-                            return JSON.parse(item.dataset.notificationKeys || "[]");
-                        } catch {
-                            return [];
-                        }
-                    }).flat();
-                    if (!keys.length) return;
-                    try {
-                        await apiRequest(
-                            "/notifications/read",
-                            {
-                                method: "POST",
-                                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                                body: new URLSearchParams({ notification_keys: JSON.stringify(keys) }),
-                            },
-                            "Bildirimler okundu olarak işaretlenemedi.",
-                        );
-                        await refreshNotificationBadge();
-                    } catch (error) {
-                        console.error(error);
-                    }
-                };
-                markRead();
-                if (!data.items.length) setListMessage(list, "Yeni ekstre bildirimi yok.");
-                else if (data.has_more) {
-                    const more = createMoreButton(async () => {
-                        more.disabled = true;
-                        try {
-                            const next = await load();
-                            next.items.forEach((item) => addNotificationItem(list, item, more));
-                            offset += next.items.length;
-                            markRead();
-                            if (!next.has_more) more.remove();
-                            else more.disabled = false;
-                        } catch {
-                            more.disabled = false;
-                        }
-                    });
-                    list.appendChild(more);
-                }
-            } catch {
-                setListMessage(list, "Bildirimler yüklenemedi. Tekrar deneyin.", false, "error");
-            }
-        });
+        attachHistory(
+            notificationsModal, "notificationList", "/notifications",
+            "Bildirimler", "Yeni ekstre bildirimi yok.", addNotificationItem, markRead,
+        );
     }
 }

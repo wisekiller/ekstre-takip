@@ -9,6 +9,7 @@ from sqlmodel import select
 
 from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock
+from app.core.retry import retry_delay
 from app.core.system_log import elapsed_ms, event
 from app.integrations.telegram import (
     TelegramDeliveryUncertain,
@@ -27,7 +28,6 @@ from app.persistence.models import NotificationOutbox, Statement, TelegramNotifi
 
 MAX_ATTEMPTS = 8
 CLAIM_SECONDS = 120
-RETRY_SECONDS = 3600
 LATE_TOLERANCE_SECONDS = 120
 
 
@@ -179,10 +179,10 @@ def _pending_message(key):
 def _retry_delay(diagnostic, attempts):
     status = diagnostic.get("http_status")
     if status == 429:
-        return diagnostic.get("retry_after_seconds", 60)
+        return diagnostic.get("retry_after_seconds", retry_delay(1))
     if status and 400 <= status < 500 and status not in (408, 425):
         return None
-    return min(RETRY_SECONDS, 60 * 2 ** min(attempts - 1, 6))
+    return retry_delay(attempts)
 
 
 def _record_delivery(key, success, error, result, message, diagnostic):

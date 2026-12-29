@@ -1,8 +1,8 @@
-import { initializeManagedUsers } from "./managed_users.js?v=130";
-import { apiRequest } from "../api.js?v=20261225-10";
-import { setButtonLoading, showSettingsToast } from "./feedback.js?v=130";
+import { initializeManagedUsers } from "./managed_users.js";
+import { apiRequest } from "../api.js";
+import { setButtonLoading, showSettingsToast } from "./feedback.js";
 
-import { registerDraft } from "./drafts.js?v=132b";
+import { registerDraft } from "./drafts.js";
 
 export function initializeAccountSettings(preferences) {
     const integrationForm = document.getElementById("personalIntegrationsForm");
