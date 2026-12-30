@@ -58,14 +58,14 @@ class StatementEdit(BaseModel):
 
 
 class StatementDeleteRequest(BaseModel):
-    ids: list[int] = Field(min_length=1, max_length=50)
+    records: dict[int, str] = Field(min_length=1, max_length=50)
 
-    @field_validator("ids")
+    @field_validator("records")
     @classmethod
-    def validate_ids(cls, values):
-        if any(value <= 0 for value in values):
+    def validate_records(cls, values):
+        if any(key <= 0 or not value for key, value in values.items()):
             raise ValueError("Geçersiz ekstre kimliği.")
-        return list(dict.fromkeys(values))
+        return values
 
 
 class OutboxKeysRequest(BaseModel):

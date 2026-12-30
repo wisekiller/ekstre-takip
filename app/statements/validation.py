@@ -4,11 +4,34 @@ import re
 import unicodedata
 from datetime import UTC, date
 from decimal import Decimal
+from functools import lru_cache
 
 from app.core.account_scope import current_account
 from app.core.config import TURKEY_TIMEZONE
 from app.statements.banks import bank_key, bank_settings, owner_key, statement_bank
 from app.statements.money import as_tl, to_kurus
+
+
+def lower_tr(value):
+    return value.replace("I", "ı").replace("İ", "i").lower()
+
+
+def bank_order(value):
+    name = lower_tr(bank_identity(value)[0])
+    # Türkçe harfleri temel harften hemen sonra, sayıları doğal sırada tut.
+    name = name.translate(str.maketrans({"ç": "c~", "ğ": "g~", "i": "i~", "ı": "i",
+                                        "ö": "o~", "ş": "s~", "ü": "u~"}))
+    return re.sub(r"[0-9]+", lambda m: m[0].zfill(20), name)
+
+
+def record_text(record_id, bank, card, date):
+    period = format_period(date) if is_valid_iso_date(date) else "Dönem bilinmiyor"
+    return lower_tr(f"{record_id} {bank_identity(bank)[0]} {card or '-'} {period}")
+
+
+@lru_cache(maxsize=512)
+def statement_period(value):
+    return value[:7] if is_valid_iso_date(value) else None
 
 CREDIT_WARNING = "Eksi Bakiye Tespit Edildi. Tutarı Onaylayın."
 

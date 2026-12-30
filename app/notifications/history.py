@@ -1,8 +1,10 @@
 import logging
+import re
 from datetime import UTC, datetime
 
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import load_only
 from sqlmodel import func, select
 
 from app.persistence.database import Session, engine
@@ -12,7 +14,14 @@ from app.persistence.models import (
     Statement,
     TelegramMessage,
 )
-from app.statements.validation import format_datetime_display, safe_json_list
+from app.statements.bank_logos import bank_icon
+from app.statements.validation import (
+    bank_identity,
+    format_datetime_display,
+    safe_json_list,
+    statement_needs_review,
+    statement_warning_list,
+)
 
 
 def telegram_result_datetime(value) -> datetime:
@@ -89,6 +98,37 @@ def _items_by_scan(session, scans):
 
 def scan_history_items(session, scans):
     items = _items_by_scan(session, scans)
+    keys = set(session.exec(
+        select(DashboardNotification.notification_key).where(DashboardNotification.scan_id.in_(list(items)))
+    ))
+    ids = list({entry["statement_id"] for group in items.values() for entry in group
+                if entry.get("needs_review") and isinstance(entry.get("statement_id"), int)})
+    current = {}
+    for start in range(0, len(ids), 500):
+        query = select(Statement).where(Statement.id.in_(ids[start:start + 500])).options(
+            load_only(
+                Statement.id, Statement.notification_id, Statement.bank_name, Statement.card_last_4,
+                Statement.statement_date, Statement.next_statement_date, Statement.due_date,
+                Statement.total_debt_kurus, Statement.extraction_warnings, Statement.manually_reviewed,
+            )
+        )
+        for row in session.exec(query):
+            current[row.id] = row
+    for scan_id, entries in items.items():
+        for entry in entries:
+            label = entry.get("bank_name") or ""
+            bank, slug = bank_identity(label)
+            card = re.search(r"\(\*(\d{4})\b", label)
+            entry.update(bank=bank, bank_icon=bank_icon(slug) if slug else "",
+                         card=card[1] if card else "")
+            row = current.get(entry.get("statement_id"))
+            # SQLite silinen bir ekstrenin sayısal kimliğini yeniden kullanabilir.
+            if row and entry.get("needs_review") and f"scan:{scan_id}:{row.notification_id}" in keys:
+                if statement_needs_review(row):
+                    entry["review_identity"] = row.notification_id
+                    entry["message"] = " · ".join(statement_warning_list(row)) or entry.get("message")
+                else:
+                    entry["reviewed"] = True
     return [
         {
             "id": scan.id,

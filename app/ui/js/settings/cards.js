@@ -6,6 +6,7 @@ import {
     bindSort,
     bankNameCell,
     rowSelection,
+    selectionLimit,
     cachedPageData,
     sortCachedSettingsItems,
     createSettingsPagination,
@@ -41,7 +42,11 @@ export function initializeCardMappings(settingsModal, setupTooltips) {
     let currentCardPage = 1;
     let cardMappingsLoaded = false;
 
-    const updateCardDeleteButton = () => {
+    const countLabel = element("span", "small text-muted");
+    deleteCardBankNamesBtn?.before(countLabel);
+    const updateCardDeleteButton = (limitReached) => {
+        if (limitReached) showSettingsToast(`En fazla ${selectionLimit} kart seçebilirsiniz.`, "danger");
+        countLabel.textContent = selectedCardMappings.size ? `${selectedCardMappings.size} / ${selectionLimit} seçili` : "";
         if (deleteCardBankNamesBtn) deleteCardBankNamesBtn.disabled = selectedCardMappings.size === 0;
     };
 
@@ -225,7 +230,7 @@ export function initializeCardMappings(settingsModal, setupTooltips) {
         updateCardDeleteButton();
         try {
             const data = await apiRequest(
-                "/settings/card-bank-names?all_records=true",
+                "/settings/card-bank-names",
                 { method: "GET" },
                 "Ayarlar yüklenemedi.",
             );

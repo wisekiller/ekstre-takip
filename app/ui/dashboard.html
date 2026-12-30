@@ -23,8 +23,10 @@
 <link rel="stylesheet" href="/static/css/date_picker.css">
 <link rel="stylesheet" href="/static/css/theme.css">
 <link rel="stylesheet" href="/static/css/logs.css">
+<link rel="stylesheet" href="/static/css/scan_history.css">
 </head>
 <body
+    data-account="{{ current_username }}"
     data-features='{{ features|default({})|tojson }}'
     data-first-year="{{ available_years[0] if available_years else '' }}"
     data-selected-year="{{ selected_year or '' }}"
@@ -219,15 +221,19 @@
         </div>
     </div>
     {% endif %}
-    <div class="modal fade" id="scanHistoryModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal fade" id="scanHistoryModal" tabindex="-1" aria-hidden="true" aria-labelledby="scanHistoryTitle">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2 class="modal-title fs-6"><i class="bi bi-clock-history me-2"></i>Tarama geçmişi</h2>
+                    <h2 class="modal-title" id="scanHistoryTitle"><span class="timeline-logo" aria-hidden="true"><i class="bi bi-envelope"></i><i class="bi bi-clock"></i></span>Mail tarama geçmişi</h2>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
-                <div class="modal-body" id="scanHistoryList">
+                <div class="modal-body" id="scanHistoryList" tabindex="-1">
                     <div class="scan-empty">Tarama geçmişini görmek için pencereyi açın.</div>
+                </div>
+                <div class="modal-footer" id="scanHistoryFooter" hidden>
+                    <span role="status" id="scanHistoryCount"></span>
+                    <nav id="scanHistoryPages" aria-label="Tarama geçmişi sayfaları"></nav>
                 </div>
             </div>
         </div>

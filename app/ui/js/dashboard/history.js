@@ -1,6 +1,7 @@
 import { apiRequest } from "../api.js";
 import { setListMessage, showSettingsToast } from "../shared/feedback.js";
 import { formatDateDisplay, reviewLast, missingBankName, reviewLabel } from "./jobs.js";
+import { initializeScanHistory } from "./scan_history.js";
 import { initializeReminders } from "./reminders.js";
 
 export function initializeHistory() {
@@ -12,59 +13,7 @@ export function initializeHistory() {
         button.addEventListener("click", handler);
         return button;
     }
-    function addScanHistoryItem(container, scan, before) {
-        const row = document.createElement("div");
-        row.className = "scan-list-item";
-        const header = document.createElement("div");
-        header.className = "d-flex justify-content-between align-items-center gap-2";
-        const title = document.createElement("div");
-        title.className = "scan-item-title";
-        title.textContent = `${scan.scan_type} tarama — ${{ success: "Tamamlandı", partial: "Kısmen tamamlandı", error: "Başarısız", cancelled: "İptal edildi" }[scan.status] || scan.status || "Tamamlandı"}`;
-        const date = document.createElement("div");
-        date.className = "scan-item-meta";
-        date.textContent = scan.scanned_at;
-        header.append(title, date);
-        const count = document.createElement("div");
-        count.className = "scan-item-meta";
-        count.textContent = `${scan.added_count} yeni ekstre eklendi`;
-        row.append(header, count);
-        if (scan.error) {
-            const error = document.createElement("div");
-            error.className = "text-warning small";
-            error.textContent = scan.error;
-            row.appendChild(error);
-        }
-        reviewLast(scan.added_items || []).forEach((entry) => {
-            const detail = document.createElement("div");
-            detail.className = `scan-history-entry${entry.needs_review ? " needs-review" : ""}`;
-            const missingName = missingBankName(entry.bank_name);
-            const entryUid = entry.uid;
-            const htmlFailure = entry.source_type === "mail_body" && missingName;
-            const entryName =
-                entry.needs_review && missingName && entryUid
-                    ? `UID ${entryUid}`
-                    : entry.bank_name || "Ekstre";
-            const label = document.createElement("span");
-            label.className = "scan-history-entry-label";
-            label.textContent = htmlFailure
-                ? "• UID " + (entryUid || "-") + ": HTML ekstresi işlenemedi. Detaylar için loglara bakın."
-                : "• " +
-                  entryName +
-                  (!entry.needs_review && entry.statement_date
-                      ? " · " + formatDateDisplay(entry.statement_date)
-                      : "");
-            detail.appendChild(label);
-            if (entry.needs_review) detail.appendChild(reviewLabel());
-            row.appendChild(detail);
-            if (!htmlFailure && entry.needs_review && entry.message) {
-                const reason = document.createElement("div");
-                reason.className = "scan-item-meta result-review-reason";
-                reason.textContent = `• ${entryName}: ${entry.message}`;
-                row.appendChild(reason);
-            }
-        });
-        container.insertBefore(row, before);
-    }
+    initializeScanHistory();
     function attachHistory(modal, listId, endpoint, title, emptyText, addItem, onLoaded) {
         if (!modal) return;
         const list = document.getElementById(listId);
@@ -121,10 +70,6 @@ export function initializeHistory() {
             });
         }
     }
-    attachHistory(
-        document.getElementById("scanHistoryModal"), "scanHistoryList", "/scan-history",
-        "Tarama geçmişi", "Henüz mail taraması yapılmadı.", addScanHistoryItem,
-    );
 
     function addNotificationItem(container, item, before) {
         const row = document.createElement("div");

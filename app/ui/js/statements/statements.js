@@ -4,6 +4,7 @@ import {
     bindSort,
     bankNameCell,
     rowSelection,
+    selectionLimit,
     createSettingsPagination,
     initializeFilterMenus,
     setFilterValue,
@@ -228,6 +229,7 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
     const selectedItems = new Map();
     let request;
     let searchTimer;
+    let yearsLoaded = false;
 
     function resetSelection() {
         selectedStatements.clear();
@@ -238,7 +240,7 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
     const updateStatementButtons = () => {
         const count = selectedStatements.size;
         deleteStatementsBtn.disabled = !count;
-        document.getElementById("selectionCount").textContent = count ? `Toplam ${count} seçili` : "";
+        document.getElementById("selectionCount").textContent = count ? `${count} / ${selectionLimit} seçili` : "";
     };
 
     const yearMenu = document.querySelector('[data-filter="recordYear"]');
@@ -266,13 +268,19 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
             return;
         }
         data.items.forEach((item) => {
+            if (selectedStatements.has(item.id) && selectedItems.get(item.id)?.identity !== item.identity) {
+                selectedStatements.delete(item.id);
+                selectedItems.delete(item.id);
+                updateStatementButtons();
+            }
             const row = document.createElement("div");
             row.className = "settings-statement-row";
             const [checkbox, recordId] = rowSelection(
                 row,
                 item.id,
                 selectedStatements,
-                () => {
+                (limitReached) => {
+                    if (limitReached) return showSettingsToast(`En fazla ${selectionLimit} ekstre seçebilirsiniz.`, "danger");
                     if (selectedStatements.has(item.id)) selectedItems.set(item.id, item);
                     else selectedItems.delete(item.id);
                     updateStatementButtons();
@@ -304,7 +312,7 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
         request = new AbortController();
         const { signal } = request;
         const params = new URLSearchParams({
-            page, sort_by: statementSort.key, direction: statementSort.direction,
+            page, include_years: !yearsLoaded, sort_by: statementSort.key, direction: statementSort.direction,
             year: recordYear.value, search: recordSearch.value.trim(),
         });
         disposeTips(statementSettingsList);
@@ -317,16 +325,19 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
                 "Ekstre kayıtları alınamadı.",
             );
             if (signal.aborted) return;
-            const years = data.years;
-            const options = yearMenu.querySelector(".dropdown-menu");
-            const all = options.firstElementChild;
-            options.replaceChildren(all, ...years.map(year => {
-                const option = all.cloneNode(false);
-                option.dataset.value = year;
-                option.textContent = year;
-                return option;
-            }));
-            setFilterValue(yearMenu, params.get("year"));
+            if (data.years) {
+                const years = data.years;
+                const options = yearMenu.querySelector(".dropdown-menu");
+                const all = options.firstElementChild;
+                options.replaceChildren(all, ...years.map(year => {
+                    const option = all.cloneNode(false);
+                    option.dataset.value = year;
+                    option.textContent = year;
+                    return option;
+                }));
+                setFilterValue(yearMenu, params.get("year"));
+                yearsLoaded = true;
+            }
             renderStatementSettings(data);
         } catch (error) {
             if (signal.aborted) return;
@@ -352,6 +363,7 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
         resetSelection();
         recordSearch.value = "";
         setFilterValue(yearMenu, "");
+        yearsLoaded = false;
         statementSort.reset();
         if (statementSettingsList) setListMessage(statementSettingsList, "Ekstre kayıtları yükleniyor...");
         if (statementPagination) statementPagination.replaceChildren();
@@ -384,19 +396,26 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ ids }),
+                    body: JSON.stringify({ records: Object.fromEntries(ids.map(id => [id, selectedItems.get(id).identity])) }),
                 },
                 "Ekstreler silinemedi.",
             );
             statementDeleteModal?.hide();
             resetSelection();
+            yearsLoaded = false;
             await loadStatementSettings();
             showSettingsToast(data.message || `${ids.length} ekstre silindi.`, "success");
         } catch (error) {
             statementDeleteModal?.hide();
-            resetSelection();
-            await loadStatementSettings();
-            showSettingsToast(error.message || "Ekstreler silinemedi.", "danger");
+            const detail = error.data?.detail;
+            if (error.status === 409 && Array.isArray(detail?.conflicts)) {
+                for (const id of detail.conflicts) {
+                    selectedStatements.delete(id);
+                    selectedItems.delete(id);
+                }
+                await loadStatementSettings();
+            }
+            showSettingsToast(detail?.message || error.message || "Ekstreler silinemedi.", "danger");
             updateStatementButtons();
         } finally {
             setButtonLoading(confirmStatementDeleteBtn, false);

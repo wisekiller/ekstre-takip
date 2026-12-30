@@ -266,8 +266,7 @@ def _save_new_statement(
             total_debt,
         ),
     )
-    if cancel_event and cancel_event.is_set():
-        raise deps.job_cancelled_error()
+    _check_cancelled(deps, cancel_event)
     try:
         session.add(statement)
         session.flush()
@@ -384,6 +383,7 @@ def _recheck_fields(session, deps, existing_hash, file_path, cancel_event):
                     statement_warning_list=deps.statement_warning_list,
                 )
                 try:
+                    _check_cancelled(deps, cancel_event)
                     session.commit()
                 except IntegrityError:
                     session.rollback()
@@ -421,8 +421,7 @@ def _recover_payments(session, deps, existing_hash, file_path, cancel_event, exi
                 payment_result = deps.extract_statement_info(
                     existing_text, cancel_event=cancel_event
                 )
-                if cancel_event and cancel_event.is_set():
-                    raise deps.job_cancelled_error()
+                _check_cancelled(deps, cancel_event)
                 payments = payments_from_extraction(payment_result.get("payments"))
                 if payments is not None:
                     existing_hash.payment_transactions = payments
@@ -448,11 +447,13 @@ def _recover_existing(session, deps, existing_hash, file_path, cancel_event):
     payments_added = _recover_payments(
         session, deps, existing_hash, file_path, cancel_event, existing_text
     )
+    _check_cancelled(deps, cancel_event)
     file_restored = _restore_missing_statement_file(deps, existing_hash, file_path)
     if file_restored:
         existing_hash.archive_hash = None
         session.add(existing_hash)
         deps.queue_archive(session, existing_hash)
+        _check_cancelled(deps, cancel_event)
         session.commit()
     if deps.get_valid_file_path(existing_hash.source) != deps.get_valid_file_path(file_path):
         _remove_temporary_file(deps, file_path)

@@ -150,7 +150,12 @@ function statementLocation(item) {
     );
     return `${match[1]} / ${month.charAt(0).toLocaleUpperCase("tr-TR")}${month.slice(1)}`;
 }
-const ACTIVE_JOB_STORAGE_KEY = "krediEkstreActiveJob";
+const ACTIVE_JOB_STORAGE_KEY = "krediEkstreActiveJob:" + document.body.dataset.account;
+let signedOut = false;
+function clearActiveJobs() {
+    saveJobs([]);
+    signedOut = true;
+}
 function activeJobs() {
     try {
         const saved = JSON.parse(sessionStorage.getItem(ACTIVE_JOB_STORAGE_KEY) || "[]");
@@ -161,6 +166,7 @@ function activeJobs() {
     }
 }
 function saveJobs(jobs) {
+    if (signedOut) return;
     try {
         if (jobs.length) sessionStorage.setItem(ACTIVE_JOB_STORAGE_KEY, JSON.stringify(jobs));
         else sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
@@ -174,12 +180,21 @@ function rememberActiveJob(jobId, kind) {
 function forgetActiveJob(jobId) {
     saveJobs(activeJobs().filter((job) => job.jobId !== jobId));
 }
+function jobSummary(result) {
+    const items = result?.result_items || [];
+    const added = items.filter(item => item.status === "added");
+    const skipped = items.filter(item => item.status === "duplicate").length;
+    const failed = items.length - added.length - skipped;
+    const review = added.filter(item => item.needs_review).length;
+    return `Eklenen: ${added.length} · Kontrol bekleyen: ${review} · Atlanan: ${skipped} · Hatalı: ${failed}`;
+}
+
 function resumeActiveJobs(report) {
     const jobs = activeJobs();
     for (const { jobId, kind } of jobs) {
         const label = kind === "mail-scan" ? "Mail taraması" : "Ekstre yükleme";
         waitForJob(jobId).then(
-            () => report(label, null, jobs.length),
+            (result) => report(label, null, jobs.length, jobSummary(result)),
             (error) => report(label, error, jobs.length),
         );
     }
@@ -212,10 +227,8 @@ async function waitForJob(jobId, onStatus = null) {
         if (status.status === "error") {
             forgetActiveJob(jobId);
             const error = new Error(status.error || "İşlem başarısız oldu.");
-            error.code = "JOB_FAILED";
             error.jobId = jobId;
             error.canRetry = Boolean(status.can_retry);
-            error.attempts = status.attempts || 0;
             throw error;
         }
         if (status.status === "deferred") {
@@ -324,7 +337,7 @@ function renderResultItems(container, resultItems, emptyText) {
 
 export {
     resumeActiveJobs,
-    activeJobs,
+    clearActiveJobs,
     appendElapsedTime,
     createCompletionButton,
     formatDateDisplay,
@@ -334,5 +347,4 @@ export {
     renderMailScanProgress,
     renderResultItems,
     startAndWait,
-    waitForJob,
 };

@@ -85,7 +85,7 @@ export function initializeUpload() {
     uploadForm.addEventListener("submit", async (event) => {
         event.preventDefault();
 
-        if (submitBtn.disabled) return;
+        if (submitBtn.disabled || picker.hidden) return;
 
         const dismissed = watchDismissal(uploadModal);
         uploadModal.focus({ preventScroll: true });
@@ -165,7 +165,14 @@ export function initializeUpload() {
             showCompletionButton();
         } catch (error) {
             if (dismissed()) return showSettingsToast(error.message || "Yükleme tamamlanamadı.", "danger");
-            if (error.cancelled) {
+            if (error.code === "JOB_CONTINUES") {
+                progressContainer.textContent = error.message;
+                showSubmitButton();
+                submitBtn.type = "button";
+                submitBtn.textContent = "İzlemeye devam et";
+                submitBtn.onclick = () => window.location.reload();
+                closeBtn.style.display = "";
+            } else if (error.cancelled) {
                 renderUploadResult([{
                     status: "error",
                     bank_name: "İşlem iptal edildi",

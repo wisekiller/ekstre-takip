@@ -1,4 +1,3 @@
-import re
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
@@ -42,6 +41,7 @@ from app.statements.validation import (
     format_datetime_display,
     format_period,
     is_valid_iso_date,
+    lower_tr,
     statement_needs_review,
 )
 from app.web.dashboard_data import year_statistics
@@ -156,55 +156,10 @@ def update_card_owner(body: CardOwnerRequest, request: Request, _: ApiLogin, csr
 
 
 @router.get("/settings/card-bank-names")
-def card_bank_names(
-    sort_by: str = "id",
-    direction: str = "desc",
-    page: int = 1,
-    all_records: bool = False,
-    *,
-    _: PageLogin,
-):
-    fields = {
-        "id": "id",
-        "bank": "bank_name",
-        "card": "card_last_4",
-        "owner": "owner",
-        "status": "status",
-        "closed_at": "closed_at_sort",
-    }
-    if sort_by not in fields or direction not in {"asc", "desc"} or page < 1:
-        raise HTTPException(400, "Geçersiz sıralama veya sayfa.")
+def card_bank_names(*, _: PageLogin):
     with Session(engine) as session:
         items = sorted(_card_rows(session), key=lambda row: row["id"] or 0, reverse=True)
-    field = fields[sort_by]
-    if sort_by == "id":
-        if direction == "asc":
-            items.reverse()
-    else:
-        items.sort(key=lambda row: row[field].casefold(), reverse=direction == "desc")
-        if sort_by == "closed_at":
-            items.sort(key=lambda row: not row[field])
-    result, offset = _settings_page(len(items), page, sort_by, direction)
-    result["items"] = items if all_records else items[offset : offset + _PAGE_SIZE]
-    result["default_owner"] = current_account.get().username
-    return result
-
-
-def _lower_tr(value):
-    return value.replace("I", "ı").replace("İ", "i").lower()
-
-
-def _bank_order(value):
-    name = _lower_tr(bank_identity(value)[0])
-    # Türkçe harfleri temel harften hemen sonra, sayıları doğal sırada tut.
-    name = name.translate(str.maketrans({"ç": "c~", "ğ": "g~", "i": "i~", "ı": "i",
-                                        "ö": "o~", "ş": "s~", "ü": "u~"}))
-    return re.sub(r"[0-9]+", lambda m: m[0].zfill(20), name)
-
-
-def _record_text(record_id, bank, card, date):
-    period = format_period(date) if is_valid_iso_date(date) else "Dönem bilinmiyor"
-    return _lower_tr(f"{record_id} {bank_identity(bank)[0]} {card or '-'} {period}")
+    return {"items": items, "default_owner": current_account.get().username}
 
 
 @router.get("/settings/statements")
@@ -215,6 +170,7 @@ def statement_settings(
     all_records: bool = False,
     year: str = "",
     search: str = "",
+    include_years: bool = True,
     *,
     _: PageLogin,
 ):
@@ -224,7 +180,7 @@ def statement_settings(
         filters.append(func.substr(period, 1, 4) == year)
     if search.strip():
         text = func.record_text(Statement.id, Statement.bank_name, Statement.card_last_4, Statement.statement_date)
-        filters.append(func.instr(text, _lower_tr(search.strip())) > 0)
+        filters.append(func.instr(text, lower_tr(search.strip())) > 0)
     order = _settings_sort_order(
         sort_by,
         direction,
@@ -239,12 +195,9 @@ def statement_settings(
         Statement.id,
     )
     with Session(engine) as session:
-        connection = session.connection().connection.driver_connection
-        connection.create_function("bank_order", 1, _bank_order)
-        connection.create_function("record_text", 4, _record_text)
-        connection.create_function("statement_period", 1, lambda d: d[:7] if is_valid_iso_date(d) else None)
         query = select(
             Statement.id,
+            Statement.notification_id,
             Statement.bank_name,
             Statement.card_last_4,
             Statement.created_at,
@@ -265,21 +218,21 @@ def statement_settings(
         result, offset = _settings_page(total, page, sort_by, direction)
         if not all_records:
             records = session.exec(query.offset(offset).limit(_PAGE_SIZE)).all()
-        years = select(func.substr(period, 1, 4)).select_from(Statement).distinct()
-        result["years"] = sorted((y for y in session.exec(years) if y), reverse=True)
+        if include_years:
+            dates = session.exec(select(Statement.statement_date).distinct())
+            result["years"] = sorted({d[:4] for d in dates if is_valid_iso_date(d)}, reverse=True)
     result["items"] = [
         {
             "id": record.id,
+            "identity": record.notification_id,
             "bank_name": bank,
             "bank_icon": bank_icon(slug) if slug else "",
             "card_last_4": record.card_last_4 or "-",
             "period": format_period(record.statement_date) if valid else "Dönem bilinmiyor",
-            "period_sort": record.statement_date[:7] if valid else "",
             "year": record.statement_date[:4] if valid else "",
             "amount": record.total_debt_kurus,
             "needs_review": statement_needs_review(record),
             "created_at": format_datetime_display(record.created_at),
-            "created_at_sort": record.created_at.isoformat() if record.created_at else "",
         }
         for record in records
         for bank, slug in [bank_identity(record.bank_name)]
@@ -297,18 +250,22 @@ async def delete_statement_settings(
     try:
         body = StatementDeleteRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Silinecek ekstreleri seçin.") from None
+        raise HTTPException(400, "En fazla 50 ekstre seçin. Liste eskiyse sayfayı yenileyin.") from None
     return await run_in_threadpool(_delete_records, body, request)
 
 
 def _delete_records(body, request):
     with file_lock("pdf-processing"), Session(engine) as session:
-        if not delete_statements_locked(body.ids, request, session):
-            raise HTTPException(404, detail="Bazı ekstreler bulunamadı. Hiçbir kayıt silinmedi.")
+        conflicts = delete_statements_locked(body.records, request, session)
+        if conflicts:
+            raise HTTPException(409, detail={
+                "message": "Bazı ekstreler değişti. Hiçbir kayıt silinmedi. Seçiminizi kontrol edin.",
+                "conflicts": conflicts,
+            })
     return {
         "ok": True,
-        "deleted": len(body.ids),
-        "message": f"{len(body.ids)} ekstre başarıyla silindi.",
+        "deleted": len(body.records),
+        "message": f"{len(body.records)} ekstre başarıyla silindi.",
     }
 
 
@@ -406,7 +363,7 @@ async def delete_card_bank_names(
     try:
         body = CardBankDeleteRequest.model_validate(await request.json())
     except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Silinecek kart eşlemesini seçin.") from None
+        raise HTTPException(400, "Silmek için 1 ile 50 arasında kart eşlemesi seçin.") from None
     return await run_in_threadpool(_delete_mappings, body, request)
 
 

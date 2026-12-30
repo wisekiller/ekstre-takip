@@ -115,9 +115,10 @@ export function initializeAccountSettings() {
     function setSecretVisibility(button, field, visible) {
         field.type = visible ? "text" : "password";
         button.setAttribute("aria-pressed", String(visible));
-        button.title = visible ? "Gizle" : "Göster";
+        const action = visible ? "Gizle" : "Göster";
+        panelTip(button, action);
         const label = field.labels[0]?.textContent || "Değer";
-        button.setAttribute("aria-label", `${label} ${button.title.toLocaleLowerCase("tr-TR")}`);
+        button.setAttribute("aria-label", `${label} ${action.toLocaleLowerCase("tr-TR")}`);
         button.querySelector("i").className = visible ? "bi bi-eye" : "bi bi-eye-slash";
     }
 
@@ -486,3 +487,4 @@ export function initializeAccountSettings() {
         }
     }
 }
+import { panelTip } from "../shared/panel_controls.js";

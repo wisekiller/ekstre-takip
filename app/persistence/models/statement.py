@@ -1,5 +1,7 @@
+import json
 import uuid
 from datetime import datetime
+from hashlib import sha256
 
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
@@ -9,6 +11,15 @@ from app.statements.money import as_tl, to_kurus
 
 
 class Statement(SQLModel, table=True):
+    def review_version(self):
+        state = (
+            self.notification_id, self.bank_name, self.card_last_4, self.statement_date,
+            self.due_date, self.next_statement_date, self.total_debt_kurus,
+            self.manual_payment_total_kurus, self.payment_transactions,
+            self.extraction_warnings, self.manually_reviewed,
+        )
+        return sha256(json.dumps(state).encode()).hexdigest()
+
     id: int | None = Field(default=None, primary_key=True)
     bank_name: str
     card_last_4: str | None = Field(default=None, index=True)

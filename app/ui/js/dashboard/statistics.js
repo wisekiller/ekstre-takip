@@ -1,5 +1,5 @@
 import { apiRequest } from "../api.js";
-import { initializeFilterMenus, setFilterValue, bankImage } from "../shared/panel_controls.js";
+import { initializeFilterMenus, setFilterValue, bankImage, disposeTips } from "../shared/panel_controls.js";
 import { axisLabel, chartStep } from "./chart.js";
 import { money } from "../money.js";
 
@@ -251,7 +251,7 @@ function distribution(data, hidden) {
     return section;
 }
 
-export function initializeStatistics() {
+export function initializeStatistics(setupTooltips) {
     const root = document.getElementById("statisticsContent");
     const loading = document.getElementById("statisticsLoading");
     const error = document.getElementById("statisticsError");
@@ -261,6 +261,7 @@ export function initializeStatistics() {
     let data,
         revision = 0;
     function clearTips() {
+        disposeTips(root);
         for (const el of root.querySelectorAll("[data-stats-tip]"))
             bootstrap.Tooltip.getInstance(el)?.dispose();
     }
@@ -269,16 +270,18 @@ export function initializeStatistics() {
         if (root.closest("[data-settings-panel]").hidden) clearTips();
     }).observe(root.closest("[data-settings-panel]"), { attributes: true, attributeFilter: ["hidden"] });
     function render() {
+        clearTips();
         const known = data.months.filter((v) => v !== null);
         const hidden = document.documentElement.hasAttribute("data-private");
         root.innerHTML = `<div class="payment-summary">
             <div>Toplam ödeme
             <strong>${hidden ? "••••" : amount(data.paid)}</strong></div>
-            <div title="Ödeme tutarı bilinen ayların ortalaması">Aylık ortalama<strong>${hidden ? "••••" : amount(known.length ? Math.round(data.paid / known.length) : null)}</strong></div>
+            <div tabindex="0" data-bs-toggle="tooltip" data-bs-title="Ödeme tutarı bilinen ayların ortalaması">Aylık ortalama<strong>${hidden ? "••••" : amount(known.length ? Math.round(data.paid / known.length) : null)}</strong></div>
         </div>`;
         if (known.length && !hidden) root.append(chart(data.months));
         if (data.missing) root.append(missingNote(data));
         root.append(distribution(data, hidden));
+        setupTooltips(root);
     }
     async function load(year = "") {
         const request = ++revision;

@@ -213,6 +213,13 @@ export function initializeConfirmModal() {
                 finishImport(bodyEl, done);
                 footerEl.appendChild(done);
             } catch (error) {
+                if (error.code === "JOB_CONTINUES" && !dismissed()) {
+                    bodyEl.textContent = error.message;
+                    const resume = createCompletionButton("scanDoneBtn", () => window.location.reload());
+                    resume.textContent = "İzlemeye devam et";
+                    footerEl.appendChild(resume);
+                    return;
+                }
                 if (dismissed())
                     return showSettingsToast(error.message || "Mail taraması tamamlanamadı.", "danger");
                 if (cancelBtn) cancelBtn.style.display = "none";

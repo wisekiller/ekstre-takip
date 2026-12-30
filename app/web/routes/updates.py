@@ -35,7 +35,8 @@ def release_data():
 def _status(force=False):
     with _lock:
         age = monotonic() - _cache.get("time", -float("inf"))
-        if age >= (10 if force else 86400):
+        ttl = 300 if _cache.get("result", {}).get("failed") else 86400
+        if age >= (10 if force else ttl):
             try:
                 result = release_data()
             except (requests.RequestException, ValueError, TypeError, KeyError):

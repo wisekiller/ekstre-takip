@@ -7,7 +7,7 @@ import { initializeLogs } from "./settings/logs.js";
 import { apiRequest } from "./api.js";
 import { initializeAccountSettings } from "./settings/account_settings.js";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./shared/feedback.js";
-import { resumeActiveJobs } from "./dashboard/jobs.js";
+import { clearActiveJobs, resumeActiveJobs } from "./dashboard/jobs.js";
 import { redirectWithFlash, saveScrollPosition } from "./navigation.js";
 import { initializeSettings } from "./settings/settings.js";
 import { initializeSearch, paymentTooltip, sortTable, initializePrivacy } from "./statements/statements.js";
@@ -20,15 +20,20 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll('.modal[data-bs-backdrop="static"]').forEach((modal) => {
         modal.dataset.bsKeyboard = "false";
     });
-    resumeActiveJobs((label, error, count) => {
+    document.querySelector('form[action="/logout"]')?.addEventListener("submit", clearActiveJobs);
+    resumeActiveJobs((label, error, count, summary) => {
+        if (error?.code === "JOB_CONTINUES") {
+            showAppFeedback(error.message + " İzlemeyi sürdürmek için sayfayı yenileyin.", label + " sürüyor", "info");
+            return;
+        }
         if (error) {
             const message = label + " — " + (error.message || "İşlem tamamlanamadı.");
             if (count === 1) showAppFeedback(message);
             else showSettingsToast(message, "danger");
         } else if (count === 1) {
-            redirectWithFlash("/", label + " tamamlandı.", "success", true);
+            redirectWithFlash("/", label + " tamamlandı. " + summary, "success", true);
         } else {
-            showSettingsToast(label + " tamamlandı. Güncel kayıtlar için sayfayı yenileyin.", "success");
+            showSettingsToast(label + " tamamlandı. " + summary + " Güncel kayıtlar için sayfayı yenileyin.", "success");
         }
     });
     const firstYear = document.body.dataset.firstYear || "";

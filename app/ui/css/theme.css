@@ -189,7 +189,6 @@
         .settings-outbox-time.failed,
         .app-inline-alert,
         .password-rule-item.invalid,
-        .scan-history-entry.needs-review > span:first-child,
         .notification-statement.needs-review > span:first-child,
         .result-needs-review .scan-item-title
     ) {

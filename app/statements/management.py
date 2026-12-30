@@ -318,10 +318,12 @@ def get_valid_file_path(source_path: str) -> str:
     return resolve_valid_file_path(account_uploads_dir(), source_path)
 
 
-def delete_statements_locked(ids, request, session):
-    rows = session.exec(select(Statement).where(Statement.id.in_(ids))).all()
-    if len(rows) != len(set(ids)):
-        return False
+def delete_statements_locked(records, request, session):
+    rows = session.exec(select(Statement).where(Statement.id.in_(list(records)))).all()
+    actual = {row.id: row.notification_id for row in rows}
+    conflicts = [key for key, identity in records.items() if actual.get(key) != identity]
+    if conflicts:
+        return conflicts
     detail = deletion_detail(rows)
     reopen_deleted_sources(session, [(row.mail_uid, row.file_hash) for row in rows])
     directory = account_uploads_dir()
@@ -334,4 +336,4 @@ def delete_statements_locked(ids, request, session):
         write_activity_log(
             "statement.deleted" if len(rows) == 1 else "statement.bulk", detail, request
         )
-    return True
+    return []

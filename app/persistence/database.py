@@ -34,7 +34,12 @@ connect_args = (
 )
 
 
-def _enable_sqlite_foreign_keys(dbapi_connection, _):
+def _configure_sqlite(dbapi_connection, _):
+    from app.statements.validation import bank_order, record_text, statement_period
+
+    dbapi_connection.create_function("bank_order", 1, bank_order)
+    dbapi_connection.create_function("record_text", 4, record_text)
+    dbapi_connection.create_function("statement_period", 1, statement_period, deterministic=True)
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
@@ -42,7 +47,7 @@ def _enable_sqlite_foreign_keys(dbapi_connection, _):
 
 engine = create_engine(db_url, echo=False, hide_parameters=True, connect_args=connect_args)
 if engine.url.drivername.startswith("sqlite"):
-    event.listen(engine, "connect", _enable_sqlite_foreign_keys)
+    event.listen(engine, "connect", _configure_sqlite)
 
 
 @lru_cache(maxsize=32)
@@ -53,7 +58,7 @@ def _account_engine(database_path):
         hide_parameters=True,
         connect_args={"timeout": 30, "check_same_thread": False},
     )
-    event.listen(account_engine, "connect", _enable_sqlite_foreign_keys)
+    event.listen(account_engine, "connect", _configure_sqlite)
     with file_lock("schema"):
         prepare_database(database_path)
         initialize_schema(account_engine)

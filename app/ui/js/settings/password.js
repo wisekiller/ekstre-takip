@@ -172,6 +172,8 @@ export function initializePasswordForm() {
             btn.setAttribute("aria-pressed", String(isPassword));
             const label = isPassword ? "Şifreyi gizle" : "Şifreyi göster";
             btn.setAttribute("aria-label", label);
+            panelTip(btn, label);
         });
     });
 }
+import { panelTip } from "../shared/panel_controls.js";

@@ -122,6 +122,7 @@
                                                 <form action="/delete/{{ item.id }}" method="post" data-confirm="Bu ekstreyi ve PDF dosyasını silmek istediğinize emin misiniz?" data-confirm-title="Ekstre Silme" data-confirm-btn="Sil" data-confirm-btn-class="btn-danger">
                                                     <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
                                                     <input type="hidden" name="year" value="{{ selected_year }}">
+                                                    <input type="hidden" name="identity" value="{{ item.identity }}">
                                                     <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash me-2" aria-hidden="true"></i>Ekstreyi sil</button>
                                                 </form>
                                             </li>

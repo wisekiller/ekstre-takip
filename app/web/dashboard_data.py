@@ -56,7 +56,7 @@ def dashboard_statements(session):
     # Yıl seçimi ve önceki dönem karşılaştırması için diğer yılların özet alanları da gerekir.
     return session.exec(
         select(Statement).options(
-            load_only(*_SUMMARY_COLUMNS, Statement.created_at)
+            load_only(*_SUMMARY_COLUMNS, Statement.created_at, Statement.notification_id)
         )
     ).all()
 
@@ -354,6 +354,8 @@ def _display_item(
     card_status = card_statuses.get((bank_slug, statement.card_last_4))
     return {
         "id": statement.id,
+        "identity": statement.notification_id,
+        "review_version": statement.review_version,
         "bank_name": "-" if bank_name_is_unknown(statement.bank_name) else bank_display_name,
         "bank_slug": bank_slug,
         "bank_icon_url": bank_icon(bank_slug),
@@ -411,7 +413,8 @@ def group_statements_by_month(
     card_owners = active_card_owners()
     catalog = bank_settings()
     statements = [
-        SimpleNamespace(**statement.model_dump(), total_debt=statement.total_debt)
+        SimpleNamespace(**statement.model_dump(), total_debt=statement.total_debt,
+                        review_version=statement.review_version())
         for statement in statements
     ]
     for statement in statements:

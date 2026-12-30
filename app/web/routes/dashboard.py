@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from sqlmodel import select
+from sqlmodel import func, select
 
 from app.core import log_store
 from app.core.account_scope import current_account, feature_allowed
@@ -18,7 +18,6 @@ from app.notifications.history import (
     unread_notification_total,
 )
 from app.notifications.messages import REMINDER_DAYS, reminder_days
-from app.persistence.activity import activity_log_page
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import CATEGORIES
 from app.persistence.database import Session, dashboard_revision, engine
@@ -224,21 +223,6 @@ def mark_delayed_mail_warnings_read(
     return {"ok": True}
 
 
-@router.get("/activity-logs")
-def activity_logs(
-    offset: int = 0,
-    category: str = "all",
-    *,
-    _: PageLogin,
-):
-    if offset < 0 or offset > 10000:
-        raise HTTPException(status_code=400, detail="Geçersiz log başlangıcı.")
-    try:
-        return activity_log_page(engine, offset, category)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
 @router.get("/disk-usage")
 def disk_usage(_: Annotated[None, Depends(require_admin)]):
     summary = disk_usage_summary(engine, PROJECT_ROOT, UPLOADS_DIR)
@@ -252,20 +236,25 @@ def disk_usage(_: Annotated[None, Depends(require_admin)]):
 
 
 @router.get("/scan-history")
-def scan_history_page(offset: int = 0, *, _: PageLogin):
-    if offset < 0 or offset > 10000:
+def scan_history_page(offset: int = 0, limit: int = 10, *, _: PageLogin):
+    if offset < 0 or not 1 <= limit <= 10:
         raise HTTPException(status_code=400, detail="Geçersiz başlangıç değeri.")
     with Session(engine) as session:
-        limit = 10
+        total = session.exec(select(func.count()).select_from(ScanHistory)).one()
+        offset = min(offset, max(0, (total - 1) // limit * limit))
         records = session.exec(
             select(ScanHistory)
             .order_by(ScanHistory.scanned_at.desc(), ScanHistory.id.desc())
             .offset(offset)
-            .limit(limit + 1)
+            .limit(limit)
         ).all()
         return {
-            "items": scan_history_items(session, records[:limit]),
-            "has_more": len(records) > limit,
+            "items": scan_history_items(session, records),
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "today": datetime.now(SETTINGS.timezone).date().isoformat(),
+            "has_more": offset + len(records) < total,
         }
 
 

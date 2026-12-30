@@ -366,6 +366,16 @@ def _report_result(status, failure, **fields):
     event(code, level, state=status, exc=failure, **fields)
 
 
+def _final_job_status(job_id, status, failure):
+    if status not in ("error", "deferred"):
+        return status, failure
+    with account_session() as db:
+        job = db.get(BackgroundJob, job_id)
+        if job.cancel_requested and not _job_payload(job.payload).get("saved_result"):
+            return "cancelled", None
+    return status, failure
+
+
 def run_one(worker, cleanup, on_terminal_error=None, *, kind):
     with file_lock(f"job-executor-{kind}", blocking=False) as acquired:
         if not acquired:
@@ -425,6 +435,7 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
         finally:
             JOB.reset(context)
         with file_lock("job-queue"):
+            status, failure = _final_job_status(job_id, status, failure)
             if status == "cancelled":
                 try:
                     cleanup(kind, payload)

@@ -1,4 +1,4 @@
-import { bankImage, infoTooltip } from "../shared/panel_controls.js";
+import { bankImage, infoTooltip, panelTip } from "../shared/panel_controls.js";
 import { showSettingsToast } from "../shared/feedback.js";
 import { apiRequest } from "../api.js";
 import { saveScrollPosition } from "../navigation.js";
@@ -271,7 +271,7 @@ export function initializeBanks() {
         const saved = selected?.name || "";
         const target = cleanName() === saved ? selected?.original_name : saved;
         undo.hidden = !selected || cleanName() === target;
-        undo.title = "Geri al → " + (target || "");
+        panelTip(undo, "Geri al → " + (target || ""));
         undo.dataset.target = target || "";
         const valid = validRule() && validDomain();
         submit.disabled = busy || !cleanName() || !valid || !changes().length;

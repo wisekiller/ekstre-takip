@@ -18,7 +18,7 @@
         <div class="dropdown-menu" id="mailFolders" role="group" aria-label="Gmail klasörleri"></div>
         {% endif %}
         {% if kind == "password" %}
-        <button class="password-toggle" type="button" data-integration-secret="{{ name }}" aria-label="{{ label }} göster" aria-pressed="false" title="Göster"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
+        <button class="password-toggle" type="button" data-integration-secret="{{ name }}" aria-label="{{ label }} göster" aria-pressed="false" data-bs-toggle="tooltip" data-bs-title="Göster"><i class="bi bi-eye-slash" aria-hidden="true"></i></button>
         {% endif %}
     </div>
 </div>

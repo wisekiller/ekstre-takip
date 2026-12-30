@@ -249,6 +249,7 @@ def save_statement_edit(
 @router.post("/review/{statement_id}")
 def review_statement(
     statement_id: int,
+    version: Annotated[str, Form()],
     request: Request,
     bank_name: Annotated[str, Form()],
     card_last_4: Annotated[str, Form()],
@@ -266,6 +267,7 @@ def review_statement(
         with file_lock("pdf-processing"), file_lock("notification-delivery"):
             review_statement_locked(
                 statement_id,
+                version,
                 request,
                 selectable_bank(bank_name),
                 card_last_4,
@@ -356,19 +358,7 @@ def view_pdf(
     session: DbSession,
     _: PageLogin,
 ):
-    statement = session.get(Statement, statement_id)
-    if statement and statement.source:
-        file_path = _verified_pdf(statement)
-        if file_path:
-            stored_name = Path(file_path).name
-            write_activity_log("pdf.view", statement_detail(statement), request)
-            return FileResponse(
-                path=file_path,
-                filename=stored_name,
-                media_type="application/pdf",
-                content_disposition_type="inline",
-            )
-    raise HTTPException(status_code=404, detail="PDF dosyası bulunamadı.")
+    return _pdf_response(session, statement_id, request, inline=True)
 
 
 @router.get("/download/{statement_id}")
@@ -378,20 +368,25 @@ def download_pdf(
     session: DbSession,
     _: PageLogin,
 ):
+    return _pdf_response(session, statement_id, request, inline=False)
+
+
+def _pdf_response(session, statement_id, request, *, inline):
     statement = session.get(Statement, statement_id)
-    if statement and statement.source:
-        file_path = _verified_pdf(statement)
-        if file_path:
-            write_activity_log("pdf.download", statement_detail(statement), request)
-            return FileResponse(
-                path=file_path, filename=Path(file_path).name, media_type="application/pdf"
-            )
-    raise HTTPException(status_code=404, detail="PDF dosyası bulunamadı.")
+    path = _verified_pdf(statement) if statement and statement.source else None
+    if not path:
+        raise HTTPException(status_code=404, detail="PDF dosyası bulunamadı.")
+    write_activity_log("pdf.view" if inline else "pdf.download", statement_detail(statement), request)
+    return FileResponse(
+        path=path, filename=Path(path).name, media_type="application/pdf",
+        content_disposition_type="inline" if inline else "attachment",
+    )
 
 
 @router.post("/delete/{statement_id}")
 def delete_statement(
     statement_id: int,
+    identity: Annotated[str, Form()],
     request: Request,
     year: Annotated[str | None, Form()] = None,
     *,
@@ -400,10 +395,10 @@ def delete_statement(
     csrf: CsrfCheck,
 ):
     with file_lock("pdf-processing"):
-        deleted = delete_statements_locked([statement_id], request, session)
+        conflicts = delete_statements_locked({statement_id: identity}, request, session)
+    if conflicts:
+        raise HTTPException(409, detail="Ekstre değişti veya silindi. Sayfayı yenileyin.")
     redirect_url = "/?year=" + year if year else "/"
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
-        if not deleted:
-            raise HTTPException(status_code=404, detail="Silinecek ekstre bulunamadı.")
         return {"ok": True, "message": "Ekstre başarıyla silindi.", "redirect": redirect_url}
     return RedirectResponse(url=redirect_url, status_code=303)

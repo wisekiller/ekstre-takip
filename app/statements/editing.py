@@ -97,6 +97,7 @@ def _editable(session, sid):
 
 def review_statement_locked(
     statement_id,
+    version,
     request,
     bank_name,
     card_last_4,
@@ -110,6 +111,8 @@ def review_statement_locked(
     row = session.get(Statement, statement_id)
     if row is None:
         raise StatementNotFoundError("Ekstre bulunamadı.")
+    if version != row.review_version():
+        raise StatementConflictError("Ekstre değişti. Sayfayı yenileyip bilgileri tekrar kontrol edin.")
     if not statement_needs_review(row):
         raise StatementConflictError(
             "Bu ekstre zaten onaylandı. Sayfayı yenileyip Ekstreyi Düzenle seçeneğini kullanın."

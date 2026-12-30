@@ -2514,23 +2514,6 @@ summary:focus-visible,
     font-size: 12px;
     line-height: 1.45;
 }
-.scan-history-entry {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    margin: 5px 0 0 16px;
-    color: var(--text-secondary);
-    font-size: 12px;
-}
-.scan-history-entry.needs-review > span:first-child {
-    color: #fca5a5;
-    font-weight: 400;
-}
-.scan-history-entry-label {
-    font-size: 13px;
-    font-weight: 400;
-}
 .scan-review-label {
     flex: 0 0 auto;
 }
@@ -2550,30 +2533,6 @@ summary:focus-visible,
     font-weight: 700;
 }
 
-/* Mail tarama geçmişi ve yeni PDF sayfa sınırı ayarı. */
-#scanHistoryModal .scan-list-item {
-    font-family: inherit;
-    font-size: 13px;
-    line-height: 1.5;
-}
-#scanHistoryModal .scan-item-title {
-    font-size: 13px;
-    letter-spacing: 0.005em;
-}
-#scanHistoryModal .scan-item-meta,
-#scanHistoryModal .scan-history-entry {
-    font-size: 12px;
-    line-height: 1.55;
-}
-#scanHistoryModal .scan-history-entry {
-    padding: 3px 0;
-    margin: 5px 0 0 16px;
-    gap: 12px;
-}
-#scanHistoryModal .scan-review-label {
-    font-size: 10px;
-    letter-spacing: 0.02em;
-}
 .notification-item-heading {
     align-items: flex-start;
 }

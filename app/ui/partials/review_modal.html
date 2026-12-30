@@ -1,11 +1,12 @@
 {% from "partials/statement_fields.html" import statement_field, statement_history with context %}
 {% set attention, read = item.review_groups %}
 {% set document = "Mail" if item.is_mail_document else "PDF" %}
-<div class="modal fade review-modal" id="reviewModal-{{ item.id }}" tabindex="-1"
+<div class="modal fade review-modal" id="reviewModal-{{ item.id }}" data-identity="{{ item.identity }}" tabindex="-1"
      aria-labelledby="review-title-{{ item.id }}" aria-describedby="review-notice-{{ item.id }}" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <form action="/review/{{ item.id }}" method="post" class="modal-content review-form" autocomplete="off">
             <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
+            <input type="hidden" name="version" value="{{ item.review_version }}">
             <div class="modal-header review-modal-header">
                 <div class="review-heading">
                     <span class="review-heading-icon"><i class="bi bi-clipboard2-check" aria-hidden="true"></i></span>

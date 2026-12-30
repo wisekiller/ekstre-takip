@@ -114,46 +114,6 @@ def _include_application(out, pins):
     )
     files.discard(REQUIREMENTS)
     out.writestr("app/requirements.txt", pins)
-    files.update({ROOT / "app/mail/render.py", ROOT / "app/core/console_style.py"})
-    files.update(
-        {
-            ROOT / "app/ui/partials/card_history.html",
-            ROOT / "app/ui/js/dashboard/card_history.js",
-            ROOT / "app/ui/js/money.js",
-            ROOT / "app/ui/js/dashboard/chart.js",
-            ROOT / "app/ui/js/dashboard/upload.js",
-            ROOT / "app/ui/js/settings/cards.js",
-            ROOT / "app/ui/css/modals.css",
-            ROOT / "app/statements/recovery.py",
-            ROOT / "app/ui/js/toast.js",
-        }
-    )
-    files.update(
-        {
-            ROOT / "app/core/defaults.py",
-            ROOT / "app/core/log_store.py",
-            ROOT / "app/core/log_diagnostics.py",
-            ROOT / "app/core/system_log.py",
-            ROOT / "app/persistence/log_maintenance.py",
-            ROOT / "app/persistence/account_deletion.py",
-            ROOT / "app/ui/js/settings/managed_users.js",
-            ROOT / "app/ui/js/shared/modals.js",
-            ROOT / "app/persistence/activity_events.py",
-            ROOT / "app/web/routes/logs.py",
-            ROOT / "app/ui/partials/logs.html",
-            ROOT / "app/ui/partials/filter_menu.html",
-            ROOT / "app/ui/js/shared/panel_controls.js",
-            ROOT / "app/ui/css/logs.css",
-            ROOT / "app/ui/js/settings/logs.js",
-            ROOT / "app/defaults/settings.json",
-            ROOT / "app/web/application.py",
-            ROOT / "app/web/unavailable.py",
-            ROOT / "app/ui/missing_defaults.html",
-        }
-    )
-    files.update(
-        ROOT / "app/persistence/seeds" / name for name in ("banks.sql", "shared_card_brands.sql")
-    )
     out.write(ROOT / "LICENSE", "app/LICENSE")
     for path in sorted(files):
         if path.suffix == ".cs" or path == Path(__file__).resolve():

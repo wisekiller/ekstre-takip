@@ -1,5 +1,5 @@
 import { setupTimePicker } from "../shared/time_picker.js";
-import { element, createSettingsPagination } from "../shared/panel_controls.js";
+import { element, createSettingsPagination, disposeTips, panelTip } from "../shared/panel_controls.js";
 import { configureNestedModal } from "../shared/modals.js";
 import { initializePasswordForm } from "./password.js";
 import { initializeSecurity } from "./security.js";
@@ -53,7 +53,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const settingsModalInstance = settingsModal
         ? bootstrap.Modal.getOrCreateInstance(settingsModal, { focus: false })
         : null;
-    const loadStatistics = initializeStatistics();
+    const loadStatistics = initializeStatistics(setupTooltips);
     const loadSecurity = initializeSecurity(setupTooltips);
 
     const parameterSettingsLoading = document.getElementById("parameterSettingsLoading");
@@ -354,6 +354,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     };
     const loadFailedNotifications = async () => {
         if (!failedNotificationsList) return;
+        disposeTips(failedNotificationsList);
         setListMessage(failedNotificationsList, "Gönderilemeyen bildirimler yükleniyor...", true);
         if (failedNotificationsPagination) failedNotificationsPagination.replaceChildren();
         selectedFailedNotifications.clear();
@@ -409,7 +410,8 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 const title = document.createElement("strong");
                 title.className = "settings-outbox-title";
                 title.textContent = (item.message || "Telegram bildirimi").split("\n")[0];
-                title.title = item.message || "Telegram bildirimi";
+                title.tabIndex = 0;
+                panelTip(title, item.message || "Telegram bildirimi");
                 const planned = document.createElement("span");
                 planned.className = "settings-outbox-time";
                 planned.textContent = item.intended_at_display || "-";
@@ -423,7 +425,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                 error.type = "button";
                 error.className = "settings-outbox-error";
                 error.setAttribute("aria-expanded", "false");
-                error.setAttribute("title", "Hata detayını aç");
+                panelTip(error, "Hata detayını aç");
                 const errorText = document.createElement("span");
                 errorText.textContent =
                     item.status === "uncertain" ? "Teslimi belirsiz" : item.last_error || "Bilinmeyen hata";
@@ -464,7 +466,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                     detail.hidden = !open;
                     label.classList.toggle("detail-open", open);
                     error.setAttribute("aria-expanded", String(open));
-                    error.title = open ? "Hata detayını kapat" : "Hata detayını aç";
+                    panelTip(error, open ? "Hata detayını kapat" : "Hata detayını aç");
                     errorIcon.className = `bi bi-chevron-${open ? "up" : "down"}`;
                 });
                 label.addEventListener("click", (event) => {
@@ -482,6 +484,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
                     updateFailedNotificationActions();
                 });
             });
+            setupTooltips(failedNotificationsList);
             failedNotificationsPagination?.appendChild(
                 createSettingsPagination(data, async (page) => {
                     currentFailedPage = page;
@@ -509,6 +512,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         failedNotificationKeys = [];
         failedSelectAllCheckbox = null;
         updateFailedNotificationActions();
+        if (failedNotificationsList) disposeTips(failedNotificationsList);
         if (failedNotificationsList) setListMessage(failedNotificationsList, "Bildirimler yükleniyor...");
         if (failedNotificationsPagination) failedNotificationsPagination.replaceChildren();
     });

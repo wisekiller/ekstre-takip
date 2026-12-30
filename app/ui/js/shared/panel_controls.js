@@ -21,6 +21,7 @@ export function icon(name) {
 export function panelTip(element, text) {
     element.dataset.bsToggle = "tooltip";
     element.dataset.bsTitle = text;
+    bootstrap.Tooltip.getInstance(element)?.setContent({ ".tooltip-inner": text });
 }
 
 export function disposeTips(root) {
@@ -134,7 +135,6 @@ export function infoTooltip(button, title) {
 
 export const SETTINGS_PAGE_SIZE = 10;
 export const sortCachedSettingsItems = (items, sortBy, direction) => {
-    // Her iki liste de sunucudan azalan ID sırasıyla geliyor.
     if (sortBy === "id") return direction === "desc" ? items : items.toReversed();
     return items.toSorted((left, right) => {
         let result = 0;
@@ -144,9 +144,7 @@ export const sortCachedSettingsItems = (items, sortBy, direction) => {
             if (Boolean(left.closed_at_sort) !== Boolean(right.closed_at_sort))
                 return left.closed_at_sort ? -1 : 1;
             result = (left.closed_at_sort || "").localeCompare(right.closed_at_sort || "");
-        } else if (sortBy === "created_at")
-            result = (left.created_at_sort || "").localeCompare(right.created_at_sort || "");
-        else if (sortBy === "owner")
+        } else if (sortBy === "owner")
             result = left.owner.localeCompare(right.owner, "tr", { sensitivity: "base" });
         else if (sortBy === "bank")
             result = String(left.bank_name || "").localeCompare(String(right.bank_name || ""), "tr", {
@@ -249,6 +247,8 @@ export const createSettingsPagination = (data, onPage) => {
     return footer;
 };
 
+export const selectionLimit = 50;
+
 export function rowSelection(row, id, selected, updateButtons, label) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -258,6 +258,11 @@ export function rowSelection(row, id, selected, updateButtons, label) {
     checkbox.checked = selected.has(id);
     row.classList.toggle("selected", checkbox.checked);
     checkbox.addEventListener("change", () => {
+        if (checkbox.checked && selected.size >= selectionLimit) {
+            checkbox.checked = false;
+            updateButtons(true);
+            return;
+        }
         checkbox.checked ? selected.add(id) : selected.delete(id);
         row.classList.toggle("selected", checkbox.checked);
         updateButtons();
