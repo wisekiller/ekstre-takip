@@ -57,7 +57,15 @@
     margin-left: auto;
     color: var(--primary);
 }
-.review-bank-picker :is(img, .bi-bank, .bi-bank2) {
+.bank-add-option {
+    border-top: 1px solid var(--border-light);
+    padding-top: 4px;
+    margin-top: 4px;
+}
+.bank-add-option .dropdown-item {
+    color: var(--primary);
+}
+.review-bank-picker :is(img, .bi-bank, .bi-bank2, .bi-plus-lg) {
     width: 24px;
     height: 24px;
     object-fit: contain;

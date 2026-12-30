@@ -1080,11 +1080,6 @@ th.sortable.sort-active .sort-icon {
     color: var(--group-accent);
     font-size: 17px;
 }
-.review-amount-help:not(:empty) {
-    display: block;
-    margin-top: 5px;
-    color: var(--danger-text);
-}
 @media (max-width: 991.98px) {
     .review-modal .modal-dialog {
         max-width: min(800px, calc(100% - 32px));
@@ -1595,6 +1590,10 @@ th.sortable.sort-active .sort-icon {
     font-size: 14px;
     color: var(--text);
 }
+#uploadPicker .upload-file-native:focus-visible + .upload-file-visual {
+    outline: 2px solid var(--field-focus);
+    outline-offset: 2px;
+}
 #uploadPicker .upload-file-picker:is(:hover, .dragging, .has-file) .upload-file-visual {
     border-color: var(--field-focus);
     background-color: var(--hover);
@@ -1972,11 +1971,9 @@ summary:focus-visible,
     background: rgba(37, 99, 235, 0.22);
     color: #bfdbfe;
 }
-.parameter-value {
-    max-width: 48%;
-    color: #bfdbfe;
-    font-size: 13px;
-    font-weight: 700;
+.integration-model {
+    margin-inline-start: auto;
+    font-size: 12px;
     text-align: right;
     overflow-wrap: anywhere;
 }
@@ -3443,14 +3440,14 @@ summary:focus-visible,
     width: calc(100cqi + 2px);
     max-width: none;
 }
-.gmail-password-heading {
+.integration-field-heading {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px;
     margin-bottom: 6px;
 }
-.gmail-password-heading .form-label {
+.integration-field-heading .form-label {
     margin: 0;
 }
 .gmail-password-link {
@@ -3471,6 +3468,18 @@ summary:focus-visible,
 }
 .connection-row [data-save-integration] {
     grid-column: -2;
+    min-height: 0;
+    padding: 7px 12px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+.connection-row [data-save-integration] > .bi {
+    font-size: inherit;
+}
+@container (max-width: 510px) {
+    .connection-row [data-save-integration] {
+        font-size: 11px;
+    }
 }
 @container (width < 31rem) {
     .connection-row {

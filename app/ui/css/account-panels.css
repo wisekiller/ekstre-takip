@@ -802,27 +802,117 @@
 }
 
 /* Kullanıcı yönetimi */
+#managedUserActionsModal {
+    --bs-modal-width: 620px;
+}
+.managed-identity,
+.managed-role-row,
+.managed-permission.form-switch {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.managed-identity {
+    padding-bottom: 16px;
+}
+.managed-identity [data-initials] {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    color: var(--primary);
+    background: var(--hover);
+    font-weight: 600;
+}
 #managedUserActionsName {
-    color: #a9cbea;
     overflow-wrap: anywhere;
 }
-.managed-feature-group {
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
+.managed-identity [data-account-status] {
+    margin-left: auto;
+    color: var(--danger-text);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.managed-identity [data-account-status].active {
+    color: var(--success-text);
+}
+.managed-identity [data-account-status]::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.managed-role-row {
+    padding-block: 16px;
+    border-block: 1px solid var(--border-light);
+    flex-wrap: wrap;
+}
+.managed-role-row .settings-entry-copy {
+    flex: 1 1 220px;
+}
+.managed-role-row .btn-group {
+    flex: 1 0 auto;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--input);
+}
+.managed-role-row .btn-group .btn-check + .btn {
+    flex: 1;
+    border: 0;
+    border-radius: 7px;
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.managed-role-row .btn-group .btn-check:checked + .btn {
+    background: var(--bs-primary);
+    color: white;
+}
+.managed-role-row .btn-check:focus-visible + .btn {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+.managed-role-row .btn-check:not(:checked) + .btn i {
+    display: none;
+}
+.managed-role-row .btn i {
+    margin-right: 4px;
 }
 .managed-feature-group legend {
     float: none;
-    width: auto;
-    padding: 0;
-    margin: 0 0 8px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-secondary);
+    padding: 16px 0 4px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
 }
-.managed-feature-group [data-permission-list] {
-    display: grid;
-    gap: 8px;
+.managed-permission.form-switch {
+    justify-content: space-between;
+    padding: 13px 8px;
+    margin-inline: -8px;
+    cursor: pointer;
+}
+.managed-permission + .managed-permission {
+    border-top: 1px solid var(--border-light);
+}
+.managed-permission .form-check-input {
+    flex: none;
+    float: none;
+    margin: 0;
+    cursor: pointer;
+}
+@media (hover: hover) {
+    .managed-user-controls:enabled .managed-permission:hover,
+    .managed-role-row .btn-check:enabled:not(:checked) + .btn:hover {
+        background: var(--hover);
+    }
 }
 [data-settings-panel="users"] {
     container-type: inline-size;

@@ -386,8 +386,8 @@ document.addEventListener("DOMContentLoaded", () => {
     initializeUpload();
     const telegramChat = initializeTelegramChat();
     initializePrivacy(telegramChat.closeTelegramChat);
-    const telegramPreferences = initializeSettings({ closeTelegramChat: telegramChat.closeTelegramChat, setupTooltips, loadDiskUsage });
-    initializeAccountSettings(telegramPreferences);
+    initializeSettings({ closeTelegramChat: telegramChat.closeTelegramChat, setupTooltips, loadDiskUsage });
+    initializeAccountSettings();
 });
 (() => {
     let lastActivitySent = 0;
@@ -422,6 +422,8 @@ function initializeUpload() {
     const uploadFileName = document.getElementById("uploadFileName");
     const dropZone = picker.querySelector(".upload-file-picker");
     const uploadError = document.getElementById("uploadError");
+    const hint = document.getElementById("uploadFileHint");
+    const emptyHint = hint.textContent;
     const emptyLabel = uploadFileName.textContent;
     const limit = Number(dropZone.dataset.limit);
 
@@ -429,6 +431,7 @@ function initializeUpload() {
         fileInput.value = "";
         submitBtn.disabled = true;
         uploadFileName.textContent = emptyLabel;
+        hint.textContent = emptyHint;
         uploadError.textContent = error;
         uploadError.hidden = !error;
         dropZone.classList.remove("has-file", "dragging");
@@ -451,6 +454,7 @@ function initializeUpload() {
             return;
         }
         uploadFileName.textContent = file.name;
+        hint.textContent = "Dosyayı değiştirmek için tıklayın";
         uploadError.hidden = true;
         uploadError.textContent = "";
         dropZone.classList.add("has-file");

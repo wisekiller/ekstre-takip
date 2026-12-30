@@ -14,8 +14,8 @@
             {% if icon %}<img src="{{ icon }}" width="24" height="24" alt="">{% else %}<i class="bi bi-bank2" aria-hidden="true"></i>{% endif %} {{ name }}
         </button></li>
         {% endfor %}
+        <li class="bank-add-option"><button type="button" class="dropdown-item" data-add-bank><i class="bi bi-plus-lg" aria-hidden="true"></i>Diğer banka ekle</button></li>
     </ul>
-    <div class="invalid-feedback">Banka seçin.</div>
 </div>
 {% endmacro %}
 
@@ -61,7 +61,8 @@
     <div class="review-control{% if not editing %} {{ 'is-missing' if flagged else 'is-complete' }}{% endif %}">
         <input class="form-control review-input{{ ' review-numeric' if kind == 'card' }}" id="{{ id }}" type="text" name="{{ name }}"
                aria-labelledby="{{ id }}-label" autocomplete="off"
-               {% if editing or money %}aria-describedby="{{ id }}-{{ 'error' if editing else 'help' }}{% if payment %} {{ id }}-period{% endif %}"{% endif %}
+               {% if editing %}aria-describedby="{{ id }}-error{% if payment %} {{ id }}-period{% endif %}"
+               {% elif payment %}aria-describedby="{{ id }}-period"{% endif %}
                {% if not payment or value %}required{% endif %}
                {% if not editing %}value="{{ value.split('-')|reverse|join('.') if kind == 'date' else value|replace('.', ',') }}"{% endif %}
                {% if kind == "card" %}inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="0000"
@@ -82,7 +83,7 @@
     </div>
     {% if payment %}<small id="{{ id }}-period" class="text-body-secondary d-block" data-payment-note></small>{% endif %}
     {% if editing %}<small data-field-error id="{{ id }}-error" class="edit-field-error" role="status"></small>
-    {% elif money %}<small id="{{ id }}-help" class="review-amount-help" role="status"></small>{% endif %}
+    {% endif %}
     {% endif %}
 </div>
 {% endmacro %}

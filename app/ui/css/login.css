@@ -193,19 +193,12 @@ body {
 }
 
 /* UYARI KUTULARI */
-.error-alert {
-    background: #450a0a;
-    border: 1px solid #7f1d1d;
-    color: #fca5a5;
-}
-
 .success-alert {
     background: #052e16;
     border: 1px solid #166534;
     color: #86efac;
 }
 
-.error-alert,
 .success-alert {
     padding: 12px 14px;
     font-size: 13px;

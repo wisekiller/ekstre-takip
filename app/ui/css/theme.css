@@ -265,8 +265,6 @@
         .settings-nav-item.active > .bi,
         .settings-sort-option.active .sort-icon,
         .settings-entry-button:hover .settings-entry-chevron,
-        .parameter-value,
-        #managedUserActionsName,
         .source-mark,
         .source-mark:hover
     ) {
@@ -345,11 +343,6 @@
 }
 [data-bs-theme="light"] .review-month > .month-header {
     background: var(--warning-bg);
-}
-[data-bs-theme="light"] .error-alert {
-    background: var(--danger-bg);
-    border-color: var(--danger-border);
-    color: var(--danger-text);
 }
 [data-bs-theme="light"] .success-alert {
     background: var(--success-bg);

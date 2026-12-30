@@ -324,21 +324,7 @@ def _parameter_settings_payload():
         defaults = EDITABLE_PARAMETER_DEFAULTS
         item["value"] = env_values.get(item["key"], defaults[item["key"]])
         item["default"] = defaults[item["key"]]
-    readonly = [
-        {"label": "Model", "value": SETTINGS.gemini_model},
-        {
-            "label": "Zaman dilimi",
-            "value": SETTINGS.timezone_name,
-        },
-        {
-            "label": "Mail sunucusu",
-            "value": f"{SETTINGS.imap_server}:{SETTINGS.imap_port}",
-        },
-    ]
-    return {
-        "editable": editable,
-        "readonly": readonly if current_account.get().role == "admin" else [],
-    }
+    return {"editable": editable}
 
 
 @router.get("/settings/parameters")

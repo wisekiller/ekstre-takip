@@ -10,14 +10,14 @@ class Feature(StrEnum):
 
 FEATURE_LABELS = {
     Feature.MANUAL_PDF: "Manuel PDF yükleme",
-    Feature.MAIL_PDF: "E-postadan PDF alma",
+    Feature.MAIL_PDF: "Gmail’den ekstre alma",
     Feature.TELEGRAM: "Telegram entegrasyonu",
 }
 
 FEATURE_DESCRIPTIONS = {
-    Feature.TELEGRAM: "Telegram hesabını bağlayabilir, mesaj ve bildirim alıp gönderebilir, hatırlatmaları yönetebilir.",
-    Feature.MANUAL_PDF: "Kullanıcı, cihazındaki PDF ekstrelerini panele yükleyebilir.",
-    Feature.MAIL_PDF: "Gmail hesabındaki ekstre ekleri, elle başlatılan veya zamanlanmış taramalarda alınabilir.",
+    Feature.TELEGRAM: "Telegram hesabını bağlayabilir, mesaj gönderebilir ve hatırlatmaları yönetebilir.",
+    Feature.MANUAL_PDF: "Cihazından PDF ekstre yükleyebilir.",
+    Feature.MAIL_PDF: "Ekstreleri elle veya otomatik taramayla alabilir.",
 }
 
 

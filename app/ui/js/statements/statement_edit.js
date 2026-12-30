@@ -78,11 +78,10 @@ export function initializeStatementEditor() {
         source.hidden = !state;
         historyButton.hidden = !editing;
         draft.hidden = !past || !dirty.length;
+        find(".modal-footer").hidden = past && !dirty.length;
         save.hidden = !editing;
         find("[data-cancel]").hidden = past || asking;
         back.hidden = !past && !asking;
-        back.classList.toggle("btn-modal-submit", past);
-        back.classList.toggle("btn-modal-cancel", !past);
         question.hidden = accept.hidden = !asking;
         status("");
         body.scrollTop = 0;

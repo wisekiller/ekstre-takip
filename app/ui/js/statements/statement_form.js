@@ -1,3 +1,4 @@
+import { validateForm } from "../toast.js";
 import { statementHistory } from "./statement_history.js";
 import { initializeReviewDates } from "../shared/date_picker.js";
 import { infoTooltip } from "../shared/panel_controls.js";
@@ -58,14 +59,24 @@ function initializeReviewHistory(form, { updatePayment, hideControls }) {
     const draft = find("[data-draft]");
     const originalTitle = title.textContent;
     const originalDescription = modal.getAttribute("aria-describedby");
-    const initial = Array.from(editor.querySelectorAll("input"), (input) => [input, input.value]);
+    const initial = Array.from(editor.querySelectorAll("input[name]"), (input) => [input, input.value]);
     const info = find("[data-payment-info]");
     const changedFields = () => initial.filter(([input, value]) => input.value !== value).map(([input]) => input.name);
-    const refreshPayment = () => updatePayment(info.dataset.period, changedFields());
-    refreshPayment();
-    form.addEventListener("input", refreshPayment);
-    form.addEventListener("change", refreshPayment);
-    form.addEventListener("reset", () => queueMicrotask(refreshPayment));
+    const save = find('[type="submit"]');
+    const verified = find("[data-verified]");
+    const refreshForm = () => {
+        const fields = changedFields();
+        if (verified) {
+            verified.closest("label").hidden = fields.length > 0;
+            if (fields.length) verified.checked = false;
+        }
+        save.disabled = form.hasAttribute("aria-busy") || (!fields.length && !verified?.checked);
+        updatePayment(info.dataset.period, fields);
+    };
+    refreshForm();
+    form.addEventListener("input", refreshForm);
+    form.addEventListener("change", refreshForm);
+    form.addEventListener("reset", () => queueMicrotask(refreshForm));
     const history = statementHistory(panel, (message, error) => {
         status.hidden = !message;
         status.textContent = message;
@@ -84,6 +95,7 @@ function initializeReviewHistory(form, { updatePayment, hideControls }) {
             button.hidden = visible;
         }
         const count = changedFields().length;
+        find(".modal-footer").hidden = visible && !count;
         draft.hidden = !visible || !count;
         draft.textContent = count + " alan değişti";
     }
@@ -109,10 +121,11 @@ function initializeReviewHistory(form, { updatePayment, hideControls }) {
     modal.addEventListener("hidden.bs.modal", () => {
         if (!panel.hidden) closeHistory();
     });
+    return refreshForm;
 }
 
 function initializeAmount(input, allowCredit) {
-    const help = input.closest(".review-field").querySelector(".review-amount-help");
+    let warned = false;
     const pattern = allowCredit
         ? /^(?:-[0-9]{0,6}|[0-9]{0,9})(?:[.,][0-9]{0,2})?$/
         : /^[0-9]{0,9}(?:[.,][0-9]{0,2})?$/;
@@ -121,25 +134,28 @@ function initializeAmount(input, allowCredit) {
         if (input.value.startsWith("−")) input.value = "-" + input.value.slice(1);
         if (!pattern.test(input.value)) {
             input.value = valid;
-            help.textContent =
-                (allowCredit ? "−999.999,99 TL" : "0 TL") +
-                " ile 999.999.999,99 TL arasında, en fazla iki ondalık basamak girin.";
+            if (!warned) {
+                const minimum = allowCredit ? "−999.999,99 TL" : "0 TL";
+                showSettingsToast(`${minimum} ile 999.999.999,99 TL arasında, en fazla iki ondalık basamak girin.`, "danger");
+                warned = true;
+            }
             return;
         }
         valid = input.value;
-        help.textContent = "";
+        warned = false;
     });
     return () => {
         valid = input.value;
-        help.textContent = "";
+        warned = false;
     };
 }
 
 export function initializeReviewForms() {
     document.querySelectorAll(".review-form").forEach((form) => {
+        form.noValidate = true;
         const controls = statementControls(form);
         const { bank, toggle, reset } = controls.picker;
-        initializeReviewHistory(form, controls);
+        const refreshForm = initializeReviewHistory(form, controls);
         const paid = form.elements.manual_payment;
         const resetDebt = initializeAmount(form.elements.total_debt, true);
         const resetPayment = initializeAmount(paid, false);
@@ -160,7 +176,8 @@ export function initializeReviewForms() {
             form.querySelector(".modal-body").scrollTop = 0;
         });
         form.addEventListener("submit", async (event) => {
-            if (!form.querySelector("[data-history]").hidden) {
+            const submitButton = form.querySelector('button[type="submit"]');
+            if (submitButton.disabled || !form.querySelector("[data-history]").hidden) {
                 event.preventDefault();
                 return;
             }
@@ -169,17 +186,13 @@ export function initializeReviewForms() {
                 toggle.classList.add("is-invalid");
                 toggle.setAttribute("aria-invalid", "true");
                 toggle.focus();
+                showSettingsToast("Banka seçin.", "danger");
                 return;
             }
             controls.validateDates();
-            if (!form.checkValidity()) {
-                event.preventDefault();
-                event.stopPropagation();
-                form.reportValidity();
-                return;
-            }
             event.preventDefault();
-            const submitButton = form.querySelector('button[type="submit"]');
+            if (!validateForm(form)) return;
+            form.setAttribute("aria-busy", "true");
             setButtonLoading(submitButton, true, "Kaydediliyor...");
             try {
                 const data = await apiRequest(
@@ -199,7 +212,9 @@ export function initializeReviewForms() {
             } catch (error) {
                 showSettingsToast(error.message || "Ekstre bilgileri kaydedilemedi.", "danger");
             } finally {
+                form.removeAttribute("aria-busy");
                 setButtonLoading(submitButton, false);
+                refreshForm();
             }
         });
     });
@@ -210,7 +225,7 @@ function initializeBankPicker(container, initial) {
     const bank = picker.querySelector('input[type="hidden"]');
     const toggle = picker.querySelector(".review-bank-toggle");
     const menu = picker.querySelector(".dropdown-menu");
-    const options = menu.querySelectorAll("[data-bank]");
+    const options = () => Array.from(menu.querySelectorAll("[data-bank]"));
     if (initial) {
         toggle.id = initial.id;
         bank.value = initial.selection;
@@ -219,7 +234,7 @@ function initializeBankPicker(container, initial) {
     menu.setAttribute("aria-labelledby", toggle.id);
     toggle.setAttribute("aria-controls", menu.id);
 
-    const start = Array.from(options).find((option) => option.dataset.bank === bank.value);
+    const start = options().find((option) => option.dataset.bank === bank.value);
     function choose(option) {
         bank.value = option?.dataset.bank || "";
         const choice = toggle.querySelector(".review-bank-choice");
@@ -228,7 +243,7 @@ function initializeBankPicker(container, initial) {
         if (initial) toggle.setAttribute("aria-label", "Banka adı, " + choice.textContent.trim());
         toggle.classList.remove("is-invalid");
         toggle.removeAttribute("aria-invalid");
-        for (const button of options) {
+        for (const button of options()) {
             button.classList.toggle("active", button === option);
             button.setAttribute("aria-pressed", String(button === option));
         }
@@ -253,15 +268,16 @@ function initializeBankPicker(container, initial) {
     });
     picker.addEventListener("hidden.bs.dropdown", () => window.removeEventListener("resize", sizeMenu));
     choose(start);
-    for (const option of options) {
-        option.addEventListener("click", () => {
-            choose(option);
-            bank.dispatchEvent(new Event("change", { bubbles: true }));
-            toggle.focus({ preventScroll: true });
-        });
+    function select(option) {
+        if (!option) return;
+        choose(option);
+        bank.dispatchEvent(new Event("change", { bubbles: true }));
+        toggle.focus({ preventScroll: true });
     }
+    menu.addEventListener("click", (event) => select(event.target.closest("[data-bank]")));
+    picker.addEventListener("bank-added", ({ detail }) => select(detail));
     function set(value) {
-        const option = Array.from(options).find((item) => item.dataset.bank === value);
+        const option = options().find((item) => item.dataset.bank === value);
         choose(option);
         if (!option && value) {
             bank.value = value;

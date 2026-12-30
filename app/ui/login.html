@@ -31,9 +31,8 @@
         </header>
 
         {% if error %}
-        <div id="loginError" class="alert alert-danger error-alert d-flex align-items-start" role="alert">
-            <i class="bi bi-exclamation-triangle me-1"></i>{{ error }}
-        </div>
+        <span id="loginError" hidden>{{ error }}</span>
+        <noscript><div class="alert alert-danger" role="alert">{{ error }}</div></noscript>
         {% endif %}
 
         {% if success %}
@@ -55,7 +54,7 @@
                 <label for="password" class="form-label">Şifre</label>
                 <div class="input-group field-group">
                     <span class="input-group-text input-icon field-icon"><i class="bi bi-shield-lock"></i></span>
-                    <input type="password" id="password" name="password" class="form-control" required {% if submitted_username %}autofocus aria-describedby="loginError"{% endif %} autocomplete="current-password" placeholder="Şifrenizi girin">
+                    <input type="password" id="password" name="password" class="form-control" required {% if submitted_username %}autofocus{% endif %} autocomplete="current-password" placeholder="Şifrenizi girin">
                     <button class="btn input-group-text password-toggle" type="button" id="togglePasswordBtn" aria-label="Şifreyi göster" title="Şifreyi göster">
                         <i class="bi bi-eye-slash" id="toggleIcon"></i>
                     </button>

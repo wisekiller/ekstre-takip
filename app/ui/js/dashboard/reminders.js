@@ -193,7 +193,7 @@ export function initializeReminders(modal) {
         title.disabled = confirm;
         get("reminderFields").hidden = confirm;
         get("reminderAction").hidden = !confirm;
-        get("reminderHeading").textContent = ({ new: "Yeni hatırlatma", edit: "Hatırlatmayı düzenle",
+        get("reminderHeading").querySelector("span").textContent = ({ new: "Yeni hatırlatma", edit: "Hatırlatmayı düzenle",
             delete: "Hatırlatmayı sil" })[mode];
         scope.hidden = !item || item.repeat === "once" || isExpired(item);
         submit.querySelector("span").textContent = confirm ? actions[mode] : item?.status === "paused" ? "Kaydet ve etkinleştir" : "Kaydet";

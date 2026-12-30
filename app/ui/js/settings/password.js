@@ -1,8 +1,10 @@
+import { validateForm } from "../toast.js";
 import { apiRequest } from "../api.js";
 import { setButtonLoading, showSettingsToast } from "../shared/feedback.js";
 import { redirectWithFlash } from "../navigation.js";
 
 function initializePasswordPair(form) {
+    form.noValidate = true;
     const [password, repeat] = form.querySelectorAll('[autocomplete="new-password"]');
     const lengthRule = form.querySelector("[data-length-rule]");
     const matchRule = form.querySelector("[data-match-rule]");
@@ -22,14 +24,14 @@ function initializePasswordPair(form) {
             ? `Şifre ${password.minLength}–1024 karakter olmalı ve yalnızca boşluk içermemeli.`
             : "");
         updateRule(matchRule, !!repeat.value, matches);
-        repeat.setCustomValidity(repeat.value && !matches ? "Şifreler birbiriyle eşleşmeli." : "");
+        repeat.setCustomValidity(repeat.value && !matches ? "Şifreler eşleşmiyor." : "");
     }
     password.addEventListener("input", validate);
     repeat.addEventListener("input", validate);
     form.addEventListener("submit", (event) => {
         validate();
-        if (!form.reportValidity()) event.preventDefault();
-    });
+        if (!validateForm(form)) event.preventDefault();
+    }, { capture: true });
     form.addEventListener("reset", () => {
         password.setCustomValidity("");
         repeat.setCustomValidity("");
@@ -115,7 +117,10 @@ export function initializePasswordForm() {
     document
         .querySelectorAll('[data-settings-tab]:not([data-settings-tab="security"])')
         .forEach((el) => el.addEventListener("click", () => toggle(false)));
-    if (document.body.dataset.passwordError === "true") toggle(true);
+    if (document.body.dataset.passwordError === "true") {
+        toggle(true);
+        if (changePasswordForm.dataset.error) showSettingsToast(changePasswordForm.dataset.error, "danger");
+    }
     changePasswordForm.addEventListener("submit", (event) => {
         if (event.defaultPrevented) return;
         event.preventDefault();

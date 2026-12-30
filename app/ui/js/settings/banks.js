@@ -133,6 +133,9 @@ export function initializeBanks() {
     for (const button of form.querySelectorAll("[data-bank-help]")) {
         infoTooltip(button, () => button.dataset.bankHelp);
     }
+    let statementTrigger = null;
+    let createdBank = null;
+    let loadId = 0;
     let banks = [],
         selected = null,
         changed = false,
@@ -365,10 +368,14 @@ export function initializeBanks() {
         controls.forEach((control) => (control.disabled = true));
         try {
             const data = await apiRequest("/settings/banks", { method: "POST", body });
-            changed = true;
             banks = data.banks;
-            search.value = "";
-            directory();
+            if (statementTrigger) {
+                createdBank = banks.find((bank) => bank.key === data.key);
+            } else {
+                changed = true;
+                search.value = "";
+                directory();
+            }
             showSettingsToast(
                 {
                     delete: "Banka silindi.",
@@ -386,29 +393,69 @@ export function initializeBanks() {
             else if (form.hidden) search.focus();
         }
     }
-    open.addEventListener("click", () => modal.show());
-    el.addEventListener("shown.bs.modal", async () => {
+    const addButtons = document.querySelectorAll("[data-add-bank]");
+    for (const button of addButtons) {
+        button.addEventListener("click", () => modal.show(button));
+    }
+    function addToPickers(bank) {
+        for (const button of addButtons) {
+            const item = document.createElement("li");
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "dropdown-item";
+            option.dataset.bank = bank.name;
+            option.setAttribute("aria-pressed", "false");
+            option.append(bankImage(bank.icon), " " + bank.name);
+            item.append(option);
+            const last = button.closest("li");
+            const next = Array.from(last.parentElement.querySelectorAll("[data-bank]"))
+                .find((row) => row.dataset.bank.localeCompare(bank.name, "tr") > 0);
+            (next?.closest("li") || last).before(item);
+            if (button === statementTrigger) {
+                button.closest(".review-bank-picker").dispatchEvent(new CustomEvent("bank-added", { detail: option }));
+            }
+        }
+    }
+    open.addEventListener("click", () => modal.show(open));
+    el.addEventListener("show.bs.modal", ({ relatedTarget }) => {
+        statementTrigger = relatedTarget?.matches("[data-add-bank]") ? relatedTarget : null;
+        get("bankBack").hidden = Boolean(statementTrigger);
         search.value = "";
         banks = [];
         directory();
+        if (statementTrigger) {
+            get("bankDirectory").hidden = true;
+            notify("Bankalar yükleniyor…");
+        }
         list.textContent = "Bankalar yükleniyor…";
         get("newBank").disabled = true;
+    });
+    el.addEventListener("shown.bs.modal", async () => {
+        const request = ++loadId;
+        if (!statementTrigger) search.focus();
         try {
             const data = await apiRequest("/settings/banks");
+            if (request !== loadId) return;
             banks = data.banks;
             sharedBrands = new Set(data.shared_brands.map(token));
-            render();
+            if (statementTrigger) editBank(null);
+            else render();
             get("newBank").disabled = false;
         } catch (error) {
+            if (request !== loadId) return;
             list.textContent = "";
             notify(error.message, true);
         }
     });
     el.addEventListener("hide.bs.modal", (event) => {
         if (busy) event.preventDefault();
+        else loadId++;
     });
     el.addEventListener("hidden.bs.modal", () => {
-        if (changed) {
+        if (statementTrigger) {
+            if (createdBank) addToPickers(createdBank);
+            statementTrigger = createdBank = null;
+        } else if (changed) {
             saveScrollPosition();
             location.reload();
         } else open.focus();
@@ -416,7 +463,7 @@ export function initializeBanks() {
     search.addEventListener("input", render);
     get("newBank").addEventListener("click", () => editBank(null));
     get("bankBack").addEventListener("click", () => directory());
-    get("cancelBank").addEventListener("click", directory);
+    get("cancelBank").addEventListener("click", () => statementTrigger ? modal.hide() : directory());
     const deleteButton = get("deleteBank");
     for (const [panel, trigger] of [
         [dialog, submit],
@@ -426,7 +473,8 @@ export function initializeBanks() {
             if (busy) event.preventDefault();
         });
         panel.addEventListener("hidden.bs.modal", () => {
-            if (form.hidden) search.focus();
+            if (createdBank) modal.hide();
+            else if (form.hidden) search.focus();
             else if (!message.hidden) name.focus();
             else trigger.focus();
         });

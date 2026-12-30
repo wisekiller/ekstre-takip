@@ -287,21 +287,15 @@ export function initializeTelegramChat() {
     for (const [trigger, target] of [["telegramReminders", "notificationsModal"], ["telegramSettings", "settingsModal"]]) {
         get(trigger).onclick = event => {
             const dialog = get(target);
-            if (trigger === "telegramSettings") {
-                telegramPanel.inert = true;
-                dialog.addEventListener("hidden.bs.modal", () => {
-                    if (!opened) return;
-                    telegramPanel.inert = false;
-                    telegramPanel.querySelector("[data-bs-toggle=dropdown]").focus({ preventScroll: true });
-                }, { once: true });
-                bootstrap.Modal.getOrCreateInstance(dialog).show(event.currentTarget);
-                return;
-            }
-            closeTelegramChat();
+            const origin = event.currentTarget;
+            telegramPanel.inert = true;
             dialog.addEventListener("hidden.bs.modal", () => {
-                if (!telegramToggle.hidden && !document.documentElement.hasAttribute("data-private")) toggleChat(true);
+                if (!opened) return;
+                telegramPanel.inert = false;
+                const focus = origin.offsetWidth ? origin : telegramPanel.querySelector("[data-bs-toggle=dropdown]");
+                focus.focus({ preventScroll: true });
             }, { once: true });
-            bootstrap.Modal.getOrCreateInstance(dialog).show(event.currentTarget);
+            bootstrap.Modal.getOrCreateInstance(dialog).show(origin);
         };
     }
     window.setInterval(() => { if (opened) loadTelegramMessages(); }, 5000);

@@ -3,7 +3,7 @@ import { apiRequest } from "../api.js";
 import { setButtonLoading, showSettingsToast } from "../shared/feedback.js";
 import { registerDraft } from "./drafts.js";
 
-export function initializeAccountSettings(preferences) {
+export function initializeAccountSettings() {
     const integrationForm = document.getElementById("personalIntegrationsForm");
     const getData = (url) => apiRequest(url, { method: "GET" });
     const postData = (url, data) =>
@@ -30,6 +30,8 @@ export function initializeAccountSettings(preferences) {
     const gmailError = document.getElementById("gmailAddressError");
     const telegramSwitch = document.getElementById("telegramEnabled");
     const telegramEditor = document.getElementById("telegramEditor");
+    const preferences = document.getElementById("telegramPreferences");
+    const reminderDays = document.getElementById("reminderDays");
     const chatId = document.getElementById("integration-telegram_chat_id");
     const botKey = document.getElementById("integration-telegram_bot_token");
     const mailFolder = document.getElementById("integration-mail_folder");
@@ -172,7 +174,7 @@ export function initializeAccountSettings(preferences) {
             return;
         }
         if (telegramSwitch) {
-            telegramEditor.hidden = !telegramSwitch.checked;
+            preferences.hidden = telegramEditor.hidden = !telegramSwitch.checked;
             chatId.required = telegramSwitch.checked;
             botKey.required = telegramSwitch.checked && needsSecret(botKey);
         }
@@ -188,8 +190,7 @@ export function initializeAccountSettings(preferences) {
         for (const [service, item] of checks) {
             const active = !item.toggle || item.toggle.checked;
             item.button.hidden = item.status.hidden = !active;
-            const changed = Object.keys(changes).some(key => belongs(service, key)) ||
-                (service === "telegram" && active && preferences.dirty());
+            const changed = Object.keys(changes).some(key => belongs(service, key));
             item.save.disabled = saving || !changed || !isValid(service, changes);
         }
     }
@@ -207,6 +208,38 @@ export function initializeAccountSettings(preferences) {
     }
 
     let snapshot;
+
+    function displayDays(days) {
+        if (!reminderDays || !Array.isArray(days)) return;
+        snapshot.values.telegram_reminder_days = days;
+        for (const input of reminderDays.querySelectorAll("input")) {
+            input.checked = days.includes(Number(input.value));
+        }
+    }
+
+    reminderDays?.addEventListener("change", async () => {
+        if (!saved || saving) return;
+        const days = Array.from(reminderDays.querySelectorAll("input:checked"), input => Number(input.value));
+        const active = document.activeElement;
+        saving = reminderDays.disabled = true;
+        updateIntegrationActions();
+        try {
+            const data = await postData("/settings/integrations", { telegram_reminder_days: days });
+            displayDays(data.values.telegram_reminder_days);
+            document.dispatchEvent(new CustomEvent("integrations:updated", { detail: data }));
+            showSettingsToast(days.length ? "Ödeme hatırlatmaları güncellendi." : "Ödeme hatırlatmaları kapatıldı.");
+        } catch (error) {
+            displayDays(snapshot.values.telegram_reminder_days);
+            showError(error);
+        } finally {
+            saving = reminderDays.disabled = false;
+            if (reminderDays.contains(active) && document.activeElement === document.body) {
+                active.focus({ preventScroll: true });
+            }
+            updateIntegrationActions();
+        }
+    });
+
     function renderIntegrations(data, service = null) {
         if (!service) {
             snapshot = data;
@@ -242,8 +275,7 @@ export function initializeAccountSettings(preferences) {
         }
         if (telegramSwitch && belongs(service, "telegram_enabled")) {
             telegramSwitch.checked = data.values.telegram_enabled;
-            snapshot.values.telegram_reminder_days = data.values.telegram_reminder_days;
-            preferences.accept(data.values.telegram_reminder_days);
+            displayDays(data.values.telegram_reminder_days);
         }
         for (const [name, value] of Object.entries(readSettings().values)) {
             if (belongs(service, name)) saved[name] = data.values[name] ?? value;
@@ -344,13 +376,10 @@ export function initializeAccountSettings(preferences) {
         if (!saved) return [];
         const labels = { mail_enabled: "Gmail entegrasyonu", telegram_enabled: "Telegram entegrasyonu" };
         const fields = Object.keys(pendingChanges());
-        const changes = fields.map(key => labels[key] || integrationForm.elements[key].labels[0].textContent.trim());
-        if (telegramSwitch?.checked) changes.push(...preferences.changes());
-        return changes;
+        return fields.map(key => labels[key] || integrationForm.elements[key].labels[0].textContent.trim());
     }
     const dirty = () => changedFields().length > 0;
     registerDraft("integrations", { dirty, changes: changedFields, save: saveSettings, discard() {
-        preferences.discard();
         for (const item of checks.values()) item.reset();
         renderIntegrations(snapshot);
     } });
@@ -413,7 +442,7 @@ export function initializeAccountSettings(preferences) {
     }
     integrationForm.addEventListener("submit", event => event.preventDefault());
     integrationForm.addEventListener("keydown", event => {
-        if (event.key !== "Enter" || event.isComposing || !event.target.matches("input:not([readonly])")) return;
+        if (event.key !== "Enter" || event.isComposing || reminderDays?.contains(event.target) || !event.target.matches("input:not([readonly])")) return;
         event.preventDefault();
         event.target.closest(".settings-option-row")?.querySelector("[data-save-integration]")?.click();
     });
@@ -422,8 +451,7 @@ export function initializeAccountSettings(preferences) {
         if (saving || !saved) return false;
         const save = checks.get(service)?.save;
         const payload = pendingChanges(service);
-        const saveDays = belongs(service, "telegram_enabled") && telegramSwitch?.checked && preferences.dirty();
-        if (!Object.keys(payload).length && !saveDays) return false;
+        if (!Object.keys(payload).length) return false;
         for (const key of checks.keys()) {
             if (service && key !== service) continue;
             if (!isValid(key, payload)) {
@@ -439,15 +467,13 @@ export function initializeAccountSettings(preferences) {
                 payload.mail_folder = mailFolder.value;
             }
             if (Object.keys(payload).some(key => belongs("mail", key))) payload.mail_revision = snapshot.mail_revision;
-            if (saveDays) payload.telegram_reminder_days = preferences.days();
             const data = await postData("/settings/integrations", payload);
             renderIntegrations(data, service);
             document.dispatchEvent(new CustomEvent("integrations:updated", { detail: data }));
             for (const [key, item] of checks) {
                 if (Object.keys(payload).some(field => belongs(key, field))) item.check();
             }
-            showSettingsToast(saveDays ? "Telegram ayarları kaydedildi." : "Entegrasyon ayarları kaydedildi.");
-            if (belongs(service, "telegram_enabled") && !telegramSwitch?.checked) preferences.discard();
+            showSettingsToast("Entegrasyon ayarları kaydedildi.");
             return true;
         } catch (error) {
             showError(error);

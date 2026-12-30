@@ -1,12 +1,17 @@
-import { showToast } from "./toast.js";
+import { showToast, validateForm } from "./toast.js";
 import { APP_FLASH_STORAGE_KEY as flashStorageKey } from "./navigation.js";
 
 const $ = (id) => document.getElementById(id);
 
+const loginForm = $("loginForm");
+loginForm.noValidate = true;
+const error = $("loginError")?.textContent.trim();
+if (error) showToast("login", error, "danger");
+
 try {
     const flash = JSON.parse(sessionStorage.getItem(flashStorageKey) || "null");
     sessionStorage.removeItem(flashStorageKey);
-    if (flash?.message) showToast("login", flash.message, flash.type);
+    if (!error && flash?.message) showToast("login", flash.message, flash.type);
 } catch {
     sessionStorage.removeItem(flashStorageKey);
 }
@@ -22,7 +27,11 @@ $("togglePasswordBtn").addEventListener("click", () => {
     $("togglePasswordBtn").title = label;
 });
 
-$("loginForm").addEventListener("submit", function () {
+loginForm.addEventListener("submit", (event) => {
+    if (!validateForm(loginForm, "login")) {
+        event.preventDefault();
+        return;
+    }
     const submitBtn = $("submitBtn");
     const icon = submitBtn.querySelector(".btn-icon");
     const text = submitBtn.querySelector(".btn-text");

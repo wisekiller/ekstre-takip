@@ -9,15 +9,22 @@ export function initializeManagedUsers({ getData, postData, showError }) {
     const userList = document.getElementById("managedUsersList");
     const userActionsTemplate = document.getElementById("managedUserActionsTemplate");
     const userActionsModal = document.getElementById("managedUserActionsModal");
-    const userActionsPanelTemplate = document.getElementById("managedUserActionsPanelTemplate");
 
     function openUserActions(user, features, trigger, syncRow) {
-        const panel = userActionsPanelTemplate.content.firstElementChild.cloneNode(true);
+        const dialog = bootstrap.Modal.getOrCreateInstance(userActionsModal, { focus: false });
+        const panel = userActionsModal.querySelector(".managed-user-controls");
+        const actions = userActionsModal.querySelector("[data-actions]");
+        const prompt = userActionsModal.querySelector("[data-confirmation]");
+        const back = prompt.querySelector("[data-back]");
+        const proceed = prompt.querySelector("[data-proceed]");
+        const saveUser = actions.querySelector("[data-save-user]");
+        const regular = panel.querySelector("#managedUserRegular");
         const admin = panel.querySelector("#managedUserAdmin");
         const list = panel.querySelector("[data-permission-list]");
+        list.replaceChildren();
         const inputs = features.map((feature) => {
             const label = document.createElement("label");
-            label.className = "form-check field-choice";
+            label.className = "form-switch managed-permission";
             const copy = document.createElement("span");
             copy.className = "settings-entry-copy";
             const title = document.createElement("strong");
@@ -30,16 +37,17 @@ export function initializeManagedUsers({ getData, postData, showError }) {
             const input = document.createElement("input");
             input.className = "form-check-input";
             input.type = "checkbox";
+            input.setAttribute("role", "switch");
             input.value = feature.key;
             input.setAttribute("aria-labelledby", title.id);
             input.setAttribute("aria-describedby", description.id);
-            label.append(input, copy);
+            label.append(copy, input);
             list.append(label);
             return input;
         });
-        const saveUser = panel.querySelector("[data-save-user]");
         const syncChoices = () => {
             admin.checked = user.role === "admin";
+            regular.checked = !admin.checked;
             inputs.forEach((input) => {
                 input.checked = !user.disabled_features.includes(input.value);
             });
@@ -59,13 +67,40 @@ export function initializeManagedUsers({ getData, postData, showError }) {
         const updateSave = () => {
             saveUser.disabled = !Object.keys(changedChoices()).length;
         };
-        const waitForSave = (event) => event.preventDefault();
-        panel.addEventListener("change", updateSave);
-        saveUser.addEventListener("click", async () => {
-            if (saveUser.disabled) return;
+        function showPrompt(action) {
+            const promote = action === "promote";
+            panel.disabled = actions.hidden = true;
+            prompt.hidden = false;
+            prompt.querySelector("p").textContent = promote
+                ? `“${user.username}” kullanıcısına yönetici yetkisi vermek istiyor musunuz?`
+                : "Kaydedilmemiş değişiklikler var. Kaydetmeden çıkmak istiyor musunuz?";
+            proceed.className = promote ? "btn btn-modal-submit" : "btn btn-modal-danger";
+            proceed.textContent = promote ? "Yönetici yap" : "Kaydetmeden çık";
+            proceed.onclick = () => {
+                closePrompt();
+                if (promote) saveChanges();
+                else {
+                    syncChoices();
+                    updateSave();
+                    dialog.hide();
+                }
+            };
+            back.focus();
+        }
+        function closePrompt() {
+            prompt.hidden = true;
+            panel.disabled = actions.hidden = false;
+            saveUser.focus();
+        }
+        function guardClose(event) {
+            if (!panel.disabled && saveUser.disabled) return;
+            event.preventDefault();
+            if (!prompt.hidden) closePrompt();
+            else if (!panel.disabled) showPrompt("discard");
+        }
+        async function saveChanges() {
             const changes = changedChoices();
             panel.disabled = true;
-            userActionsModal.addEventListener("hide.bs.modal", waitForSave);
             setButtonLoading(saveUser, true, "Kaydediliyor...");
             try {
                 Object.assign(user, await postData(`/settings/users/${user.id}/permissions`, changes));
@@ -75,17 +110,34 @@ export function initializeManagedUsers({ getData, postData, showError }) {
             } catch (error) {
                 showError(error);
             } finally {
-                userActionsModal.removeEventListener("hide.bs.modal", waitForSave);
                 panel.disabled = false;
                 setButtonLoading(saveUser, false);
                 updateSave();
-                (saveUser.disabled ? admin : saveUser).focus();
+                (saveUser.disabled ? panel.querySelector("input:checked") : saveUser).focus();
             }
-        });
+        }
+
+        panel.onchange = updateSave;
+        back.onclick = closePrompt;
+        saveUser.onclick = () => {
+            if (admin.checked && user.role !== "admin") showPrompt("promote");
+            else saveChanges();
+        };
+        userActionsModal.addEventListener("hide.bs.modal", guardClose);
+        userActionsModal.addEventListener("hidden.bs.modal", () => {
+            userActionsModal.removeEventListener("hide.bs.modal", guardClose);
+        }, { once: true });
+
         syncChoices();
+        updateSave();
         document.getElementById("managedUserActionsName").textContent = user.username;
-        document.getElementById("managedUserActionsBody").replaceChildren(panel);
-        bootstrap.Modal.getOrCreateInstance(userActionsModal, { focus: false }).show(trigger);
+        userActionsModal.querySelector("[data-initials]").textContent =
+            user.username.slice(0, 2).toLocaleUpperCase("tr-TR");
+        const status = userActionsModal.querySelector("[data-account-status]");
+        status.textContent = user.active ? "Aktif" : "Pasif";
+        status.classList.toggle("active", user.active);
+        userActionsModal.querySelector(".modal-body").scrollTop = 0;
+        dialog.show(trigger);
     }
 
     const addUser = document.getElementById("addManagedUser");
@@ -188,7 +240,6 @@ export function initializeManagedUsers({ getData, postData, showError }) {
     const resetModal = bootstrap.Modal.getOrCreateInstance(resetElement);
     const resetForm = document.getElementById("resetUserForm");
     const resetButton = resetForm.querySelector('[type="submit"]');
-    const resetError = resetForm.querySelector('[role="alert"]');
     let resetTarget;
     resetElement.addEventListener("shown.bs.modal", () => resetForm.elements.password.focus());
     resetElement.addEventListener("hide.bs.modal", (event) => {
@@ -196,18 +247,18 @@ export function initializeManagedUsers({ getData, postData, showError }) {
     });
     resetElement.addEventListener("hidden.bs.modal", () => {
         resetForm.reset();
-        resetError.textContent = "";
         resetTarget?.trigger.focus();
         resetTarget = null;
     });
     resetForm.addEventListener("submit", async (event) => {
+        if (event.defaultPrevented) return;
         event.preventDefault();
-        if (!resetTarget || resetButton.disabled || !resetForm.reportValidity()) return;
+        if (!resetTarget || resetButton.disabled) return;
         setButtonLoading(resetButton, true, "Sıfırlanıyor…");
         try {
             await postData(`/settings/users/${resetTarget.id}/password`, Object.fromEntries(new FormData(resetForm)));
         } catch (error) {
-            resetError.textContent = error.message;
+            showError(error);
             return;
         } finally {
             setButtonLoading(resetButton, false);

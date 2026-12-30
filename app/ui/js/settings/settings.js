@@ -9,7 +9,6 @@ import { apiRequest } from "../api.js";
 import {
     setButtonLoading,
     setListMessage,
-    showAppFeedback,
     showSettingsToast,
 } from "../shared/feedback.js";
 import { APP_FLASH_STORAGE_KEY } from "../navigation.js";
@@ -81,12 +80,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const confirmFailedNotificationDeleteBtn = document.getElementById("confirmFailedNotificationDeleteBtn");
     const settingsTabs = Array.from(document.querySelectorAll("[data-settings-tab]"));
     const settingsPanels = Array.from(document.querySelectorAll("[data-settings-panel]"));
-    const reminders = document.getElementById("reminderDays");
-    const days = () =>
-        Array.from(reminders?.querySelectorAll("input:checked") || [], (input) => Number(input.value));
-    let savedDays = days();
-    const telegramDirty = () => Boolean(reminders) && String(days()) !== String(savedDays);
-    const telegramChanges = () => telegramDirty() ? ["Ödeme hatırlatma günleri"] : [];
     let parameterSettingsLoaded = false;
     let savedParameterValues = {};
     let parameterSnapshot;
@@ -163,20 +156,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
             input.addEventListener("change", updateParameterSaveButton);
             appendDefaultNote(controlWrap, item.default);
             row.append(copy, controlWrap);
-            editableParameterList.appendChild(row);
-        });
-        (data.readonly || []).forEach((item) => {
-            const row = document.createElement("div");
-            row.className = "parameter-row readonly";
-            const copy = document.createElement("span");
-            copy.className = "parameter-copy";
-            const title = document.createElement("strong");
-            title.textContent = item.label;
-            copy.append(title);
-            const value = document.createElement("span");
-            value.className = "parameter-value";
-            value.textContent = item.value;
-            row.append(copy, value);
             editableParameterList.appendChild(row);
         });
         updateParameterSaveButton();
@@ -272,14 +251,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         }, { once: true });
     });
     applyFeatures(features);
-    const resetTelegram = () => {
-        if (!reminders) return;
-        reminders
-            .querySelectorAll("input")
-            .forEach((input) => (input.checked = savedDays.includes(Number(input.value))));
-    };
     settingsModal?.addEventListener("show.bs.modal", (event) => {
-        resetTelegram();
         if (
             event.relatedTarget?.id === "telegramSettings" ||
             geminiSetup?.contains(event.relatedTarget) ||
@@ -611,12 +583,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         !document.documentElement.hasAttribute("data-private")
     )
         settingsModalInstance?.show();
-    function accept(selected) {
-        if (!Array.isArray(selected)) return;
-        savedDays = selected;
-        resetTelegram();
-    }
     initializeVersionPanel(settingsModal);
     initializePasswordForm();
-    return { dirty: telegramDirty, changes: telegramChanges, days, accept, discard: resetTelegram };
 }

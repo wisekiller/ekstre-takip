@@ -112,10 +112,10 @@
                                 <div id="loginEvents" aria-live="polite"></div>
                                 <nav class="security-pages" aria-label="Giriş hareketleri sayfaları" hidden></nav>
                             </div>
-                            <form hidden action="/change-password" method="post" id="changePasswordForm">
+                            <form hidden action="/change-password" method="post" id="changePasswordForm"
+                                  {% if password_error %}data-error="{% if password_error == 1 %}Yeni şifreler aynı olmalı ve en az {{ settings.min_password_length }} karakter içermeli.{% else %}Mevcut şifre hatalı.{% endif %}"{% endif %}>
                                 <div class="settings-section-content">
                                     <input type="hidden" name="csrf_token" value="{{ password_csrf_token }}">
-                                    {% if password_error %}<div class="alert alert-danger mb-3" role="alert"><i class="bi bi-exclamation-circle me-2"></i>{% if password_error == 1 %}Yeni şifreler aynı olmalı ve en az {{ settings.min_password_length }} karakter içermeli.{% else %}Mevcut şifre hatalı.{% endif %}</div>{% endif %}
                                     <div class="mb-3"><label class="form-label" for="currentPassword">Mevcut Şifre</label><div class="field-group"><span class="field-icon"><i class="bi bi-key"></i></span><input class="form-control" type="password" id="currentPassword" aria-keyshortcuts="Alt+V" name="current_password" required autocomplete="current-password" placeholder="••••••••"><button class="password-toggle" type="button" tabindex="-1" data-password-target="currentPassword" title="Şifreyi Göster/Gizle"><i class="bi bi-eye-slash"></i></button></div></div>
                                     {{ password_pair("newPassword", "confirmPassword", "new_password", "confirm_password", "Yeni Şifre") }}
                                 </div>
@@ -185,7 +185,6 @@
                 <div class="modal-body">
                     <p class="small"><strong id="resetUsername"></strong> kullanıcısının tüm oturumları kapatılacak. Ekstreler ve ayarlar korunacak.</p>
                     {{ password_pair("resetPassword", "resetConfirm", "password", "confirmation", "Yeni şifre") }}
-                    <div class="small text-danger mt-2" role="alert"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
@@ -204,31 +203,48 @@
             </div>
         </div></div>
     </div>
-    <div class="modal fade settings-submodal" id="managedUserActionsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal fade settings-submodal" id="managedUserActionsModal" tabindex="-1" aria-labelledby="managedUserActionsTitle" aria-describedby="managedUserActionsName" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <div><h2 class="modal-title fs-6"><i class="bi bi-person-gear me-2" aria-hidden="true"></i>Kullanıcı işlemleri</h2><p id="managedUserActionsName" class="small mb-0"></p></div>
+                    <h2 class="modal-title fs-6" id="managedUserActionsTitle"><i class="bi bi-person-gear me-2" aria-hidden="true"></i>Kullanıcı işlemleri</h2>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
-                <div class="modal-body" id="managedUserActionsBody"></div>
+                <div class="modal-body">
+                    <div class="managed-identity">
+                        <span data-initials aria-hidden="true"></span>
+                        <strong id="managedUserActionsName"></strong>
+                        <span data-account-status></span>
+                    </div>
+                    <fieldset class="managed-user-controls">
+                        <legend class="visually-hidden">Kullanıcı rolü ve izinleri</legend>
+                        <div class="managed-role-row">
+                            <span class="settings-entry-copy"><strong id="managedRoleLabel">Hesap rolü</strong><small id="managedRoleDescription">Yönetici, kullanıcıları ve ortak ayarları yönetebilir.</small></span>
+                            <div class="btn-group" role="radiogroup" aria-labelledby="managedRoleLabel" aria-describedby="managedRoleDescription">
+                                {% for id, label in [('managedUserRegular', 'Kullanıcı'), ('managedUserAdmin', 'Yönetici')] %}
+                                <input type="radio" class="btn-check" name="managedRole" id="{{ id }}">
+                                <label class="btn" for="{{ id }}"><i class="bi bi-check2" aria-hidden="true"></i>{{ label }}</label>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <fieldset class="managed-feature-group">
+                            <legend>Özellik izinleri</legend>
+                            <div data-permission-list></div>
+                        </fieldset>
+                    </fieldset>
+                </div>
+                <div class="modal-footer" data-actions>
+                    <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
+                    <button type="button" class="btn btn-modal-submit" data-save-user disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button>
+                </div>
+                <div class="modal-footer" data-confirmation hidden>
+                    <p class="w-100 small" role="alert"></p>
+                    <button type="button" class="btn btn-modal-cancel" data-back>Geri dön</button>
+                    <button type="button" class="btn" data-proceed></button>
+                </div>
             </div>
         </div>
     </div>
-    <template id="managedUserActionsPanelTemplate">
-        <fieldset class="managed-user-controls">
-            <legend class="visually-hidden">Kullanıcı rolü ve izinleri</legend>
-            <label class="form-check field-choice">
-                <input class="form-check-input" type="checkbox" id="managedUserAdmin" aria-labelledby="managedRoleLabel" aria-describedby="managedRoleDescription">
-                <span class="settings-entry-copy"><strong id="managedRoleLabel">Yönetici yetkisi</strong><small id="managedRoleDescription">Kullanıcı hesaplarını, erişim izinlerini ve ortak uygulama ayarlarını yönetebilir.</small></span>
-            </label>
-            <fieldset class="managed-feature-group">
-                <legend>Özellik izinleri</legend>
-                <div data-permission-list></div>
-            </fieldset>
-            <div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-modal-submit" data-save-user disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
-        </fieldset>
-    </template>
     {% endif %}
     <div class="modal fade settings-confirm-modal" id="passwordApproval" aria-labelledby="passwordApprovalTitle" aria-describedby="passwordApprovalHelp" tabindex="-1" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered"><div class="modal-content">

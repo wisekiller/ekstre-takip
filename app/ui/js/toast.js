@@ -1,3 +1,32 @@
+// Form doğrulamasını koru, tarayıcının açılır uyarısı yerine ilk hatayı bildir.
+export function validateForm(form, scope = "settings") {
+    const field = form.querySelector("input:invalid, select:invalid, textarea:invalid");
+    if (!field) return true;
+    const label = field.labels?.[0]?.textContent.trim() ||
+        document.getElementById(field.getAttribute("aria-labelledby"))?.textContent.trim();
+    let message = field.validationMessage;
+    if (!field.validity.customError) {
+        if (field.name === "username") message = "Kullanıcı adınızı girin.";
+        else if (field.autocomplete === "current-password") message = "Şifrenizi girin.";
+        else if (field.name === "card_last_4") message = "Kartın son 4 hanesini girin.";
+        else if (field.validity.valueMissing) message = label ? `${label} alanını doldurun.` : "Bu alanı doldurun.";
+        else if (field.validity.patternMismatch) message = `${label} için geçerli bir değer girin.`;
+    }
+    if (!field.hasAttribute("aria-invalid")) {
+        field.setAttribute("aria-invalid", "true");
+        const clear = () => {
+            field.removeAttribute("aria-invalid");
+            field.removeEventListener("input", clear);
+            form.removeEventListener("reset", clear);
+        };
+        field.addEventListener("input", clear);
+        form.addEventListener("reset", clear);
+    }
+    field.focus();
+    showToast(scope, message, "danger");
+    return false;
+}
+
 export function showToast(scope, message, type = "success", container = document.getElementById(scope + "ToastContainer")) {
     if (!container) return;
     const login = scope === "login";

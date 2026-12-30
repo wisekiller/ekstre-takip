@@ -17,6 +17,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
             <div class="modal-body">
+                <button type="button" class="btn btn-link p-0 mb-3" data-back hidden><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kontrole dön</button>
                 <div class="review-source-bar">
                     <i class="bi {{ 'bi-envelope' if item.is_mail_document else 'bi-file-earmark-pdf' }}" aria-hidden="true"></i>
                     <span class="review-filename">{{ item.file_name }}</span>
@@ -48,6 +49,12 @@
                         <span>{{ issues|join(', ')|replace("Tarih sıralaması", item.review_date_message) }}</span>
                         {% endif %}
                     </div>
+                    {% if not attention|rejectattr("kind", "equalto", "payment")|rejectattr("value")|list %}
+                    <label class="form-check small mb-3">
+                        <input type="checkbox" class="form-check-input" data-verified>
+                        Bilgileri kontrol ettim, düzeltme gerekmiyor.
+                    </label>
+                    {% endif %}
                     <div class="review-groups">
                         {% for flagged, fields, heading in [(true, attention, 'Kontrol bekleyenler'), (false, read, 'Ekstreden okunanlar')] if fields %}
                         <section class="review-group {{ 'review-pending' if flagged else 'review-read' }}" aria-labelledby="group-{{ loop.index }}-{{ item.id }}">
@@ -74,9 +81,8 @@
                     {% if item.history_count %}<span class="edit-count">{{ item.history_count }}</span>{% endif %}
                 </button>
                 <span data-draft class="me-auto" hidden></span>
-                <button type="button" class="btn btn-modal-submit" data-back hidden><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Kontrole dön</button>
                 <button type="button" class="btn btn-modal-cancel" data-bs-dismiss="modal">Vazgeç</button>
-                <button type="submit" class="btn btn-modal-submit"><i class="bi bi-check2 me-1" aria-hidden="true"></i>{{ "Onayla ve Kaydet" if item.credit_warning else "Kaydet" }}</button>
+                <button type="submit" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>{{ "Onayla ve Kaydet" if item.credit_warning else "Kaydet" }}</button>
             </div>
         </form>
     </div>
