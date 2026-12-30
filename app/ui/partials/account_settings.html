@@ -9,7 +9,7 @@
     <button type="button" class="integration-help" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-title="{{ help }}" aria-label="{{ help }}"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
     {% endif %}
     {% if name == "email_password" %}<a class="gmail-password-link" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">Google’da uygulama şifresi oluştur <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a></div>{% endif %}
-    {% if name == "gemini_api_key" %}<span class="integration-model text-body-secondary">{{ settings.gemini_model }}</span></div>{% endif %}
+    {% if name == "gemini_api_key" %}<span class="integration-model text-body-secondary">Model : {{ settings.gemini_model }}</span></div>{% endif %}
     <div class="field-group{% if name == "mail_folder" %} dropdown filter-menu year-filter-wrap{% endif %}">
         <span class="field-icon" aria-hidden="true"><i class="bi {{ icon }}"></i></span>
         <input class="form-control" id="integration-{{ name }}" name="{{ name }}" type="{{ kind }}"{% if name == "email_user" %} inputmode="email" placeholder="ornek@gmail.com" aria-describedby="gmailAddressError"{% elif name == "mail_folder" %} data-bs-toggle="dropdown" data-bs-reference="parent" aria-expanded="false" aria-controls="mailFolders" readonly aria-haspopup="true" placeholder="Klasör seçin"{% endif %} autocomplete="off">

@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from sqlmodel import func, select
+from sqlmodel import select
 
 from app.core import log_store
 from app.core.account_scope import current_account, feature_allowed
@@ -13,8 +13,7 @@ from app.core.permissions import Feature
 from app.core.system_log import LEVELS, MODULES
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
 from app.notifications.history import (
-    notification_page,
-    scan_history_items,
+    timeline_page,
     unread_notification_total,
 )
 from app.notifications.messages import REMINDER_DAYS, reminder_days
@@ -235,36 +234,21 @@ def disk_usage(_: Annotated[None, Depends(require_admin)]):
     return summary
 
 
-@router.get("/scan-history")
-def scan_history_page(offset: int = 0, limit: int = 10, *, _: PageLogin):
+def _load_timeline(offset: int, limit: int, *, inbox: bool):
     if offset < 0 or not 1 <= limit <= 10:
         raise HTTPException(status_code=400, detail="Geçersiz başlangıç değeri.")
     with Session(engine) as session:
-        total = session.exec(select(func.count()).select_from(ScanHistory)).one()
-        offset = min(offset, max(0, (total - 1) // limit * limit))
-        records = session.exec(
-            select(ScanHistory)
-            .order_by(ScanHistory.scanned_at.desc(), ScanHistory.id.desc())
-            .offset(offset)
-            .limit(limit)
-        ).all()
-        return {
-            "items": scan_history_items(session, records),
-            "total": total,
-            "offset": offset,
-            "limit": limit,
-            "today": datetime.now(SETTINGS.timezone).date().isoformat(),
-            "has_more": offset + len(records) < total,
-        }
+        return timeline_page(session, offset, limit, inbox=inbox)
+
+
+@router.get("/scan-history")
+def scan_history_page(offset: int = 0, limit: int = 10, *, _: PageLogin):
+    return _load_timeline(offset, limit, inbox=False)
 
 
 @router.get("/notifications")
-def notifications_page(offset: int = 0, *, _: PageLogin):
-    if offset < 0 or offset > 10000:
-        raise HTTPException(status_code=400, detail="Geçersiz başlangıç değeri.")
-    with Session(engine) as session:
-        page, has_more = notification_page(session, offset=offset)
-    return {"items": page, "has_more": has_more}
+def notifications_page(offset: int = 0, limit: int = 10, *, _: PageLogin):
+    return _load_timeline(offset, limit, inbox=True)
 
 
 @router.get("/notifications/unread-count")

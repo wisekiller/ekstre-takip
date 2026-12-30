@@ -138,6 +138,7 @@
 }
 .month-payment-badge strong {
     color: var(--success-text);
+    white-space: nowrap;
 }
 .month-payment-badge[data-bs-toggle] {
     cursor: help;

@@ -178,7 +178,7 @@
     color: var(--header-logo-ink);
 }
 [data-bs-theme="light"]
-    :is(.text-warning, .notification-review-label, .scan-review-label, .settings-outbox-attempts) {
+    :is(.text-warning, .scan-review-label, .settings-outbox-attempts) {
     color: var(--warning-text) !important;
 }
 [data-bs-theme="light"]
@@ -189,7 +189,6 @@
         .settings-outbox-time.failed,
         .app-inline-alert,
         .password-rule-item.invalid,
-        .notification-statement.needs-review > span:first-child,
         .result-needs-review .scan-item-title
     ) {
     color: var(--danger-text) !important;
@@ -288,15 +287,6 @@
 }
 [data-bs-theme="light"] th.sortable.sort-active {
     color: var(--primary) !important;
-}
-[data-bs-theme="light"]
-    :is(
-        #notificationsModal .scan-list-item,
-        #notificationsModal .scan-item-title,
-        #notificationsModal .scan-item-meta,
-        .notification-statement-list
-    ) {
-    color: var(--text) !important;
 }
 [data-bs-theme="light"] .app-tooltip {
     --bs-tooltip-bg: var(--card);
@@ -421,6 +411,13 @@
     line-height: 1.45;
     text-align: left;
     white-space: pre-line;
+}
+.app-tooltip.month-payment-tooltip .tooltip-inner {
+    white-space: normal;
+    max-height: min(340px, 55vh);
+    overflow: auto;
+    font-weight: 400;
+    padding: 7px 10px;
 }
 .app-tooltip.bs-tooltip-top .tooltip-arrow::before {
     border-top-color: var(--border);

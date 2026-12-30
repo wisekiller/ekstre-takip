@@ -241,14 +241,18 @@ def card_owner_name(bank_name, card, owners):
     return owners.get(owner_key(bank_name, card)) or (actor.username if actor else "")
 
 
-def card_label(bank_name, card, owners=None):
+def card_label_and_owner(bank_name, card, owners=None):
     from app.persistence.card_owners import active_card_owners
 
     if not card:
-        return normalize_bank_name(bank_name or "Bilinmiyor")
+        return normalize_bank_name(bank_name or "Bilinmiyor"), ""
     base = bank_identity(bank_name)[0]
     owner = card_owner_name(bank_name, card, active_card_owners() if owners is None else owners)
-    return f"{base} (*{card}{' ' + owner if owner else ''})"
+    return f"{base} (*{card}{' ' + owner if owner else ''})", owner
+
+
+def card_label(bank_name, card, owners=None):
+    return card_label_and_owner(bank_name, card, owners)[0]
 
 
 def format_card_display_name(bank_name: str, card_last_4: str | None = None) -> str:
@@ -260,10 +264,10 @@ def format_card_display_name(bank_name: str, card_last_4: str | None = None) -> 
 
 
 def bank_name_is_unknown(bank_name: str | None) -> bool:
-    if not bank_name or bank_name.startswith("HATA -"):
-        return True
-    base_name = bank_name.split(" (*", 1)[0].strip().casefold()
-    return base_name in {"bilinmiyor", "bilinmeyen", "bilinmeyen banka"}
+    base_name = (bank_name or "").partition(" (*")[0].strip().casefold()
+    return bool(re.match(r"hata\s*-", base_name)) or base_name in {
+        "", "bilinmiyor", "bilinmeyen", "bilinmeyen banka", "okunamayan ekstre", "sorunlu ekstre",
+    }
 
 
 def format_money(value) -> str:

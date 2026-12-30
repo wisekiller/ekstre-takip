@@ -14,13 +14,14 @@ from app.persistence.models import (
     Statement,
     TelegramMessage,
 )
-from app.statements.bank_logos import bank_icon
 from app.statements.validation import (
     bank_identity,
+    bank_name_is_unknown,
     format_datetime_display,
+    format_period,
+    is_valid_iso_date,
     safe_json_list,
     statement_needs_review,
-    statement_warning_list,
 )
 
 
@@ -63,140 +64,112 @@ def store_outgoing_message(result: dict | None, text: str):
         return
 
 
-def _items_by_scan(session, scans):
-    by_scan = {
-        scan.id: [item for item in safe_json_list(scan.added_items) if isinstance(item, dict)]
-        for scan in scans
+def _mail_uid(value):
+    identity = str(value or "").rsplit("|", 1)[-1]
+    return identity if identity.isdigit() else ""
+
+
+def _timeline_entry(entry, row):
+    label = entry.get("bank_name") or ""
+    bank, _ = bank_identity(label)
+    card, owner = entry.get("card"), entry.get("owner")
+    if "card" not in entry:
+        # Eski kayıtlar kart ve sahibini yalnızca banka etiketinde saklıyordu.
+        legacy = re.search(r"\(\*(\d{4})(?:\s+(.+))?\)$", label)
+        if legacy:
+            card, owner = legacy.groups()
+    review = bool(entry.get("needs_review"))
+    date = entry.get("statement_date")
+    if row is not None:
+        review = statement_needs_review(row)
+        card = card or row.card_last_4
+        date = row.statement_date or date
+    unknown = bank_name_is_unknown(label)
+    return {
+        "bank": bank if label else "",
+        "card": card if re.fullmatch(r"\d{4}", str(card or "")) else "",
+        "owner": owner or "",
+        "uid": _mail_uid(entry.get("uid") or (row.mail_uid if row else "")) if unknown else "",
+        "needs_review": review,
+        "period": format_period(date) if not review and is_valid_iso_date(date) else "",
     }
-    enriched = [item for items in by_scan.values() for item in items]
-    ids = list(
-        {
-            item["statement_id"]
-            for item in enriched
-            if item.get("needs_review")
-            and (not item.get("uid") or not item.get("source_type"))
-            and isinstance(item.get("statement_id"), int)
-        }
-    )
-    metadata = {}
-    for start in range(0, len(ids), 500):
-        for sid, uid, kind in session.exec(
-            select(Statement.id, Statement.mail_uid, Statement.source_type).where(
-                Statement.id.in_(ids[start : start + 500])
-            )
-        ):
-            metadata[sid] = (uid, kind)
-    for item in enriched:
-        uid, kind = metadata.get(item.get("statement_id"), (None, None))
-        identity = (uid or "").rsplit("|", 1)[-1]
-        if not item.get("uid") and identity.isdigit():
-            item["uid"] = identity
-        if kind:
-            item["source_type"] = kind
-    return by_scan
 
 
-def scan_history_items(session, scans):
-    items = _items_by_scan(session, scans)
-    keys = set(session.exec(
-        select(DashboardNotification.notification_key).where(DashboardNotification.scan_id.in_(list(items)))
-    ))
+def timeline_page(session, offset=0, limit=10, *, inbox=False):
+    if inbox:
+        latest = (
+            select(DashboardNotification.scan_id, func.max(DashboardNotification.created_at).label("stamp"))
+            .group_by(DashboardNotification.scan_id)
+            .subquery()
+        )
+        stamp = latest.c.stamp
+        query = select(ScanHistory, stamp).join(latest, latest.c.scan_id == ScanHistory.id)
+    else:
+        stamp = ScanHistory.scanned_at
+        query = select(ScanHistory, stamp)
+    total = session.exec(select(func.count()).select_from(query.subquery())).one()
+    offset = min(offset, max(0, (total - 1) // limit * limit))
+    records = session.exec(
+        query.order_by(stamp.desc(), ScanHistory.id.desc()).offset(offset).limit(limit)
+    ).all()
+    page = _timeline_rows(session, records, inbox)
+    return {"items": page, "total": total, "offset": offset, "limit": limit}
+
+
+def _timeline_rows(session, records, inbox):
+    items = {
+        scan.id: [item for item in safe_json_list(scan.added_items) if isinstance(item, dict)]
+        for scan, _ in records
+    }
     ids = list({entry["statement_id"] for group in items.values() for entry in group
                 if entry.get("needs_review") and isinstance(entry.get("statement_id"), int)})
+    keys = set()
+    unread = {scan_id: [] for scan_id in items}
+    if items and (inbox or ids):
+        for scan_id, key, read_at in session.exec(
+            select(DashboardNotification.scan_id, DashboardNotification.notification_key, DashboardNotification.read_at)
+            .where(DashboardNotification.scan_id.in_(list(items)))
+        ):
+            keys.add(key)
+            if inbox and read_at is None:
+                unread[scan_id].append(key)
+    current = _review_statements(session, ids)
+    for scan_id, entries in items.items():
+        for index, entry in enumerate(entries):
+            row = current.get(entry.get("statement_id")) if entry.get("needs_review") else None
+            # SQLite silinen bir ekstrenin sayısal kimliğini yeniden kullanabilir.
+            if row and f"scan:{scan_id}:{row.notification_id}" not in keys:
+                row = None
+            entries[index] = _timeline_entry(entry, row)
+    page = []
+    for scan, timestamp in records:
+        item = {
+            "scan_type": scan.scan_type,
+            "scanned_at": format_datetime_display(timestamp),
+            "added_count": scan.added_count,
+            "added_items": items[scan.id],
+        }
+        if inbox:
+            item.update(notification_keys=unread[scan.id], is_read=not unread[scan.id])
+        else:
+            item.update(status=scan.status, error=scan.error)
+        page.append(item)
+    return page
+
+
+def _review_statements(session, ids):
     current = {}
     for start in range(0, len(ids), 500):
         query = select(Statement).where(Statement.id.in_(ids[start:start + 500])).options(
             load_only(
-                Statement.id, Statement.notification_id, Statement.bank_name, Statement.card_last_4,
+                Statement.id, Statement.notification_id, Statement.bank_name, Statement.card_last_4, Statement.mail_uid,
                 Statement.statement_date, Statement.next_statement_date, Statement.due_date,
                 Statement.total_debt_kurus, Statement.extraction_warnings, Statement.manually_reviewed,
             )
         )
         for row in session.exec(query):
             current[row.id] = row
-    for scan_id, entries in items.items():
-        for entry in entries:
-            label = entry.get("bank_name") or ""
-            bank, slug = bank_identity(label)
-            card = re.search(r"\(\*(\d{4})\b", label)
-            entry.update(bank=bank, bank_icon=bank_icon(slug) if slug else "",
-                         card=card[1] if card else "")
-            row = current.get(entry.get("statement_id"))
-            # SQLite silinen bir ekstrenin sayısal kimliğini yeniden kullanabilir.
-            if row and entry.get("needs_review") and f"scan:{scan_id}:{row.notification_id}" in keys:
-                if statement_needs_review(row):
-                    entry["review_identity"] = row.notification_id
-                    entry["message"] = " · ".join(statement_warning_list(row)) or entry.get("message")
-                else:
-                    entry["reviewed"] = True
-    return [
-        {
-            "id": scan.id,
-            "scan_type": scan.scan_type,
-            "scanned_at": format_datetime_display(scan.scanned_at),
-            "added_count": scan.added_count,
-            "added_items": items[scan.id],
-            "status": scan.status,
-            "error": scan.error,
-        }
-        for scan in scans
-    ]
-
-
-def notification_page(session, offset=0, limit=10):
-    scan_page = session.exec(
-        select(
-            DashboardNotification.scan_id,
-            func.max(DashboardNotification.created_at).label("latest_notification"),
-        )
-        .group_by(DashboardNotification.scan_id)
-        .order_by(func.max(DashboardNotification.created_at).desc())
-        .offset(offset)
-        .limit(limit + 1)
-    ).all()
-    has_more = len(scan_page) > limit
-    scan_ids = [scan_id for scan_id, _ in scan_page[:limit]]
-    if not scan_ids:
-        return [], has_more
-    rows = session.exec(
-        select(DashboardNotification, ScanHistory)
-        .join(ScanHistory, ScanHistory.id == DashboardNotification.scan_id)
-        .where(DashboardNotification.scan_id.in_(scan_ids))
-        .order_by(DashboardNotification.created_at.desc())
-    ).all()
-    grouped = {}
-    for notification, scan in rows:
-        entry = grouped.setdefault(
-            scan.id,
-            {
-                "scan": scan,
-                "keys": [],
-                "latest_notification": notification.created_at,
-            },
-        )
-        if notification.read_at is None:
-            entry["keys"].append(notification.notification_key)
-        entry["latest_notification"] = max(entry["latest_notification"], notification.created_at)
-
-    items = _items_by_scan(session, (entry["scan"] for entry in grouped.values()))
-    page = []
-    for scan_id in scan_ids:
-        entry = grouped[scan_id]
-        scan = entry["scan"]
-        added_items = items[scan_id]
-        page.append(
-            {
-                "scan_id": scan.id,
-                "notification_keys": entry["keys"],
-                "is_read": not entry["keys"],
-                "scan_type": scan.scan_type,
-                "scanned_at": format_datetime_display(entry["latest_notification"]),
-                "added_count": scan.added_count,
-                "added_items": added_items,
-                "needs_review": any(bool(item.get("needs_review")) for item in added_items),
-            }
-        )
-    return page, has_more
+    return current
 
 
 def unread_notification_total(session):

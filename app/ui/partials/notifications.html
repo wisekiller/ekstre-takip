@@ -13,7 +13,7 @@
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 id="noticeTitle" class="modal-title fs-6"><i class="bi bi-bell me-2" aria-hidden="true"></i>Bildirimler - Hatırlatmalar</h5>
+                <h2 id="noticeTitle" class="modal-title fs-6"><i class="bi bi-bell me-2" aria-hidden="true"></i>Bildirimler ve hatırlatmalar</h2>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
             </div>
             <div class="nav log-tabs" role="tablist" aria-label="Bildirim bölümleri">
@@ -22,7 +22,7 @@
             </div>
             <div class="modal-body tab-content">
                 <div class="tab-pane active" id="inboxPane" role="tabpanel" aria-labelledby="inboxTab" tabindex="0">
-                    <div id="notificationList"></div>
+                    <div class="timeline-list" id="notificationList" tabindex="-1"></div>
                 </div>
                 <div class="tab-pane" id="reminderPane" role="tabpanel" aria-labelledby="reminderTab">
                     <small class="agenda-hint" id="agendaHint"></small>
@@ -48,6 +48,9 @@
                         </section>
                     </div>
                 </div>
+            </div>
+            <div class="modal-footer timeline-footer" id="notificationFooter" hidden>
+                <div class="settings-footer-pagination" id="notificationPages"></div>
             </div>
         </div>
     </div>

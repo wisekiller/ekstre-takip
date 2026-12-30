@@ -31,7 +31,7 @@ from app.persistence.models import (
     ScanHistory,
 )
 from app.statements.management import process_single_pdf_file
-from app.statements.validation import card_label, safe_json_dict, safe_json_list
+from app.statements.validation import card_label_and_owner, safe_json_dict, safe_json_list
 
 
 def _start_scan(scan_type, scan_id, cancel_event):
@@ -110,10 +110,13 @@ class _ScanNotifications:
         self.batch_keys = []
 
     def record(self, session, statement, needs_review, file_path):
+        label, owner = card_label_and_owner(statement.bank_name, statement.card_last_4)
         item = {
             "status": "added",
             "statement_id": statement.id,
-            "bank_name": card_label(statement.bank_name, statement.card_last_4),
+            "bank_name": label,
+            "card": statement.card_last_4 or "",
+            "owner": owner,
             "statement_date": statement.statement_date,
             "total_debt": float(statement.total_debt) if statement.total_debt is not None else None,
             "needs_review": needs_review,

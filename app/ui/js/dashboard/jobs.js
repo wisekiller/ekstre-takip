@@ -260,12 +260,13 @@ export function reviewLast(items) {
 }
 
 export function missingBankName(name) {
-    return !name || /^HATA\s*-|^(Okunamayan|Sorunlu) ekstre$/i.test(name);
+    const bank = (name || "").split(" (*", 1)[0].trim();
+    return !bank || /^HATA\s*-|^(Bilinmiyor|Bilinmeyen(?: banka)?|(?:Okunamayan|Sorunlu) ekstre)$/i.test(bank);
 }
 
-export function reviewLabel(className = "scan-review-label") {
+function reviewLabel() {
     const warning = document.createElement("span");
-    warning.className = className;
+    warning.className = "scan-review-label";
     warning.innerHTML =
         '<i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i><span>Kontrol gerekli</span>';
     return warning;
@@ -340,7 +341,6 @@ export {
     clearActiveJobs,
     appendElapsedTime,
     createCompletionButton,
-    formatDateDisplay,
     rememberActiveJob,
     renderDeferredJobStatus,
     renderJobProgress,
