@@ -374,7 +374,7 @@
     font-size: 11px;
 }
 .telegram-chat-panel [hidden],
-.telegram-chat-panel.selecting :is(.telegram-chat-form, #telegramSendingDisabled) {
+.telegram-chat-panel.selecting .telegram-chat-form {
     display: none !important;
 }
 .telegram-chat-panel .telegram-tool {

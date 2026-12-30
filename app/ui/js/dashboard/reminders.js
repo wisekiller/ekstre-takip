@@ -196,7 +196,7 @@ export function initializeReminders(modal) {
         get("reminderHeading").textContent = ({ new: "Yeni hatırlatma", edit: "Hatırlatmayı düzenle",
             delete: "Hatırlatmayı sil" })[mode];
         scope.hidden = !item || item.repeat === "once" || isExpired(item);
-        submit.querySelector("span").textContent = confirm ? actions[mode] : "Kaydet";
+        submit.querySelector("span").textContent = confirm ? actions[mode] : item?.status === "paused" ? "Kaydet ve etkinleştir" : "Kaydet";
         submit.className = "btn " + (mode === "delete" ? "btn-modal-danger" : "btn-modal-submit");
         const today = now().slice(0, 10);
         due.dataset.today = today;

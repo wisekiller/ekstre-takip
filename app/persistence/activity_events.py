@@ -120,8 +120,6 @@ def notification_type(key):
 
 
 SETTINGS_LABELS = {
-    "telegram_notifications_enabled": "Telegram bildirimleri",
-    "telegram_chat_enabled": "Sohbet balonu",
     "telegram_reminder_days": "Hatırlatma günleri",
     "mail_scan_time": "Mail tarama saati",
     "due_reminder_time": "Ödeme hatırlatma saati",

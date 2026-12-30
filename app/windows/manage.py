@@ -305,6 +305,10 @@ def swap(candidate, check):
 
 
 def apply_backup_swap(stage, kind):
+    # Güncellemede yeni kurucuyu, geri yüklemede çalışan sürümü kullan.
+    checker = stage if kind == "auto" else ROOT
+    run(checker, "app.persistence.database_layout", str(stage))
+    run(checker, "app.persistence.database_layout", str(ROOT))
     archive = backup(kind)
     maintenance_log(f"{kind} v{version(ROOT)} -> v{version(stage)} doğrulanıyor")
     try:

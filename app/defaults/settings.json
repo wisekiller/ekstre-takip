@@ -6,8 +6,6 @@
     },
     "preferences": {
         "TELEGRAM_ENABLED": false,
-        "TELEGRAM_NOTIFICATIONS_ENABLED": true,
-        "TELEGRAM_CHAT_ENABLED": true,
         "TELEGRAM_REMINDER_DAYS": [0],
         "DEFAULT_SETTINGS_TAB": "integrations"
     },

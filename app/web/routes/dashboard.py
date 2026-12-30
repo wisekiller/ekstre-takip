@@ -11,7 +11,6 @@ from app.core.account_scope import current_account, feature_allowed
 from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS, UPLOADS_DIR
 from app.core.permissions import Feature
 from app.core.system_log import LEVELS, MODULES
-from app.integrations.telegram import telegram_chat_enabled, telegram_notifications_enabled
 from app.notifications.delayed import get_delayed_mail_warnings, query_delayed_mail_warnings
 from app.notifications.history import (
     notification_page,
@@ -168,12 +167,10 @@ def dashboard(
             "unread_notification_count": unread_count,
             "visible_delayed_mail_warnings": visible_delayed_mail_warnings,
             "unread_delayed_mail_warnings": unread_delayed_mail_warnings,
-            "telegram_chat_enabled": telegram_chat_enabled(session),
             "reminder_options": REMINDER_DAYS,
-            "telegram_reminder_days": reminder_days(session),
+            "telegram_reminder_days": reminder_days(),
             "first_use": not statements,
             "mail_ready": features["mail_ready"],
-            "telegram_notifications_enabled": telegram_notifications_enabled(session),
             "dashboard_state": revision,
             "login_arrival": request.session.pop("login_arrival", False),
         },

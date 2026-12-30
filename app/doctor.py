@@ -107,20 +107,30 @@ def mail_pdf():
 
 def _check_account_schemas(path, username=None):
     from app.core.config import SETTINGS
-    from app.persistence.database import account_database_path
+    from app.persistence.database_layout import account_database_path, account_files
 
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
-        accounts = {
-            account_database_path(path, row[0])
-            for row in db.execute("SELECT id FROM appuser WHERE username != ?", (username or SETTINGS.app_user,))
-        }
+    accounts = account_files(
+        path, SETTINGS.resolve_project_path(SETTINGS.uploads_dir), username or SETTINGS.app_user
+    )
     for account in account_database_path(path, 0).parent.glob("account_*.db"):
         if account.is_symlink():
             raise RuntimeError("Hesap veritabanı bağlantılı bir dosya.")
         if account not in accounts:
-            check(f"Kayıtlı hesaba ait olmayan dosya korunuyor: {account.name!r}", False, optional=True)
+            check(
+                f"Kayıtlı hesaba ait olmayan dosya korunuyor: {account.name!r}",
+                False,
+                optional=True,
+            )
             continue
         with closing(sqlite3.connect(account.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+            if accounts[account]:
+                if (
+                    db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]
+                    or db.execute("PRAGMA foreign_key_check").fetchone()
+                ):
+                    raise RuntimeError(f"{account.name}: SQLite bütünlüğü doğrulanamadı.")
+                check(f"Silme işlemi bekliyor: {account.name}", False, optional=True)
+                continue
             _validate_file(db, account)
 
 
@@ -129,10 +139,39 @@ def _validate_file(db, path):
 
     try:
         validate_schema(db.execute)
+        retained = {
+            "bank_catalog": "banka kataloğu",
+            "card_owner_backup_34": "kart sahibi yedeği",
+            "card_owner_migration_34": "eşleşmemiş kart sahibi",
+            "telegram_notifications_enabled": "Telegram gönderim tercihi",
+            "telegram_chat_enabled": "sohbet tercihi",
+            "telegram_reminder_days": "ödeme hatırlatma tercihleri",
+            "global_pdf_max_pages": "PDF sayfa sınırı",
+        }
+        labels = [
+            retained[key] for (key,) in db.execute("SELECT key FROM appsetting") if key in retained
+        ]
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='paymentreminder'"
+        ).fetchone():
+            labels.append("eski ödeme kayıtları")
+        pending = db.execute(
+            "SELECT count(*) FROM appsetting WHERE key GLOB 'account_database:*' AND value='deferred'"
+        ).fetchone()[0]
+        if pending:
+            check(
+                f"{pending} hesabın entegrasyon ayarları açılamadı. Şifreleme anahtarını kontrol edin.",
+                False,
+                optional=True,
+            )
+        if labels:
+            check(f"{path.name} · Korunan eski kayıtlar: {', '.join(labels)}", False, optional=True)
     except RuntimeError as exc:
         raise RuntimeError(f"{path.name}: {exc}") from exc
     except sqlite3.Error as exc:
-        raise RuntimeError(f"{path.name}: SQLite kontrolü başarısız ({type(exc).__name__}).") from exc
+        raise RuntimeError(
+            f"{path.name}: SQLite kontrolü başarısız ({type(exc).__name__})."
+        ) from exc
 
 
 def database_checks(settings):
@@ -155,7 +194,7 @@ def database_checks(settings):
         _check_account_schemas(path, settings.app_user)
     except RuntimeError as exc:
         return check(str(exc), False)
-    except sqlite3.Error:
+    except (OSError, sqlite3.Error):
         return check("Veritabanı bağlantısı ve tablolar", False)
     if not check("Yönetici hesabı", row is not None):
         return False

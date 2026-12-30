@@ -6,7 +6,6 @@ from functools import lru_cache
 from sqlmodel import SQLModel
 
 BASELINE = 39
-V145_VERSIONS = frozenset(range(1, 38))
 
 
 def _columns(sql, table):
@@ -129,84 +128,10 @@ def initialize_schema(engine):
             _create_baseline(connection)
         else:
             versions = _versions(sql)
-            if versions == V145_VERSIONS or versions == {38}:
-                from app.persistence.legacy_cleanup import cleanup
-
-                _validate_columns(sql, _reference_schema()[0])
-                if versions == V145_VERSIONS:
-                    if "telegram" not in _columns(sql, "reminder"):
-                        raise RuntimeError("Eksik sütun: reminder.telegram")
-                    _upgrade_145(connection)
-                cleanup(connection)
-                sql("DELETE FROM schema_migration")
-                _record_version(sql)
-            elif versions != {BASELINE}:
-                raise RuntimeError(
-                    "Desteklenmeyen veritabanı şeması. Önce v1.4.5 kurulumunu doğrulayın."
-                )
+            if versions == {38} or versions == set(range(1, 38)):
+                raise RuntimeError("Önce v1.4.8 ile tüm hesapları şema 39'a yükseltin ve sistem kontrolünü çalıştırın.")
             validate_schema(sql, repair=True)
-            if versions != {BASELINE}:
-                _remove_duplicate_indexes(sql)
         connection.commit()
-
-
-def _remove_duplicate_indexes(sql):
-    indexes = dict(_indexes(sql, "statement"))
-    for column in ("notification_id", "deduplication_key"):
-        duplicate = indexes.get(f"ux_statement_{column}")
-        canonical = indexes[f"ix_statement_{column}"]
-        if duplicate and duplicate[0] and canonical[0] and duplicate[2] == canonical[2]:
-            sql(f"DROP INDEX ux_statement_{column}")
-
-
-def _upgrade_145(connection):
-    if sqlite3.sqlite_version_info < (3, 35, 0):
-        raise RuntimeError("v1.4.5 veritabanı geçişi için SQLite 3.35 veya üzeri gerekir.")
-    sql = connection.exec_driver_sql
-    _classify_activity(sql)
-    # Never silently deliver old messages to a newly linked chat.
-    sql("""UPDATE notificationoutbox SET status='dead', locked_until=0,
-        last_error='Gönderim hedefi eksik. Tekrar göndermeden önce Telegram hesabınızı kontrol edin.',
-        failed_at=CAST(strftime('%s','now') AS INTEGER)
-        WHERE target IS NULL AND status IN ('pending','processing')""")
-    sql("UPDATE reminder SET paused=1 WHERE telegram=0")
-    sql("ALTER TABLE reminder DROP COLUMN telegram")
-    sql("UPDATE reminderoccurrence SET status='historical' WHERE status='legacy'")
-
-
-def _classify_activity(sql):
-    from app.persistence.activity_events import EVENTS
-
-    # Preserve old log descriptions, and index known actions by their stable code.
-    sql(
-        "UPDATE activitylog SET event_code=? WHERE event_code IS NULL AND action=?",
-        [(code, label) for code, (_, label) in EVENTS.items()],
-    )
-    # Preserve categories for older descriptions that have no exact event name.
-    groups = {
-        "login": ("Giriş", "Başarısız giriş", "Çıkış", "Şifre"),
-        "telegram": ("Telegram", "Başarısız Telegram"),
-        "mail": ("Mail",),
-        "card": ("Kart takibi", "Kart-banka", "Ekstre takibi"),
-        "statement": ("Ekstre", "PDF", "Ödeme", "Yükleme"),
-        "system": ("Bildirim",),
-        "settings": (
-            "Hesap ayarları",
-            "Parametre ayarları",
-            "Otomatik işlemler",
-            "Çalışma tercihleri",
-            "Entegrasyon ayarları",
-        ),
-        "users": ("Kullanıcı",),
-    }
-    sql(
-        "UPDATE activitylog SET event_code=? WHERE event_code IS NULL AND action LIKE ?",
-        [
-            (f"history.{group}", prefix + "%")
-            for group, prefixes in groups.items()
-            for prefix in prefixes
-        ],
-    )
 
 
 def _record_version(sql):

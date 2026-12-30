@@ -1,12 +1,11 @@
-import re
 from contextlib import ExitStack, asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
 
 from app.core.config import APP_USER, UPLOADS_DIR
 from app.core.permissions import Feature, disabled_features
+from app.persistence.database_layout import account_directory
 
 
 @dataclass(frozen=True)
@@ -22,21 +21,7 @@ class AccountScope:
 
     @property
     def directory_name(self) -> str:
-        if (
-            self.username.casefold() in {"users", "accounts", "tarihsiz"}
-            or self.username.isdecimal()
-        ):
-            return "~" + self.username
-        reserved = re.fullmatch(
-            r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", self.username, re.IGNORECASE
-        )
-        if (
-            re.fullmatch(r"[A-Za-z0-9_.-]+", self.username)
-            and not self.username.endswith(".")
-            and not reserved
-        ):
-            return self.username
-        return "~" + quote(self.username, safe="")
+        return account_directory(self.username)
 
 
 current_account: ContextVar[AccountScope | None] = ContextVar("current_account", default=None)

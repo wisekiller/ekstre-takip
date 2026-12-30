@@ -1,5 +1,4 @@
-import json
-from datetime import UTC, datetime
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import ValidationError
@@ -18,12 +17,6 @@ from app.core.config import (
 )
 from app.core.locking import file_lock
 from app.core.permissions import Feature
-from app.integrations.telegram import (
-    telegram_chat_enabled,
-    telegram_notifications_enabled,
-)
-from app.notifications.messages import reminder_days
-from app.notifications.outbox import cancel_pending_notifications
 from app.persistence.activity import log_application_activity as write_activity_log
 from app.persistence.activity_events import setting_detail, summary
 from app.persistence.card_owners import (
@@ -34,7 +27,6 @@ from app.persistence.card_owners import (
 )
 from app.persistence.database import Session, engine
 from app.persistence.models import (
-    AppSetting,
     CardBankName,
     CardClosure,
     Statement,
@@ -56,11 +48,9 @@ from app.web.dependencies import (
     ApiLogin,
     CsrfCheck,
     PageLogin,
-    feature_state,
     require_telegram,
 )
 from app.web.schemas import (
-    AccountSettingsRequest,
     CardBankDeleteRequest,
     CardOwnerRequest,
     ParameterSettingsRequest,
@@ -304,49 +294,6 @@ def _delete_records(body, request):
 def settings_statistics(_: PageLogin, year: int | None = None):
     with Session(engine) as session:
         return year_statistics(session, year, datetime.now(SETTINGS.timezone).date())
-
-
-@router.post("/settings/account")
-async def save_account_settings(
-    request: Request,
-    _: PageLogin,
-    csrf: CsrfCheck,
-):
-    require_telegram()
-    try:
-        body = AccountSettingsRequest.model_validate(await request.json())
-    except (ValueError, ValidationError):
-        raise HTTPException(status_code=400, detail="Telegram tercihleri geçersiz.") from None
-    return await run_in_threadpool(_save_telegram_preferences, body, request)
-
-
-def _save_telegram_preferences(body, request):
-    preferences = body.model_dump(exclude_none=True)
-    with (
-        file_lock("notification-delivery"),
-        file_lock("telegram-send"),
-        file_lock("notification-outbox"),
-        Session(engine) as session,
-    ):
-        before = {
-            "telegram_chat_enabled": telegram_chat_enabled(session),
-            "telegram_notifications_enabled": telegram_notifications_enabled(session),
-            "telegram_reminder_days": reminder_days(session),
-        }
-        for key, value in preferences.items():
-            setting = session.get(AppSetting, key) or AppSetting(key=key, value="")
-            setting.value = json.dumps(value)
-            setting.updated_at = datetime.now(UTC)
-            session.add(setting)
-        if body.telegram_notifications_enabled is False:
-            cancel_pending_notifications(session)
-        session.commit()
-        preferences["telegram_notifications_enabled"] = telegram_notifications_enabled(session)
-        preferences["telegram_reminder_days"] = reminder_days(session)
-        features = feature_state(session)
-    if detail := setting_detail(before, preferences):
-        write_activity_log("settings.account", detail, request)
-    return {"ok": True, "features": features, **preferences}
 
 
 def _parameter_settings_payload():

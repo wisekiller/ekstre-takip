@@ -1,12 +1,12 @@
-import json
 from datetime import timedelta
 
 from sqlalchemy.orm import object_session
 from sqlmodel import select
 
+from app.core.account_settings import integration_settings
 from app.core.config import DEFAULTS
 from app.persistence.card_owners import active_card_owners
-from app.persistence.models import AppSetting, Statement
+from app.persistence.models import Statement
 from app.statements.validation import (
     bank_name_is_unknown,
     card_label,
@@ -79,22 +79,15 @@ REMINDER_DAYS = {
 }
 
 
-def reminder_days(session):
-    setting = session.get(AppSetting, "telegram_reminder_days")
-    if setting:
-        try:
-            days = json.loads(setting.value)
-            if isinstance(days, list) and all(type(n) is int and n in REMINDER_DAYS for n in days):
-                return [n for n in REMINDER_DAYS if n in days]
-        except (TypeError, ValueError):
-            pass
-    return list(DEFAULTS["TELEGRAM_REMINDER_DAYS"])
+def reminder_days(values=None):
+    preferences = integration_settings() if values is None else values
+    return preferences.get("telegram_reminder_days", DEFAULTS["TELEGRAM_REMINDER_DAYS"])
 
 
 def due_reminder_message(session, day):
     # Kuyruk oluşturulurken ve teslimden hemen önce aynı tercihlerle yeniden hesapla.
     labels = {7: "7 gün kaldı", 3: "3 gün kaldı", 1: "yarın", 0: "bugün", -1: "dün"}
-    dates = {(day + timedelta(days=n)).isoformat(): labels[n] for n in reminder_days(session)}
+    dates = {(day + timedelta(days=n)).isoformat(): labels[n] for n in reminder_days()}
     if not dates:
         return None
     statements = session.exec(

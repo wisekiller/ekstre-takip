@@ -159,7 +159,8 @@ export function initializeTelegramChat() {
     }
 
     function changeMode(value) {
-        const follow = bottom.hidden || mode === "search";
+        const match = mode === "search" && !value ? matches[result] : null;
+        const follow = !match && (bottom.hidden || mode === "search");
         const position = telegramMessages.scrollTop;
         mode = value;
         telegramSelectionBar.hidden = mode !== "select";
@@ -168,7 +169,13 @@ export function initializeTelegramChat() {
         query.value = "";
         selectedTelegramMessages.clear();
         updateTelegramSelection();
-        renderMessages();
+        if (match) {
+            // İşaretleri kaldırırken bulunan satırın konumunu koru.
+            for (const mark of matches) mark.replaceWith(mark.textContent);
+            matches = [];
+        } else {
+            renderMessages();
+        }
         telegramMessages.scrollTop = follow ? telegramMessages.scrollHeight : position;
         updateBottom();
         const focus = mode === "search" ? query : mode === "select" ? telegramCancelSelection : telegramPanel.querySelector("[data-bs-toggle=dropdown]");
@@ -203,7 +210,7 @@ export function initializeTelegramChat() {
     }
 
     async function loadTelegramMessages(showError = false, forceScroll = false) {
-        if (document.hidden || telegramToggle.hidden || document.documentElement.hasAttribute("data-private")) return;
+        if (document.hidden || (opened && telegramPanel.inert) || telegramToggle.hidden || document.documentElement.hasAttribute("data-private")) return;
         if (pollRequest && !showError) return;
         pollRequest?.abort();
         const request = new AbortController();
@@ -260,7 +267,7 @@ export function initializeTelegramChat() {
             if (scrollPosition !== null) telegramMessages.scrollTop = scrollPosition;
             loadTelegramMessages(true);
             if (mode === "search") query.focus();
-            else if (!mode && !telegramForm.hidden && desktopChat.matches) telegramInput.focus({ preventScroll: true });
+            else if (!mode && desktopChat.matches) telegramInput.focus({ preventScroll: true });
             else telegramMessages.focus({ preventScroll: true });
         } else scrollPosition = telegramMessages.scrollTop;
         if (reduced.matches) {
@@ -279,8 +286,18 @@ export function initializeTelegramChat() {
     telegramClose.onclick = closeTelegramChat;
     for (const [trigger, target] of [["telegramReminders", "notificationsModal"], ["telegramSettings", "settingsModal"]]) {
         get(trigger).onclick = event => {
-            closeTelegramChat();
             const dialog = get(target);
+            if (trigger === "telegramSettings") {
+                telegramPanel.inert = true;
+                dialog.addEventListener("hidden.bs.modal", () => {
+                    if (!opened) return;
+                    telegramPanel.inert = false;
+                    telegramPanel.querySelector("[data-bs-toggle=dropdown]").focus({ preventScroll: true });
+                }, { once: true });
+                bootstrap.Modal.getOrCreateInstance(dialog).show(event.currentTarget);
+                return;
+            }
+            closeTelegramChat();
             dialog.addEventListener("hidden.bs.modal", () => {
                 if (!telegramToggle.hidden && !document.documentElement.hasAttribute("data-private")) toggleChat(true);
             }, { once: true });
@@ -519,7 +536,7 @@ export function initializeTelegramChat() {
     telegramForm.addEventListener("submit", async event => {
         event.preventDefault();
         const message = telegramInput.value.trim();
-        if ((!message && !file) || telegramSend.disabled || telegramForm.hidden || mode === "select") return;
+        if ((!message && !file) || telegramSend.disabled || telegramToggle.hidden || mode === "select") return;
         if (file && message.length > 1024) {
             showSettingsToast("Dosya açıklaması en fazla 1024 karakter olabilir.", "warning");
             return;

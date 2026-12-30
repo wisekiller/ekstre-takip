@@ -8,15 +8,17 @@ from sqlmodel import Session as GlobalSession
 from sqlmodel import create_engine, select
 
 from app.core.account_scope import current_account
-from app.core.config import APP_USER, PROJECT_ROOT, SETTINGS
+from app.core.config import PROJECT_ROOT, SETTINGS
 from app.core.locking import file_lock
 from app.persistence import (
     models as _models,  # Bütün tabloları SQLModel üstverisine kaydeder.
 )
 from app.persistence.database_layout import (
     account_database_path,
+    account_marker,
     prepare_database,
     prepare_layout,
+    require_account_file,
 )
 from app.persistence.migrations import initialize_schema
 
@@ -62,7 +64,25 @@ def data_engine(bind=engine):
     scope = current_account.get()
     if not scope or scope.is_owner or bind is not engine:
         return bind
-    return _account_engine(account_database_path(main_database_path(bind), scope.id))
+    path = account_database_path(main_database_path(bind), scope.id)
+    if not path.is_file():
+        with GlobalSession(engine) as db:
+            marker = db.get(_models.AppSetting, account_marker(scope.id))
+            require_account_file(
+                path,
+                PROJECT_ROOT / SETTINGS.uploads_dir,
+                scope.id,
+                scope.username,
+                marker is not None,
+            )
+        result = _account_engine(path)
+        if not path.is_file():
+            raise RuntimeError(f"{path.name} kayboldu. Hesap yedeğini kontrol edin.")
+        with GlobalSession(engine) as db:
+            db.merge(_models.AppSetting(key=account_marker(scope.id), value="new"))
+            db.commit()
+        return result
+    return _account_engine(path)
 
 
 def account_exists(user_id):
@@ -106,20 +126,6 @@ def init_db():
                 PROJECT_ROOT / SETTINGS.uploads_dir,
             )
         initialize_schema(engine)
-
-
-def prepare_account_schemas():
-    """Bakım denetimi öncesi yalnız kayıtlı hesapların mevcut dosyalarını hazırla."""
-    if engine.dialect.name != "sqlite" or engine.url.database in (None, "", ":memory:"):
-        return
-    main = main_database_path(engine)
-    user = _models.AppUser
-    with GlobalSession(engine) as db:
-        ids = db.exec(select(user.id).where(user.username != APP_USER)).all()
-    for user_id in ids:
-        path = account_database_path(main, user_id)
-        if path.is_file():
-            _account_engine(path)
 
 
 def get_session():

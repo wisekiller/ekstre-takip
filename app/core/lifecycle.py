@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from cryptography.fernet import InvalidToken
 from fastapi import FastAPI
 from sqlmodel import select
 
@@ -18,6 +19,7 @@ from app.core.account_scope import (
     feature_allowed,
 )
 from app.core.account_settings import (
+    _account_preferences,
     account_clock,
     gemini_service_key,
     integration_settings,
@@ -49,7 +51,8 @@ from app.jobs.queue import (
 )
 from app.jobs.status import ACTIVE
 from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
-from app.notifications.outbox import flush_outbox
+from app.notifications.messages import REMINDER_DAYS
+from app.notifications.outbox import cancel_pending_notifications, flush_outbox
 from app.notifications.personal_reminders import run_personal_reminders
 from app.notifications.statement_notifications import (
     notify_mail_scan_error,
@@ -59,14 +62,17 @@ from app.notifications.statement_notifications import (
 from app.persistence.account_deletion import resume_deletions
 from app.persistence.database import (
     GlobalSession,
+    account_database_path,
     account_session,
     engine,
     init_db,
-    prepare_account_schemas,
+    main_database_path,
 )
+from app.persistence.database_layout import account_marker, require_account_file
 from app.persistence.log_maintenance import scheduled_cleanup
 from app.persistence.models import (
     AccountIntegration,
+    AppSetting,
     AppUser,
     BackgroundJob,
     ScheduledRun,
@@ -100,7 +106,7 @@ async def _running(app: FastAPI):
     app.state.validating = marker.exists() or pending.exists()
     app.state.staged = False
     app.state.scheduler_lock = None
-    on_startup(maintenance=app.state.validating)
+    app.state.startup_users = on_startup()
     task = None
 
     async def resume():
@@ -340,13 +346,83 @@ def run_for_accounts(operation, *, include_inactive=False):
     return worked
 
 
-def on_startup(*, maintenance=False):
+def _upgrade_preferences(account_db):
+    """Ana kaydı önce tamamla. Kesinti halinde aynı tercihleri tekrar taşımak güvenli."""
+    keys = ("telegram_notifications_enabled", "telegram_chat_enabled", "telegram_reminder_days")
+    old = {
+        row.key: row for row in account_db.exec(select(AppSetting).where(AppSetting.key.in_(keys)))
+    }
+    values = integration_settings()
+    updated = _account_preferences(values.copy())
+    days = old.get("telegram_reminder_days")
+    if days:
+        try:
+            selected = json.loads(days.value)
+        except ValueError:
+            selected = None
+        if isinstance(selected, list) and all(
+            type(n) is int and n in REMINDER_DAYS for n in selected
+        ):
+            updated["telegram_reminder_days"] = [n for n in REMINDER_DAYS if n in selected]
+        else:
+            del old["telegram_reminder_days"]  # Doğrulanamayan kaydı koru.
+    sending = old.get("telegram_notifications_enabled")
+    disabled = sending is not None and sending.value != "true"
+    if disabled:
+        updated["telegram_enabled"] = False
+    if updated != values:
+        save_integration_settings(updated)
+    if disabled:
+        cancel_pending_notifications(account_db)
+    for setting in old.values():
+        account_db.delete(setting)
+    account_db.commit()
+
+
+def _prepare_accounts():
+    main = main_database_path(engine)
+    uploads = PROJECT_ROOT / SETTINGS.uploads_dir
+    with file_lock("auth-users"), GlobalSession(engine, expire_on_commit=False) as db:
+        users = db.exec(select(AppUser).where(AppUser.deletion_pending.is_(False))).all()
+        markers = {
+            row.key: row.value
+            for row in db.exec(
+                select(AppSetting).where(AppSetting.key.startswith("account_database:"))
+            )
+        }
+        completed = {}
+        for user in users:
+            key = account_marker(user.id)
+            if user.username != APP_USER:
+                path = account_database_path(main, user.id)
+                require_account_file(path, uploads, user.id, user.username, key in markers)
+                if not path.is_file():
+                    continue
+            with account_scope(user), account_session() as account_db:
+                if markers.get(key) != "ready":
+                    try:
+                        _upgrade_preferences(account_db)
+                    except InvalidToken:
+                        # Anahtar geri getirildiğinde aynı hesaba yeniden dene.
+                        logging.getLogger(__name__).warning(
+                            "Hesap %s entegrasyon geçişi bekliyor.", user.id
+                        )
+                        completed[key] = "deferred"
+                    else:
+                        completed[key] = "ready"
+        for key, status in completed.items():
+            db.merge(AppSetting(key=key, value=status))
+        db.commit()
+        return users
+
+
+def on_startup():
     init_db()
     event("database")
     ensure_app_user()
-    if maintenance:
-        prepare_account_schemas()
+    users = _prepare_accounts()
     Path(account_uploads_dir()).mkdir(parents=True, exist_ok=True)
+    return users
 
 
 def start_background(app: FastAPI, *, paused=False):
@@ -356,7 +432,8 @@ def start_background(app: FastAPI, *, paused=False):
         return run_for_accounts(operation)
 
     resume_deletions()
-    prepare_archives(engine, strict=False)
+    prepare_archives(engine, strict=False, users=getattr(app.state, "startup_users", None))
+    app.state.startup_users = None
     WORKER_STOP.clear()
     WORKER_THREADS.clear()
     for kind in ("upload", "mail-scan"):
@@ -397,6 +474,17 @@ def start_background(app: FastAPI, *, paused=False):
         id="statement-files",
         args=(lambda: process_statement_file_operations(engine, account_uploads_dir()),),
         kwargs={"include_inactive": True},
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    scheduler.add_job(
+        prepare_archives,
+        "interval",
+        hours=24,
+        args=(engine,),
+        kwargs={"strict": False},
+        id="archive-audit",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

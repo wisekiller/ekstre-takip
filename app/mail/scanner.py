@@ -13,8 +13,7 @@ from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock, release_file_lock, try_file_lock
 from app.core.system_log import JOB, elapsed_ms, event
 from app.integrations.telegram import (
-    telegram_is_configured,
-    telegram_notifications_enabled,
+    telegram_access_current,
     telegram_target,
 )
 from app.jobs.queue import JobCancelledError
@@ -125,7 +124,8 @@ class _ScanNotifications:
                 payload=json.dumps(item, ensure_ascii=False),
             )
         )
-        if telegram_is_configured() and telegram_notifications_enabled(session):
+        target = telegram_target()
+        if target and telegram_access_current():
             # Her seferinde yalnızca açık, boyutu sınırlı parçayı güncelle.
             entry = scan_notification_entry(statement, needs_review)
             current = session.get(NotificationOutbox, self.batch_keys[-1]) if self.chunk else None
@@ -142,7 +142,7 @@ class _ScanNotifications:
                 session.add(
                     NotificationOutbox(
                         notification_key=self.batch_keys[-1],
-                        target=telegram_target(),
+                        target=target,
                         message=message,
                         status="collecting",
                         intended_at=time.time(),

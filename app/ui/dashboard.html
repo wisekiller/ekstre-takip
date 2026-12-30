@@ -314,7 +314,7 @@
         <a href="#scanHistoryModal" class="history-link" data-bs-toggle="modal">Mail tarama geçmişi</a>
     </div>
 </div>
-<button type="button" id="telegramChatToggle" class="telegram-chat-toggle" aria-label="Telegram sohbetini aç" aria-expanded="false" {% if not features or not features.chat_visible %}hidden{% endif %}>
+<button type="button" id="telegramChatToggle" class="telegram-chat-toggle" aria-label="Telegram sohbetini aç" aria-expanded="false" {% if not features or not features.telegram_ready %}hidden{% endif %}>
     <i class="bi bi-telegram"></i>
     <span id="telegramUnread" class="badge rounded-pill bg-danger" hidden></span>
 </button>
@@ -354,8 +354,7 @@
         </div>
         <button type="button" id="telegramBottom" class="telegram-tool" hidden aria-label="En son mesaja git"><i class="bi bi-arrow-down"></i></button>
     </div>
-    <p id="telegramSendingDisabled" class="small text-secondary m-2" {% if telegram_notifications_enabled %}hidden{% endif %}>Bu hesap için Telegram gönderimleri kapalı.</p>
-    <form id="telegramChatForm" class="telegram-chat-form" {% if not telegram_notifications_enabled %}hidden{% endif %}>
+    <form id="telegramChatForm" class="telegram-chat-form">
         <div id="telegramAttachment" hidden>
             <i class="bi bi-file-earmark"></i>
             <div><strong></strong><small></small></div>

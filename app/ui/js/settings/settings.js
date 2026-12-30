@@ -56,10 +56,6 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const loadStatistics = initializeStatistics();
     const loadSecurity = initializeSecurity(setupTooltips);
 
-    const telegramChatEnabledSetting = document.getElementById("telegramChatEnabledSetting");
-    const telegramNotificationsEnabledSetting = document.getElementById(
-        "telegramNotificationsEnabledSetting",
-    );
     const parameterSettingsLoading = document.getElementById("parameterSettingsLoading");
     const parameterSettingsContent = document.getElementById("parameterSettingsContent");
     const parameterSettingsError = document.getElementById("parameterSettingsError");
@@ -85,24 +81,12 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const confirmFailedNotificationDeleteBtn = document.getElementById("confirmFailedNotificationDeleteBtn");
     const settingsTabs = Array.from(document.querySelectorAll("[data-settings-tab]"));
     const settingsPanels = Array.from(document.querySelectorAll("[data-settings-panel]"));
-    let savedTelegramChatEnabled = Boolean(telegramChatEnabledSetting?.checked);
-    let savedTelegramNotificationsEnabled = Boolean(telegramNotificationsEnabledSetting?.checked);
     const reminders = document.getElementById("reminderDays");
     const days = () =>
         Array.from(reminders?.querySelectorAll("input:checked") || [], (input) => Number(input.value));
     let savedDays = days();
-    function telegramChanges() {
-        if (!reminders) return [];
-        const changes = [];
-        if (telegramChatEnabledSetting.checked !== savedTelegramChatEnabled) changes.push("Telegram sohbet balonu");
-        if (telegramNotificationsEnabledSetting.checked !== savedTelegramNotificationsEnabled) changes.push("Telegram gönderim izni");
-        if (String(days()) !== String(savedDays)) changes.push("Ödeme hatırlatma günleri");
-        return changes;
-    }
-    const telegramDirty = () => telegramChanges().length > 0;
-    const updateReminderControls = () => {
-        if (reminders) reminders.disabled = !telegramNotificationsEnabledSetting.checked;
-    };
+    const telegramDirty = () => Boolean(reminders) && String(days()) !== String(savedDays);
+    const telegramChanges = () => telegramDirty() ? ["Ödeme hatırlatma günleri"] : [];
     let parameterSettingsLoaded = false;
     let savedParameterValues = {};
     let parameterSnapshot;
@@ -254,14 +238,11 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         reveal("#scanForm,#firstScan", state.can_scan);
         reveal('[data-bs-target="#uploadModal"]', state.can_upload);
         reveal('[data-scan-history="no"]', state.mail_ready);
-        updateReminderControls();
         show("#failedNotificationsToggle", state.show_failed);
-        reveal("#telegramChatToggle", state.chat_visible);
-        reveal("#telegramChatForm", state.can_send);
-        reveal("#telegramSendingDisabled", !state.can_send);
-        if (!state.chat_visible && !document.getElementById("telegramChatPanel").hidden) closeTelegramChat();
+        reveal("#telegramChatToggle", state.telegram_ready);
+        if (!state.telegram_ready && !document.getElementById("telegramChatPanel").hidden) closeTelegramChat();
         if (retryFailedNotificationsBtn)
-            retryFailedNotificationsBtn.disabled = !state.can_send || !selectedFailedNotifications.size;
+            retryFailedNotificationsBtn.disabled = !state.telegram_ready || !selectedFailedNotifications.size;
     };
     document.addEventListener("integrations:updated", (event) => applyFeatures(event.detail.features));
     const openIntegrations = () => settingsModal.querySelector('[data-settings-tab="integrations"]').click();
@@ -293,13 +274,9 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     applyFeatures(features);
     const resetTelegram = () => {
         if (!reminders) return;
-        if (telegramChatEnabledSetting) telegramChatEnabledSetting.checked = savedTelegramChatEnabled;
-        if (telegramNotificationsEnabledSetting)
-            telegramNotificationsEnabledSetting.checked = savedTelegramNotificationsEnabled;
         reminders
             .querySelectorAll("input")
             .forEach((input) => (input.checked = savedDays.includes(Number(input.value))));
-        updateReminderControls();
     };
     settingsModal?.addEventListener("show.bs.modal", (event) => {
         resetTelegram();
@@ -389,7 +366,7 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
     const updateFailedNotificationActions = () => {
         const disabled = selectedFailedNotifications.size === 0;
         if (retryFailedNotificationsBtn)
-            retryFailedNotificationsBtn.disabled = disabled || !features.can_send;
+            retryFailedNotificationsBtn.disabled = disabled || !features.telegram_ready;
         if (deleteFailedNotificationsBtn) deleteFailedNotificationsBtn.disabled = disabled;
         if (failedSelectedCount)
             failedSelectedCount.textContent = `${selectedFailedNotifications.size} seçili`;
@@ -634,37 +611,12 @@ export function initializeSettings({ closeTelegramChat, setupTooltips, loadDiskU
         !document.documentElement.hasAttribute("data-private")
     )
         settingsModalInstance?.show();
-    async function saveTelegram() {
-        try {
-            const preferences = {
-                telegram_chat_enabled: telegramChatEnabledSetting.checked,
-                telegram_notifications_enabled: telegramNotificationsEnabledSetting.checked,
-                telegram_reminder_days: days(),
-            };
-            const data = await apiRequest(
-                "/settings/account",
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(preferences),
-                },
-                "Hesap ayarları kaydedilemedi.",
-            );
-            const enabled = Boolean(data.telegram_chat_enabled);
-            savedTelegramChatEnabled = enabled;
-            savedTelegramNotificationsEnabled = data.telegram_notifications_enabled;
-            savedDays = data.telegram_reminder_days;
-            applyFeatures(data.features);
-            showSettingsToast("Telegram ayarları kaydedildi.");
-            return true;
-        } catch (error) {
-            showAppFeedback(error.message || "Hesap ayarları kaydedilemedi.", "Ayarlar kaydedilemedi");
-        } finally {
-            updateReminderControls();
-        }
+    function accept(selected) {
+        if (!Array.isArray(selected)) return;
+        savedDays = selected;
+        resetTelegram();
     }
-    telegramNotificationsEnabledSetting?.addEventListener("change", updateReminderControls);
     initializeVersionPanel(settingsModal);
     initializePasswordForm();
-    return { dirty: telegramDirty, changes: telegramChanges, save: saveTelegram, discard: resetTelegram };
+    return { dirty: telegramDirty, changes: telegramChanges, days, accept, discard: resetTelegram };
 }

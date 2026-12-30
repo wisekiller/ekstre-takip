@@ -23,13 +23,6 @@
 </div>
 {% endmacro %}
 
-{% macro connection(service) %}
-<div class="connection-row mt-3" data-connection="{{ service }}">
-    <small role="status" class="text-body-secondary">Doğrulanmadı</small>
-    <button type="button" class="btn account-control" data-check><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Bağlantıyı test et</button>
-</div>
-{% endmacro %}
-
 {% macro integration_panel(key, icon, label, hint, switchable=true) %}
 <div class="settings-option-row flex-wrap{% if switchable %} mt-3{% endif %}">
     <div class="settings-option-icon"><i class="bi {{ icon }}" aria-hidden="true"></i></div>
@@ -41,6 +34,11 @@
     </div>
     {% endif %}
     {{ caller() }}
+    <div class="connection-row w-100" data-connection="{{ key }}">
+        <button type="button" class="btn account-control" data-check><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Bağlantıyı test et</button>
+        <small role="status" class="text-body-secondary">Doğrulanmadı</small>
+        <button type="button" class="btn account-control" data-save-integration="{{ key }}" aria-label="{{ label }} ayarlarını kaydet" disabled><i class="bi bi-check2" aria-hidden="true"></i>Kaydet</button>
+    </div>
 </div>
 {% endmacro %}
 
@@ -60,14 +58,13 @@
             </small>
         </div>
     </div>
-    <form id="personalIntegrationsForm">
+    <form id="personalIntegrationsForm" method="post" novalidate>
         <div class="settings-section-content">
             {% if is_admin %}
             {% call integration_panel("gemini", "bi-stars", "Gemini entegrasyonu", "PDF ekstrelerini analiz etmek için ana yöneticinin API anahtarı tüm hesaplarda kullanılır.", switchable=false) %}
                 <div class="settings-option-editor">
                     {{ integration_field("Gemini API anahtarı", "gemini_api_key", "bi-key", "password",
                                          "Google AI Studio’da API anahtarı oluştur", "https://aistudio.google.com/apikey", width="w-100") }}
-                    {{ connection("gemini") }}
                 </div>
             {% endcall %}
             {% endif %}
@@ -78,7 +75,6 @@
                         {{ integration_field("Gmail adresi", "email_user", "bi-person") }}
                         {{ integration_field("Uygulama şifresi", "email_password", "bi-key", "password", "Gmail’e girişte kullandığınız parolayı girmeyin. Google hesabınızdan oluşturduğunuz uygulama parolasını kullanın.") }}
                     </div>
-                    {{ connection("mail") }}
                     {{ integration_field("Gmail klasörü", "mail_folder", "bi-folder", help="Tarama seçilen klasördeki tüm iletileri kapsar.", width="mt-3") }}
                     <p id="gmailAddressError" class="small text-warning mt-2 mb-0" aria-live="polite" hidden></p>
                 </fieldset>
@@ -91,23 +87,8 @@
                         {{ integration_field("Telegram sohbet kimliği", "telegram_chat_id", "bi-chat-dots") }}
                         {{ integration_field("Telegram bot anahtarı", "telegram_bot_token", "bi-telegram", "password") }}
                     </div>
-                    {{ connection("telegram") }}
                     <div id="telegramPreferences" class="mt-3">
-                        <div class="settings-option-row settings-preference-row mb-3">
-                            <div class="settings-entry-copy"><strong>Telegram gönderimlerine izin ver</strong><small id="telegramNotificationsHelp">Kapattığınızda bekleyen bildirimler iptal edilir. Tekrar açana kadar bildirim, mesaj ve dosya gönderimi durur.</small></div>
-                            <div class="form-check form-switch settings-option-switch">
-                                <input class="form-check-input" type="checkbox" role="switch" aria-describedby="telegramNotificationsHelp" id="telegramNotificationsEnabledSetting" {% if telegram_notifications_enabled %}checked{% endif %}>
-                                <label class="visually-hidden" for="telegramNotificationsEnabledSetting">Telegram gönderimlerine izin ver</label>
-                            </div>
-                        </div>
-                        <div class="settings-option-row settings-preference-row">
-                            <div class="settings-entry-copy"><strong>Telegram sohbet balonu</strong><small>Panelin sağ altındaki Telegram sohbet balonunu gösterir.</small></div>
-                            <div class="form-check form-switch settings-option-switch">
-                                <input class="form-check-input" type="checkbox" role="switch" id="telegramChatEnabledSetting" {% if telegram_chat_enabled %}checked{% endif %}>
-                                <label class="visually-hidden" for="telegramChatEnabledSetting">Telegram sohbet balonunu göster</label>
-                            </div>
-                        </div>
-                        <div class="settings-option-row settings-preference-row mt-3 align-items-start">
+                        <div class="settings-option-row settings-preference-row align-items-start">
                             <div class="settings-entry-copy">
                                 <strong id="remindersLabel">Ödeme hatırlatmaları</strong>
                                 <small>Ödenmemiş borçlar seçtiğiniz günlerde tek mesajla hatırlatılır. Kapatmak için tüm seçimleri kaldırın.</small>
@@ -127,7 +108,6 @@
             {% set no_integrations = not (is_admin or can_scan_mail|default(true) or can_telegram|default(true)) %}
             {% if no_integrations %}<p class="settings-empty-note">Görüntüleme yetkiniz yok. Lütfen yöneticinizle görüşün.</p>{% endif %}
         </div>
-        <div class="settings-section-actions" {% if no_integrations %}hidden{% endif %}><button type="submit" id="saveIntegrations" class="btn btn-modal-submit" disabled><i class="bi bi-check2 me-1" aria-hidden="true"></i>Kaydet</button></div>
     </form>
 </section>
 {% if is_admin %}

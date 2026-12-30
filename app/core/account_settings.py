@@ -39,9 +39,6 @@ def integration_settings():
                 )
                 if not isinstance(values, dict):
                     raise TypeError("Geçersiz hesap ayarları.")
-                # A key restored after an upgrade can unlock previously unreadable settings.
-                if "mail_enabled" not in values or "telegram_enabled" not in values:
-                    return _account_preferences(values)
                 return values
     result = {
         "gemini_api_key": "",
@@ -83,6 +80,7 @@ def _account_preferences(settings):
     if not isinstance(settings, dict):
         raise TypeError("Geçersiz hesap ayarları.")
     settings.pop("app_name", None)
+    settings.setdefault("telegram_reminder_days", list(DEFAULTS["TELEGRAM_REMINDER_DAYS"]))
     # Eski hesaplarda açık bir tercih yoksa mevcut bağlantıyı koru.
     settings.setdefault("mail_enabled", mail_ready(settings))
     settings.setdefault(

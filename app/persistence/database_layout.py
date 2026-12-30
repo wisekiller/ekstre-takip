@@ -1,7 +1,11 @@
 """SQLite ve kullanıcı arşivi yollarını doğrula."""
 
+import re
 import shutil
+import sqlite3
+from contextlib import closing
 from pathlib import Path
+from urllib.parse import quote
 
 
 def account_database_path(main: Path, account_id: int) -> Path:
@@ -14,6 +18,61 @@ def account_database_path(main: Path, account_id: int) -> Path:
     if destination == main:
         raise RuntimeError("Ana veritabanı ile hesap veritabanı aynı konumda.")
     return destination
+
+
+def account_directory(username):
+    if username.casefold() in {"users", "accounts", "tarihsiz"} or username.isdecimal():
+        return "~" + username
+    reserved = re.fullmatch(
+        r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", username, re.IGNORECASE
+    )
+    if re.fullmatch(r"[A-Za-z0-9_.-]+", username) and not username.endswith(".") and not reserved:
+        return username
+    return "~" + quote(username, safe="")
+
+
+def account_marker(user_id):
+    return f"account_database:{user_id}"
+
+
+def require_account_file(path, uploads, user_id, username, initialized):
+    _check_path(path)
+    if path.is_file():
+        return
+    if not initialized:
+        folders = (uploads / account_directory(username), uploads / "accounts" / str(user_id))
+        for folder in folders:
+            _check_path(folder)
+            # İlk yükleme, kuyruk açılmadan önce geçici dizine yazılabilir.
+            if folder.exists() and any(
+                p.is_file() and p.relative_to(folder).parts[:2] != ("pdf", ".incoming")
+                for p in folder.rglob("*")
+            ):
+                break
+        else:
+            if not path.exists() and not any(p.exists() for p in _sidecars(path)):
+                return
+    raise RuntimeError(f"{path.name} eksik veya geçersiz. Hesap yedeğini kontrol edin.")
+
+
+def account_files(main, uploads, owner, copies=None):
+    """Kayıtlı hesapları ve varsa yedekteki gerçek dosya konumlarını karşılaştır."""
+    with closing(sqlite3.connect(main.as_uri() + "?mode=ro", uri=True)) as db:
+        rows = db.execute(
+            """SELECT id, username, deletion_pending,
+               EXISTS(SELECT 1 FROM appsetting WHERE key='account_database:' || appuser.id)
+               FROM appuser WHERE username != ?""",
+            (owner,),
+        ).fetchall()
+    accounts = {}
+    for user_id, name, pending, initialized in rows:
+        path = account_database_path(main, user_id)
+        if copies is not None:
+            path = copies.get(path.name, main.parent / path.name)
+        if not pending:
+            require_account_file(path, uploads, user_id, name, initialized)
+        accounts[path] = bool(pending)
+    return accounts
 
 
 def _check_path(path):
@@ -95,3 +154,29 @@ def remove_account_files(directories, files):
             shutil.rmtree(directory)
     for path in files:
         path.unlink(missing_ok=True)
+
+
+def check_snapshot(root, main, uploads, files):
+    """Kurulu programın koduyla yedekteki dosyaları salt okunur denetle."""
+    from dotenv import dotenv_values
+
+    owner = dotenv_values(root / ".env").get("APP_USER")
+    if not owner:
+        raise RuntimeError("Yönetici hesabı doğrulanamadı.")
+    account_files(main, uploads, owner, {file.name: file for file in files})
+
+
+if __name__ == "__main__":
+    import sys
+
+    root, *paths = map(Path, sys.argv[1:])
+    if paths:
+        archive, main, *files = paths
+    else:
+        archive = root / "data/uploads"
+        main = root / "data/database/kredi_ekstre.db"
+        files = list(main.parent.glob("account_*.db"))
+    try:
+        check_snapshot(root, main, archive, files)
+    except (RuntimeError, OSError, sqlite3.Error) as exc:
+        raise SystemExit(f"Hesap dosyaları doğrulanamadı: {exc}") from None

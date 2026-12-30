@@ -39,6 +39,7 @@ from app.persistence.card_owners import (
 from app.persistence.database import GlobalSession, Session
 from app.persistence.disk_usage import clear_archive_summary
 from app.persistence.models import (
+    AppSetting,
     AppUser,
     BackgroundJob,
     Statement,
@@ -400,6 +401,9 @@ def process_statement_file_operations(engine, uploads_dir, *, strict=False, star
                     staged = _reconcile(session, uploads_dir, owners)
                     if not staged:
                         session.delete(refresh)
+                        session.merge(
+                            AppSetting(key="archive_checked_at", value=str(int(time.time())))
+                        )
                     session.commit()
                     _unlink_queued(session, uploads_dir)
                     if not staged:
@@ -438,8 +442,6 @@ def prepare_account_archive(engine, *, strict=True):
 def _prepare_account_data(engine, *, strict):
     directory = account_uploads_dir()
     with Session(engine) as session:
-        resolve_pending_owner(session)
-        retire_owner_backup(session)
         for job in session.exec(
             select(BackgroundJob).where(
                 BackgroundJob.kind == "upload",
@@ -456,7 +458,17 @@ def _prepare_account_data(engine, *, strict):
             if path and path != payload["file_path"]:
                 payload["file_path"] = path
                 job.payload = json.dumps(payload, ensure_ascii=False)
-        queue_archive_refresh(session)
+        last = session.get(AppSetting, "archive_checked_at")
+        if (
+            strict
+            or not last
+            or not last.value.isdecimal()
+            or not 0 <= time.time() - int(last.value) < 86400
+        ):
+            resolve_pending_owner(session)
+            session.flush()
+            retire_owner_backup(session)
+            queue_archive_refresh(session)
         session.commit()
     process_statement_file_operations(engine, directory, strict=strict, startup=True)
 
@@ -465,10 +477,13 @@ def missing_sources(uploads_dir, sources):
     return {path for path in set(sources) if not get_valid_file_path(uploads_dir, path)}
 
 
-def prepare_archives(engine, *, strict=True):
+def prepare_archives(engine, *, strict=True, users=None):
     """Her hesabın arşivini kendi veritabanı bağlamında doğrula."""
-    with GlobalSession(engine) as db:
-        users = db.exec(select(AppUser).order_by(AppUser.id)).all()
+    if users is None:
+        with GlobalSession(engine) as db:
+            users = db.exec(
+                select(AppUser).where(AppUser.deletion_pending.is_(False)).order_by(AppUser.id)
+            ).all()
     for user in users:
         with contextlib.suppress(AccountUnavailable), account_scope(user):
             prepare_account_archive(engine, strict=strict)

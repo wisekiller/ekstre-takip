@@ -1,7 +1,7 @@
 import hmac
 import json
 import re
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import time
 from typing import Literal
 
@@ -43,6 +43,7 @@ from app.web.dependencies import (
     require_api_login,
     require_csrf,
 )
+from app.web.schemas import ReminderPreferences
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 ADMIN_INTEGRATION_FIELDS = {"gemini_api_key"}
@@ -244,6 +245,16 @@ def change_user_status(user_id: int, change: UserChange):
     return result
 
 
+@contextmanager
+def _telegram_change():
+    with (
+        file_lock("notification-delivery"),
+        file_lock("telegram-send"),
+        file_lock("notification-outbox"),
+    ):
+        yield
+
+
 @router.post(
     "/users/{user_id}/permissions", dependencies=[Depends(require_admin), Depends(require_csrf)]
 )
@@ -274,9 +285,7 @@ def change_user_permissions(user_id: int, change: UserPermissions):
         if telegram_changed:
             with (
                 account_scope(user),
-                file_lock("notification-delivery"),
-                file_lock("telegram-send"),
-                file_lock("notification-outbox"),
+                _telegram_change(),
                 AccountSession() as account_db,
             ):
                 cancel_pending_notifications(account_db)
@@ -304,9 +313,6 @@ def get_integrations():
         },
         "mail_revision": _mail_revision(values) if "email_user" not in hidden else None,
         "configured": {key: bool(values[key]) for key in SECRET_FIELDS - hidden},
-        "gemini_model": SETTINGS.gemini_model,
-        "gemini_ready": "gemini_api_key" not in hidden and features["gemini_ready"],
-        "telegram_configured": features["telegram_ready"],
         "features": features,
     }
 
@@ -394,7 +400,7 @@ def test_connection(service: Literal["mail", "gemini", "telegram"], changes: dic
 
 
 MAIL_FIELDS = CHECK_FIELDS["mail"] | {"mail_enabled"}
-TELEGRAM_FIELDS = CHECK_FIELDS["telegram"] | {"telegram_enabled"}
+TELEGRAM_FIELDS = CHECK_FIELDS["telegram"] | {"telegram_enabled", "telegram_reminder_days"}
 INTEGRATION_FIELDS = (
     MAIL_FIELDS
     | TELEGRAM_FIELDS
@@ -454,6 +460,14 @@ def update_integrations(changes: dict):
         raise HTTPException(403, "Bu ayarı değiştirme yetkiniz yok.")
     changes = changes.copy()
     revision = changes.pop("mail_revision", None)
+    preferences = {}
+    if "telegram_reminder_days" in changes:
+        try:
+            preferences = ReminderPreferences(
+                telegram_reminder_days=changes.pop("telegram_reminder_days")
+            ).model_dump()
+        except ValueError:
+            raise HTTPException(400, "Hatırlatma günü geçersiz.") from None
     if changes.keys() & MAIL_FIELDS:
         snapshot = integration_settings()
         _check_mail_revision(snapshot, changes, revision)
@@ -462,14 +476,19 @@ def update_integrations(changes: dict):
     telegram_changed = bool(TELEGRAM_FIELDS & changes.keys())
     with (
         file_lock("auth-users"),
-        file_lock("notification-delivery") if telegram_changed else nullcontext(),
+        _telegram_change() if telegram_changed or preferences else nullcontext(),
     ):
         before = integration_settings()
         _check_mail_revision(before, changes, revision)
-        values = _merge_integrations(before, changes)
+        values = _merge_integrations(before, changes) | preferences
         bot_id = values["telegram_bot_token"].partition(":")[0]
         _check_bot_owner(bot_id)
-        detail = setting_detail(before, {key: values[key] for key in changes})
+        detail = setting_detail(before, {key: values[key] for key in changes} | preferences)
+        # Eski sürümde bağlantı kapalıyken kalmış kayıtlar yeniden açınca gönderilmesin.
+        if telegram_changed and (not values["telegram_enabled"] or not before["telegram_enabled"]):
+            with AccountSession(engine) as account_db:
+                cancel_pending_notifications(account_db)
+                account_db.commit()
         save_integration_settings(values)
     if telegram_changed and values["telegram_enabled"]:
         ensure_telegram_webhook(force=True)

@@ -11,7 +11,11 @@ from app.core.account_scope import AccountScope
 from app.core.config import APP_USER, UPLOADS_DIR
 from app.core.locking import account_access, account_lock_path, file_lock
 from app.persistence.database import engine, main_database_path
-from app.persistence.database_layout import account_removal_paths, remove_account_files
+from app.persistence.database_layout import (
+    account_marker,
+    account_removal_paths,
+    remove_account_files,
+)
 from app.persistence.disk_usage import clear_archive_summary
 from app.persistence.models import AccountIntegration, AppSetting, AppUser, AuthSession
 
@@ -38,6 +42,7 @@ def delete_account(db, user):
         finally:
             clear_archive_summary()
         db.exec(delete(AccountIntegration).where(AccountIntegration.user_id == user_id))
+        db.exec(delete(AppSetting).where(AppSetting.key == account_marker(user_id)))
         previous = db.get(AppSetting, LAST_DELETED_ID)
         if not previous or int(previous.value) < user_id:
             db.merge(AppSetting(key=LAST_DELETED_ID, value=str(user_id)))

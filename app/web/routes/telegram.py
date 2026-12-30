@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.account_scope import AccountUnavailable, async_account_scope
 from app.core.config import SETTINGS, TURKEY_TIMEZONE
 from app.integrations.telegram import (
-    NOTIFICATIONS_DISABLED,
+    TELEGRAM_UNAVAILABLE,
     _telegram_credentials,
     delete_telegram_message,
     get_telegram_webhook_secret,
@@ -279,7 +279,7 @@ async def telegram_send(
     )
     if not success:
         raise HTTPException(
-            status_code=409 if error == NOTIFICATIONS_DISABLED else 502,
+            status_code=409 if error == TELEGRAM_UNAVAILABLE else 502,
             detail=error or "Telegram mesajı gönderilemedi.",
         )
     store_outgoing_message(telegram_result, message_text)
@@ -310,7 +310,7 @@ async def telegram_send_file_endpoint(
     )
     if not success:
         raise HTTPException(
-            status_code=409 if error == NOTIFICATIONS_DISABLED else 502,
+            status_code=409 if error == TELEGRAM_UNAVAILABLE else 502,
             detail=error or "Dosya gönderilemedi.",
         )
     history_text = f"📎 {filename}" + (f"\n{caption.strip()[:1024]}" if caption.strip() else "")

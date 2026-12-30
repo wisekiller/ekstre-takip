@@ -366,6 +366,11 @@ def verify(folder, paths, *, partial=False):
         db = folder / name
         require(db.resolve().is_relative_to(folder.resolve()) and db.is_file(), "Yedek veritabanı eksik.")
         database_check(db)
+    if not partial:
+        uploads = paths[2]
+        archive = folder / (uploads.relative_to(ROOT) if uploads.is_relative_to(ROOT/"data") else "uploads")
+        command(PY, "-I", "-B", ROOT/"app/persistence/database_layout.py", folder, archive,
+                *(folder/name for name in info["databases"]))
     return info
 
 

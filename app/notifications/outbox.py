@@ -14,8 +14,8 @@ from app.core.system_log import elapsed_ms, event
 from app.integrations.telegram import (
     TelegramDeliveryUncertain,
     send_telegram_message_detailed,
+    telegram_access_current,
     telegram_is_configured,
-    telegram_notifications_enabled,
     telegram_target,
 )
 from app.notifications.delayed import query_delayed_mail_warnings
@@ -38,7 +38,8 @@ def cancel_pending_notifications(db):
 
 
 def enqueue_notification_in_session(db, statement_id, key, message, intended_at=None):
-    if not telegram_notifications_enabled(db):
+    target = telegram_target()
+    if not target or not telegram_access_current():
         return False
     if db.get(TelegramNotification, key):
         return True
@@ -46,7 +47,7 @@ def enqueue_notification_in_session(db, statement_id, key, message, intended_at=
         sqlite_insert(NotificationOutbox)
         .values(
             notification_key=key,
-            target=telegram_target(),
+            target=target,
             statement_id=statement_id,
             message=message,
             intended_at=float(intended_at if intended_at is not None else time.time()),
@@ -62,8 +63,6 @@ def enqueue_notification_in_session(db, statement_id, key, message, intended_at=
 
 
 def enqueue_notification(statement_id, key, message, intended_at=None):
-    if not telegram_is_configured():
-        return False
     with file_lock("notification-outbox"), Session(engine) as db:
         queued = enqueue_notification_in_session(
             db, statement_id, key, message, intended_at=intended_at
@@ -75,7 +74,7 @@ def enqueue_notification(statement_id, key, message, intended_at=None):
 def _claim_pending():
     now = time.time()
     with file_lock("notification-outbox"), Session(engine) as db:
-        if not telegram_notifications_enabled(db):
+        if not telegram_access_current():
             return None
         db.exec(
             delete(NotificationOutbox).where(

@@ -9,11 +9,7 @@ from app.core.account_settings import gemini_service_key, integration_settings, 
 from app.core.config import DEFAULTS
 from app.core.permissions import Feature
 from app.core.system_log import event
-from app.integrations.telegram import (
-    telegram_chat_enabled,
-    telegram_is_configured,
-    telegram_notifications_enabled,
-)
+from app.integrations.telegram import telegram_is_configured
 from app.notifications.admin import count_dead_notifications
 from app.notifications.messages import reminder_days
 from app.persistence.database import Session, engine, get_session
@@ -28,12 +24,11 @@ def feature_state(session, values=None):
     mail = feature_allowed(Feature.MAIL_PDF) and mail_ready(values)
     allowed = feature_allowed(Feature.TELEGRAM)
     telegram = allowed and telegram_is_configured(values)
-    send = telegram and telegram_notifications_enabled(session)
     clocks = []
     if mail and gemini:
         clocks.append("MAIL_SCAN_TIME")
-    if send:
-        if reminder_days(session):
+    if telegram:
+        if reminder_days(values):
             clocks.append("DUE_REMINDER_TIME")
         clocks.append("DELAYED_MAIL_NOTIFICATION_TIME")
     return {
@@ -45,8 +40,6 @@ def feature_state(session, values=None):
         "can_telegram": allowed,
         "can_schedule": allowed or feature_allowed(Feature.MAIL_PDF),
         "telegram_ready": telegram,
-        "chat_visible": telegram and telegram_chat_enabled(session),
-        "can_send": send,
         "show_failed": allowed and (telegram or count_dead_notifications(engine) > 0),
         "clocks": clocks,
     }

@@ -11,8 +11,6 @@ _GROUPS = {
     "application": {"APP_NAME", "APP_TIMEZONE", "HTTPS"},
     "preferences": {
         "TELEGRAM_ENABLED",
-        "TELEGRAM_NOTIFICATIONS_ENABLED",
-        "TELEGRAM_CHAT_ENABLED",
         "TELEGRAM_REMINDER_DAYS",
         "DEFAULT_SETTINGS_TAB",
     },

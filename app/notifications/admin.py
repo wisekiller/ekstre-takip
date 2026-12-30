@@ -7,9 +7,7 @@ from app.core.account_scope import current_account
 from app.core.config import SETTINGS
 from app.core.locking import file_lock
 from app.integrations.telegram import (
-    NOTIFICATIONS_DISABLED,
     telegram_is_configured,
-    telegram_notifications_enabled,
     telegram_target,
 )
 from app.persistence.database import Session
@@ -78,8 +76,6 @@ def retry_dead_notifications(engine, keys: list[str], confirmation=None) -> int:
         file_lock("notification-outbox"),
         Session(engine) as session,
     ):
-        if not telegram_notifications_enabled(session):
-            raise ValueError(NOTIFICATIONS_DISABLED)
         if not telegram_is_configured():
             raise ValueError("Önce Telegram entegrasyonunu yapılandırın.")
         records = session.exec(

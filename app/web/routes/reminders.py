@@ -9,7 +9,7 @@ from sqlmodel import select
 from app.core.account_scope import feature_allowed
 from app.core.locking import file_lock
 from app.core.permissions import Feature
-from app.integrations.telegram import telegram_is_configured, telegram_notifications_enabled
+from app.integrations.telegram import telegram_is_configured
 from app.notifications.personal_reminders import ONE_DAY, local_now, occurs, planned_time, schedules
 from app.persistence.database import Session
 from app.persistence.models import (
@@ -132,7 +132,7 @@ def listing(month: str | None = None):
             "items": items,
             "statements": _deadlines(db, first, last),
             "can_telegram": feature_allowed(Feature.TELEGRAM),
-            "telegram": telegram_is_configured() and telegram_notifications_enabled(db),
+            "telegram": telegram_is_configured(),
             "now": now.isoformat(timespec="seconds"),
         }
 

@@ -504,9 +504,7 @@ def statement_warning_list(statement):
             "statement_date": statement.statement_date,
             "due_date": statement.due_date,
             "next_statement_date": statement.next_statement_date,
-            "total_debt": as_tl(statement.total_debt_kurus)
-            if hasattr(statement, "total_debt_kurus")
-            else statement.total_debt,
+            "total_debt": as_tl(statement.total_debt_kurus),
         },
         statement.bank_name.split(" (*", 1)[0] if statement.bank_name else "Bilinmiyor",
         statement.card_last_4 or "",

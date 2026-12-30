@@ -62,7 +62,7 @@ def validate(online=False):
     if not online:
         if not (ROOT / "data/database/kredi_ekstre.db").is_file():
             raise RuntimeError("Ana veritabanı eksik.")
-        on_startup(maintenance=True)
+        on_startup()
     if not doctor.database_checks(SETTINGS):
         return False
     for path in (ROOT / "data/database").glob("*.db"):

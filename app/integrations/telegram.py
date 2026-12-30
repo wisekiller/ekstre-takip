@@ -7,16 +7,16 @@ import requests
 
 from app.core.account_scope import current_account, feature_allowed
 from app.core.account_settings import integration_settings
-from app.core.config import DEFAULTS, SETTINGS
+from app.core.config import SETTINGS
 from app.core.locking import file_lock
 from app.core.permissions import Feature, disabled_features
 from app.core.system_log import elapsed_ms, event
-from app.persistence.database import GlobalSession, Session, engine
-from app.persistence.models import AppSetting, AppUser
+from app.persistence.database import GlobalSession, engine
+from app.persistence.models import AppUser
 
 WEBHOOK_RETRY_SECONDS = 15 * 60
 _LAST_WEBHOOK_ATTEMPTS = {}
-NOTIFICATIONS_DISABLED = "Bu hesap için Telegram bildirimleri kapalı."
+TELEGRAM_UNAVAILABLE = "Telegram bağlantısı etkin değil veya erişim izniniz yok."
 
 
 def telegram_access_current() -> bool:
@@ -33,22 +33,6 @@ def telegram_access_current() -> bool:
             and not user.deletion_pending
             and Feature.TELEGRAM not in disabled_features(user.disabled_features)
         )
-
-
-def telegram_notifications_enabled(db) -> bool:
-    if not telegram_access_current():
-        return False
-    setting = db.get(AppSetting, "telegram_notifications_enabled")
-    return (
-        DEFAULTS["TELEGRAM_NOTIFICATIONS_ENABLED"] if setting is None else setting.value == "true"
-    )
-
-
-def telegram_chat_enabled(db) -> bool:
-    setting = db.get(AppSetting, "telegram_chat_enabled")
-    if setting is None:
-        return DEFAULTS["TELEGRAM_CHAT_ENABLED"]
-    return setting.value.strip().casefold() in {"1", "true", "yes", "on"}
 
 
 def _parse_telegram_payload(data, status_code: int = 200):
@@ -195,12 +179,11 @@ def _request_telegram(token, method, *, timeout, track_delivery, diagnostic, **k
 
 def _send(method, payload, *, files=None, track_delivery=False, delivery=None):
     with file_lock("telegram-send"):
-        with Session(engine) as db:
-            if not telegram_notifications_enabled(db):
-                return False, NOTIFICATIONS_DISABLED, None
+        if not telegram_access_current():
+            return False, TELEGRAM_UNAVAILABLE, None
         token, chat_id = _telegram_credentials()
         if not token or not chat_id:
-            return False, "TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID tanımlı değil.", None
+            return False, TELEGRAM_UNAVAILABLE, None
         payload["chat_id"] = chat_id
         if files:
             return _post(token, method, data=payload, files=files)

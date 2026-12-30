@@ -5,16 +5,13 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, field_
 from app.notifications.messages import REMINDER_DAYS
 
 
-class AccountSettingsRequest(BaseModel):
-    telegram_chat_enabled: bool
-    telegram_notifications_enabled: bool | None = None
-    telegram_reminder_days: list[StrictInt] | None = None
+class ReminderPreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    telegram_reminder_days: list[StrictInt]
 
     @field_validator("telegram_reminder_days")
     @classmethod
     def validate_reminders(cls, days):
-        if days is None:
-            return None
         if any(day not in REMINDER_DAYS for day in days):
             raise ValueError("Hatırlatma günü geçersiz.")
         return [day for day in REMINDER_DAYS if day in days]

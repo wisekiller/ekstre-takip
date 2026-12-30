@@ -3443,12 +3443,10 @@ summary:focus-visible,
     width: calc(100cqi + 2px);
     max-width: none;
 }
-.gmail-password-heading, .connection-row {
+.gmail-password-heading {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-}
-.gmail-password-heading {
     gap: 4px;
     margin-bottom: 6px;
 }
@@ -3462,15 +3460,36 @@ summary:focus-visible,
     text-decoration: none;
 }
 .connection-row {
-    justify-content: flex-end;
-    gap: 8px 14px;
+    display: grid;
+    grid-template-columns: 166px minmax(0, 1fr) 166px;
+    align-items: center;
+    gap: 8px 12px;
 }
 .connection-row [role="status"] {
-    text-align: right;
-    flex: 0 1 auto;
+    overflow-wrap: anywhere;
+    font-size: 12px;
 }
-.connection-row [data-check] {
-    flex: none;
+.connection-row [data-save-integration] {
+    grid-column: -2;
+}
+@container (width < 31rem) {
+    .connection-row {
+        grid-template-columns: 166px minmax(0, 1fr);
+    }
+    .connection-row [data-save-integration] {
+        width: 166px;
+        grid-column: 1 / -1;
+        justify-self: end;
+    }
+}
+@container (width < 21rem) {
+    .connection-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .connection-row button {
+        max-width: 100%;
+        width: 166px;
+    }
 }
 .gmail-password-link:hover {
     text-decoration: underline;
