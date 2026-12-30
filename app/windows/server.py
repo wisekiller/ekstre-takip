@@ -70,7 +70,7 @@ def _verify_update_archive(name):
                 raise RuntimeError("Güncelleme yedeğinde veritabanı eksik.")
 
 
-def validate(online=False, *, verified_update=False):
+def validate(online=False):
     from app import doctor
     from app.core.config import SETTINGS
     from app.core.lifecycle import on_startup
@@ -82,7 +82,7 @@ def validate(online=False, *, verified_update=False):
     if not online:
         if not (ROOT / "data/database/kredi_ekstre.db").is_file():
             raise RuntimeError("Ana veritabanı eksik.")
-        on_startup(verified_update=verified_update)
+        on_startup()
     if not doctor.database_checks(SETTINGS):
         return False
     for path in (ROOT / "data/database").glob("*.db"):
@@ -186,7 +186,6 @@ def main():
             return dependencies()
         if command == "validate-update":
             _verify_update_archive(sys.argv[2])
-            return validate(verified_update=True)
         return validate(online=command == "health")
     # Dosya kilidinin dizini de yapılandırmaya bağlıdır.
     from app.main import app

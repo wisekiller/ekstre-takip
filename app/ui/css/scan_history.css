@@ -19,7 +19,6 @@
 .timeline-logo { display: inline-block; position: relative; margin-right: 12px; }
 .timeline-logo .bi-clock { position: absolute; right: -5px; bottom: 0; font-size: 11px; line-height: 1; background: var(--card); border-radius: 50%; }
 #notificationsModal:has(#reminderTab.active) #notificationFooter { display: none; }
-.timeline-dot.read { background: var(--card); border: 1.5px solid var(--primary); }
 .timeline-card, .timeline-date, .timeline-note {
     font-size: 12px;
     font-weight: 400;
@@ -114,7 +113,7 @@
     overflow-wrap: anywhere;
 }
 @media (min-width: 651px) {
-    #notificationList .timeline-bank { grid-template-columns: minmax(0, 68%) 1fr; }
+    #notificationList .timeline-bank { grid-template-columns: minmax(0, 60%) 1fr; }
     #notificationList :is(.timeline-result, .timeline-date) { justify-self: start; }
 }
 .timeline-card { white-space: nowrap; }

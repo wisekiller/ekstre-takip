@@ -114,26 +114,3 @@ def resolve_pending_owner(db, number=None, *, discard=False):
         db.delete(marker)
     elif len(waiting) != count:
         marker.value = owner_cipher().encrypt(json.dumps(waiting).encode()).decode()
-
-
-def retire_owner_backup(db):
-    backup = db.get(AppSetting, "card_owner_backup_34")
-    if not backup or db.get(AppSetting, "card_owner_migration_34"):
-        return
-    snapshot = _owner_snapshot(backup)
-    if not snapshot or snapshot.keys() != {"owners", "labels"} or snapshot["labels"] != {}:
-        return
-    owners = snapshot["owners"]
-    if not isinstance(owners, dict):
-        return
-    try:
-        current = active_card_owners(db)
-    except (InvalidToken, ValueError, TypeError, AttributeError):
-        return
-    for key, name in owners.items():
-        matches = [
-            value for card, value in current.items() if card == key or card.split(":")[-1] == key
-        ]
-        if matches != [name]:
-            return
-    db.delete(backup)

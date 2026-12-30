@@ -43,7 +43,6 @@ function scanRow(scan, time, inbox) {
     if (scan.added_count) title.append(element("span", "timeline-summary", " (" + scan.added_count + " yeni ekstre)"));
     header.append(element("time", "", time), marker, title);
     if (inbox) {
-        marker.classList.toggle("read", scan.is_read);
         marker.append(element("span", "visually-hidden", scan.is_read ? "Okundu" : "Okunmadı"));
     } else {
         const [label, glyph] = statuses[status];
