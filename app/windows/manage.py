@@ -312,7 +312,10 @@ def apply_backup_swap(stage, kind):
     archive = backup(kind)
     maintenance_log(f"{kind} v{version(ROOT)} -> v{version(stage)} doğrulanıyor")
     try:
-        swap(stage, validate)
+        if kind == "auto" and archive.name.startswith("auto_") and version(ROOT) != version(stage):
+            swap(stage, lambda root: run(root, "app.windows.server", "validate-update", archive.name))
+        else:
+            swap(stage, validate)
     except BaseException as exc:
         maintenance_log(f"{kind} hata: {type(exc).__name__}")
         if archive.name.startswith(kind + "_"):

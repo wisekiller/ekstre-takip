@@ -8,6 +8,7 @@ import sys
 import threading
 from http.client import HTTPConnection
 from pathlib import Path
+from zipfile import ZipFile
 
 from app.core.defaults import DefaultsError, load_defaults
 
@@ -50,7 +51,26 @@ def dependencies():
     return True
 
 
-def validate(online=False):
+def _verify_update_archive(name):
+    from app.windows.manage import STORE, backups, digest, version
+
+    archive = STORE / name
+    previous = ROOT.with_name("EkstreTakip.previous")
+    if (
+        not name.startswith("auto_")
+        or not previous.is_dir()
+        or not name.endswith(f"_v{version(previous)}.zip")
+        or archive not in backups()
+        or digest(archive) != archive.with_suffix(".sha256").read_text(encoding="ascii").strip()
+    ):
+        raise RuntimeError("Güncelleme yedeği doğrulanamadı.")
+    with ZipFile(archive) as bundle:
+        for path in (ROOT / "data/database").glob("*.db"):
+            if path.relative_to(ROOT).as_posix() not in bundle.NameToInfo:
+                raise RuntimeError("Güncelleme yedeğinde veritabanı eksik.")
+
+
+def validate(online=False, *, verified_update=False):
     from app import doctor
     from app.core.config import SETTINGS
     from app.core.lifecycle import on_startup
@@ -62,7 +82,7 @@ def validate(online=False):
     if not online:
         if not (ROOT / "data/database/kredi_ekstre.db").is_file():
             raise RuntimeError("Ana veritabanı eksik.")
-        on_startup()
+        on_startup(verified_update=verified_update)
     if not doctor.database_checks(SETTINGS):
         return False
     for path in (ROOT / "data/database").glob("*.db"):
@@ -164,6 +184,9 @@ def main():
         command = sys.argv[1]
         if command == "dependencies":
             return dependencies()
+        if command == "validate-update":
+            _verify_update_archive(sys.argv[2])
+            return validate(verified_update=True)
         return validate(online=command == "health")
     # Dosya kilidinin dizini de yapılandırmaya bağlıdır.
     from app.main import app

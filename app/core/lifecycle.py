@@ -73,6 +73,7 @@ from app.persistence.database import (
     main_database_path,
 )
 from app.persistence.database_layout import account_marker, require_account_file
+from app.persistence.legacy_cleanup import cleanup, linux_update_verified
 from app.persistence.log_maintenance import scheduled_cleanup
 from app.persistence.models import (
     AccountIntegration,
@@ -108,7 +109,7 @@ async def _running(app: FastAPI):
     app.state.validating = marker.exists() or pending.exists()
     app.state.staged = False
     app.state.scheduler_lock = None
-    app.state.startup_users = on_startup()
+    app.state.startup_users = on_startup(verified_update=linux_update_verified(PROJECT_ROOT))
     task = None
 
     async def resume():
@@ -389,7 +390,7 @@ def _upgrade_preferences(account_db):
     account_db.commit()
 
 
-def _prepare_accounts():
+def _prepare_accounts(*, verified_update=False):
     main = main_database_path(engine)
     uploads = PROJECT_ROOT / SETTINGS.uploads_dir
     with file_lock("auth-users"), GlobalSession(engine, expire_on_commit=False) as db:
@@ -409,6 +410,9 @@ def _prepare_accounts():
                 if not path.is_file():
                     continue
             with account_scope(user), account_session() as account_db:
+                if verified_update:
+                    cleanup(account_db)
+                    account_db.commit()
                 clear_obsolete_cycle_checks(account_db)
                 if markers.get(key) != "ready":
                     try:
@@ -430,11 +434,11 @@ def _prepare_accounts():
         return users
 
 
-def on_startup():
+def on_startup(*, verified_update=False):
     init_db()
     event("database")
     ensure_app_user()
-    users = _prepare_accounts()
+    users = _prepare_accounts(verified_update=verified_update)
     Path(account_uploads_dir()).mkdir(parents=True, exist_ok=True)
     return users
 

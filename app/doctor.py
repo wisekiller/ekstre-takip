@@ -165,7 +165,7 @@ def _validate_file(db, path):
                 optional=True,
             )
         if labels:
-            check(f"{path.name} · Korunan eski kayıtlar: {', '.join(labels)}", False, optional=True)
+            print(paint("[BİLGİ]"), f"{path.name} · Korunan eski kayıtlar: {', '.join(labels)}")
     except RuntimeError as exc:
         raise RuntimeError(f"{path.name}: {exc}") from exc
     except sqlite3.Error as exc:
