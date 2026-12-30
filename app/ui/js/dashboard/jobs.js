@@ -25,6 +25,7 @@ function deferredJobLabel(status) {
 }
 function renderDeferredJobStatus(container, status) {
     if (!container) return;
+    visibleJobStageStartedAt.delete(container);
     const wrapper = document.createElement("div");
     wrapper.className = "d-flex align-items-start gap-3 py-3";
     const spinner = document.createElement("div");
@@ -57,11 +58,12 @@ function renderJobProgress(container, status, options = {}) {
     const percent = hasTotal ? Math.min(100, Math.max(0, (current / total) * 100)) : 0;
     const stageKey = progress?.stage || null;
     let stageStarted = 0;
-    if (stageKey) {
+    if (!stageKey) visibleJobStageStartedAt.delete(container);
+    else {
         const current = visibleJobStageStartedAt.get(container);
-        if (!current || current.stage !== stageKey) {
+        if (!current || current.stage !== stageKey || current.jobId !== status.jobId || current.attempts !== status.attempts) {
             stageStarted = Date.now();
-            visibleJobStageStartedAt.set(container, { stage: stageKey, startedAt: stageStarted });
+            visibleJobStageStartedAt.set(container, { stage: stageKey, jobId: status.jobId, attempts: status.attempts, startedAt: stageStarted });
         } else stageStarted = current.startedAt;
     }
     const elapsed = stageStarted > 0 ? Math.max(0, Math.floor((Date.now() - stageStarted) / 1000)) : 0;
@@ -149,17 +151,40 @@ function statementLocation(item) {
     return `${match[1]} / ${month.charAt(0).toLocaleUpperCase("tr-TR")}${month.slice(1)}`;
 }
 const ACTIVE_JOB_STORAGE_KEY = "krediEkstreActiveJob";
-function rememberActiveJob(jobId, kind) {
-    sessionStorage.setItem(ACTIVE_JOB_STORAGE_KEY, JSON.stringify({ jobId, kind }));
-}
-function forgetActiveJob(jobId) {
+function activeJobs() {
     try {
-        const saved = JSON.parse(sessionStorage.getItem(ACTIVE_JOB_STORAGE_KEY) || "null");
-        if (!jobId || saved?.jobId === jobId) sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+        const saved = JSON.parse(sessionStorage.getItem(ACTIVE_JOB_STORAGE_KEY) || "[]");
+        // Önceki sekmeler tek bir iş saklıyordu.
+        return (Array.isArray(saved) ? saved : [saved]).filter((job) => job?.jobId);
     } catch {
-        sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+        return [];
     }
 }
+function saveJobs(jobs) {
+    try {
+        if (jobs.length) sessionStorage.setItem(ACTIVE_JOB_STORAGE_KEY, JSON.stringify(jobs));
+        else sessionStorage.removeItem(ACTIVE_JOB_STORAGE_KEY);
+    } catch {
+        // Depolama kapalıysa mevcut işlemi takip etmeye devam et.
+    }
+}
+function rememberActiveJob(jobId, kind) {
+    saveJobs([...activeJobs().filter((job) => job.jobId !== jobId), { jobId, kind }]);
+}
+function forgetActiveJob(jobId) {
+    saveJobs(activeJobs().filter((job) => job.jobId !== jobId));
+}
+function resumeActiveJobs(report) {
+    const jobs = activeJobs();
+    for (const { jobId, kind } of jobs) {
+        const label = kind === "mail-scan" ? "Mail taraması" : "Ekstre yükleme";
+        waitForJob(jobId).then(
+            () => report(label, null, jobs.length),
+            (error) => report(label, error, jobs.length),
+        );
+    }
+}
+
 async function waitForJob(jobId, onStatus = null) {
     const deadline = Date.now() + JOB_WATCH_MS;
     while (Date.now() < deadline) {
@@ -173,7 +198,7 @@ async function waitForJob(jobId, onStatus = null) {
             throw error;
         });
         if (!status.status) throw new Error("Geçersiz iş durumu yanıtı.");
-        if (onStatus) onStatus(status);
+        if (onStatus) onStatus({ ...status, jobId });
         if (status.status === "done") {
             forgetActiveJob(jobId);
             return status.result || {};
@@ -298,7 +323,8 @@ function renderResultItems(container, resultItems, emptyText) {
 }
 
 export {
-    ACTIVE_JOB_STORAGE_KEY,
+    resumeActiveJobs,
+    activeJobs,
     appendElapsedTime,
     createCompletionButton,
     formatDateDisplay,

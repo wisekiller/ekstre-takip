@@ -1,4 +1,3 @@
-import logging
 import re
 import time
 from decimal import Decimal
@@ -294,7 +293,7 @@ def save_statement_fields(
     }
     if payment_edit is not None:
         saved_values["Ödenen"] = payment_edit["after"]
-    changed = record_changes(session, statement, old_values, saved_values)
+    record_changes(session, statement, old_values, saved_values)
     session.add(statement)
     try:
         queue_statement_archive(session, account_uploads_dir(), statement)
@@ -313,9 +312,6 @@ def save_statement_fields(
         raise DuplicateStatementError(
             "Bu kart ve hesap kesim tarihi için aynı ekstre zaten mevcut."
         ) from exc
-    logging.getLogger(__name__).info(
-        "ekstre_analiz sonuc=elle_onay degisen_alan_sayisi=%d", changed
-    )
 
 
 def get_valid_file_path(source_path: str) -> str:

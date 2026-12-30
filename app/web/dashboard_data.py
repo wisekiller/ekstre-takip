@@ -1,6 +1,5 @@
 import math
 from collections import defaultdict
-from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -38,25 +37,26 @@ from app.statements.validation import (
 )
 from app.statements.validation import bank_identity as _bank_identity
 
+_SUMMARY_COLUMNS = (
+    Statement.id,
+    Statement.bank_name,
+    Statement.card_last_4,
+    Statement.statement_date,
+    Statement.due_date,
+    Statement.next_statement_date,
+    Statement.total_debt_kurus,
+    Statement.payment_transactions,
+    Statement.manual_payment_total_kurus,
+    Statement.extraction_warnings,
+    Statement.manually_reviewed,
+)
+
 
 def dashboard_statements(session):
     # Yıl seçimi ve önceki dönem karşılaştırması için diğer yılların özet alanları da gerekir.
     return session.exec(
         select(Statement).options(
-            load_only(
-                Statement.id,
-                Statement.bank_name,
-                Statement.card_last_4,
-                Statement.statement_date,
-                Statement.due_date,
-                Statement.next_statement_date,
-                Statement.total_debt_kurus,
-                Statement.payment_transactions,
-                Statement.manual_payment_total_kurus,
-                Statement.extraction_warnings,
-                Statement.manually_reviewed,
-                Statement.created_at,
-            )
+            load_only(*_SUMMARY_COLUMNS, Statement.created_at)
         )
     ).all()
 
@@ -103,13 +103,12 @@ def year_statistics(session, year, today):
                 "missing": [],
             },
         )
-        amount = payments.get(id(row))
-        if amount is None:
+        cents = payments.get(id(row))
+        if cents is None:
             missing += 1
             bank["missing"] += 1
             card["missing"].append(row.statement_date)
             continue
-        cents = int(amount * 100)
         index = int(row.statement_date[5:7]) - 1
         months[index] = (months[index] or 0) + cents
         bank["paid"] = (bank["paid"] or 0) + cents
@@ -129,20 +128,7 @@ def year_statistics(session, year, today):
 
 def card_year_history(session, statement_id, today, last=None, count=12):
     # Kullanıcının açık yıl filtresinden bağımsız. Aynı son dört hanedeki diğer bankaları ayır.
-    columns = load_only(
-        Statement.id,
-        Statement.bank_name,
-        Statement.card_last_4,
-        Statement.statement_date,
-        Statement.due_date,
-        Statement.next_statement_date,
-        Statement.total_debt_kurus,
-        Statement.manually_reviewed,
-        Statement.extraction_warnings,
-        Statement.is_paid,
-        Statement.manual_payment_total_kurus,
-        Statement.payment_transactions,
-    )
+    columns = load_only(*_SUMMARY_COLUMNS, Statement.is_paid)
     anchor = session.get(Statement, statement_id, options=[columns])
     if not anchor or statement_needs_review(anchor):
         return None
@@ -183,8 +169,7 @@ def card_year_history(session, statement_id, today, last=None, count=12):
             "records": [],
         }
     for row in rows:
-        payment = payments.get(id(row))
-        cents = int(payment * 100) if payment is not None else None
+        cents = payments.get(id(row))
         if first_day <= row.statement_date <= current_day:
             annual["count"] += 1
             if cents is not None:
@@ -515,7 +500,7 @@ def group_statements_by_month(
                 [*bank.get("identifiers", ()), *bank.get("previous", ())]
             )
             row["debt_kurus"] = max(0, item.total_debt_kurus or 0)
-            row["paid_kurus"] = int((payments_by_object.get(id(item)) or 0) * 100)
+            row["paid_kurus"] = payments_by_object.get(id(item)) or 0
         payment_total, payment_sections = month_payment_summary(
             [item for item in items if id(item) not in review_items],
             payments_by_object,
@@ -523,7 +508,7 @@ def group_statements_by_month(
             transferred_sources,
         )
         amounts = [item.total_debt_kurus for item in items if item.total_debt_kurus is not None]
-        total = Decimal(sum(max(amount, 0) for amount in amounts)) / 100
+        total = as_tl(sum(max(amount, 0) for amount in amounts))
         result.append(
             {
                 "label": label,

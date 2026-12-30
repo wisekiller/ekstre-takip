@@ -71,17 +71,22 @@ def enqueue_notification(statement_id, key, message, intended_at=None):
     return queued
 
 
+def clear_obsolete_cycle_checks(db):
+    """Eski sürümlerin artık gönderilmeyen dönem kontrollerini başlangıçta kaldır."""
+    db.exec(
+        delete(NotificationOutbox).where(
+            NotificationOutbox.status == "pending",
+            NotificationOutbox.notification_key.like("statement:%:cycle-check"),
+        )
+    )
+    db.commit()
+
+
 def _claim_pending():
     now = time.time()
     with file_lock("notification-outbox"), Session(engine) as db:
         if not telegram_access_current():
             return None
-        db.exec(
-            delete(NotificationOutbox).where(
-                NotificationOutbox.status == "pending",
-                NotificationOutbox.notification_key.like("statement:%:cycle-check"),
-            )
-        )
         for item in db.exec(
             select(NotificationOutbox).where(
                 NotificationOutbox.status == "processing",

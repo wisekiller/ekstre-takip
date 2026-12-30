@@ -1,3 +1,4 @@
+import { panelTip, disposeTips, renderPages } from "../shared/panel_controls.js";
 import { apiRequest } from "../api.js";
 
 function node(tag, text, className) {
@@ -45,11 +46,17 @@ function historyEntry(entry, index) {
     return row;
 }
 
-export function statementHistory(panel, status) {
+export function statementHistory(panel, status, setupTooltips) {
     const modal = panel.closest(".modal");
     const closeButton = modal.querySelector(".modal-header .btn-close");
     const back = modal.querySelector("[data-back]");
     const closeLabel = closeButton.getAttribute("aria-label");
+    modal.addEventListener("keydown", (event) => {
+        if (panel.hidden || event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        back.click();
+    }, true);
     const sort = panel.querySelector("[data-history-sort]");
     let oldest = false;
     const entries = panel.querySelector("[data-entries]");
@@ -60,54 +67,45 @@ export function statementHistory(panel, status) {
         paging.hidden = pages < 2;
         paging.querySelector("span").textContent =
             `${offset + 1}–${offset + entries.length} / ${total} kayıt`;
-        const nav = paging.querySelector("nav");
-        nav.replaceChildren();
-        function add(number, label, icon) {
-            const button = node(
-                "button",
-                icon ? null : number,
-                number === page ? "btn btn-modal-submit" : "btn btn-modal-cancel",
-            );
-            button.type = "button";
-            button.setAttribute("aria-label", label);
-            if (icon) button.append(node("i", null, "bi bi-chevron-" + icon));
-            if (number === page) button.setAttribute("aria-current", "page");
-            button.disabled = number < 1 || number > pages;
-            button.onclick = () => load(number);
-            nav.append(button);
-        }
-        add(page - 1, "Önceki sayfa", "left");
-        const first = Math.max(1, Math.min(page - 1, pages - 2));
-        for (let i = first; i <= Math.min(first + 2, pages); i++) add(i, i + ". sayfa");
-        add(page + 1, "Sonraki sayfa", "right");
+        renderPages(paging.querySelector("nav"), page, pages, load, { compact: true });
     }
 
     async function load(page, keepSortFocus = false) {
         controller?.abort();
         controller = new AbortController();
         const { signal } = controller;
-        status("Geçmiş yükleniyor…");
-        entries.replaceChildren();
+        status("");
+        entries.replaceChildren(node("p", "Geçmiş yükleniyor…", "settings-empty-note"));
+        if (!keepSortFocus) sort.hidden = true;
         paging.hidden = true;
         try {
             const data = await apiRequest(`${url}?page=${page}&oldest=${oldest}`, { signal });
             if (signal.aborted) return;
             panel.querySelector("strong").textContent = data.total + " kayıt";
-            entries.replaceChildren(...data.entries.map(historyEntry));
-            paginate(data);
-            status(data.total ? "" : "Bu ekstrede henüz değişiklik yapılmadı.");
+            sort.hidden = data.total < 2;
+            if (data.total) {
+                entries.replaceChildren(...data.entries.map(historyEntry));
+                paginate(data);
+            } else {
+                const empty = node("p", "Bu ekstrede henüz değişiklik yapılmadı.", "settings-empty-note");
+                empty.setAttribute("role", "status");
+                entries.replaceChildren(empty);
+            }
             panel.closest(".modal-body").scrollTop = 0;
             if (!keepSortFocus && data.entries.length)
                 entries.querySelector("summary").focus({ preventScroll: true });
         } catch (error) {
-            if (!signal.aborted) status(error.message, true);
+            if (signal.aborted) return;
+            entries.replaceChildren();
+            status(error.message, true);
         }
     }
     function setOrder(ascending) {
         oldest = ascending;
         sort.querySelector("span").textContent = oldest ? "Eskiden yeniye" : "Yeniden eskiye";
         sort.querySelector("i").className = oldest ? "bi bi-sort-up" : "bi bi-sort-down";
-        sort.title = oldest ? "En yeni kaydı başa al" : "En eski kaydı başa al";
+        panelTip(sort, oldest ? "En yeni kaydı başa al" : "En eski kaydı başa al");
+        setupTooltips([sort]);
     }
     sort.onclick = () => {
         setOrder(!oldest);
@@ -128,6 +126,7 @@ export function statementHistory(panel, status) {
             closeButton.setAttribute("aria-label", closeLabel);
             closeButton.setAttribute("data-bs-dismiss", "modal");
             controller?.abort();
+            disposeTips(panel);
             entries.replaceChildren();
         },
     };

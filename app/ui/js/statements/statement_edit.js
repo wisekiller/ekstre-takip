@@ -1,7 +1,7 @@
 import { apiRequest } from "../api.js";
 import { redirectWithFlash } from "../navigation.js";
+import { panelTip, disposeTips, infoTooltip } from "../shared/panel_controls.js";
 import { statementHistory } from "./statement_history.js";
-import { infoTooltip } from "../shared/panel_controls.js";
 import { statementControls } from "./statement_form.js";
 import { displayAmount } from "../money.js";
 
@@ -26,7 +26,7 @@ function parseAmount(input) {
     return Number(value).toFixed(2);
 }
 
-export function initializeStatementEditor() {
+export function initializeStatementEditor(setupTooltips) {
     const modal = document.getElementById("statementEditModal");
     const find = (selector) => modal.querySelector(selector);
     const form = find("form");
@@ -40,7 +40,7 @@ export function initializeStatementEditor() {
     const summary = find(".edit-summary");
     const historyButton = find("[data-history-open]");
     const draft = find("[data-draft]");
-    const history = statementHistory(find("[data-history]"), status);
+    const history = statementHistory(find("[data-history]"), status, setupTooltips);
     const { picker, validateDates, updatePayment, hideControls } = statementControls(form, true);
     const groups = Array.from(form.querySelectorAll("[data-edit-field]"));
     let state,
@@ -113,7 +113,9 @@ export function initializeStatementEditor() {
             input.value = displayAmount(value ?? state.automatic_payment);
         } else if (name === "total_debt") input.value = displayAmount(value);
         else input.value = value;
-        find(`[data-undo="${name}"]`).title = "Kayıtlı değer: " + (input.value || "Okunamadı");
+        const undo = find(`[data-undo="${name}"]`);
+        panelTip(undo, "Kayıtlı değer: " + (input.value || "Okunamadı"));
+        setupTooltips([undo]);
     }
 
     function values() {
@@ -142,7 +144,9 @@ export function initializeStatementEditor() {
             const changed =
                 data[key] !== state.values[key] || (key === "manual_payment" && !automatic && !data[key]);
             group.classList.toggle("is-changed", changed);
-            group.querySelector("[data-undo]").hidden = !changed;
+            const undo = group.querySelector("[data-undo]");
+            if (!changed) bootstrap.Tooltip.getInstance(undo)?.hide();
+            undo.hidden = !changed;
             if (changed) {
                 dirty.push(group.querySelector(".review-label").textContent);
                 names.push(key);
@@ -254,6 +258,7 @@ export function initializeStatementEditor() {
         history.close();
     });
     modal.addEventListener("hidden.bs.modal", () => {
+        disposeTips(form);
         dirty = [];
         state = null;
         form.reset();

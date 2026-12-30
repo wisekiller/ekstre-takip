@@ -16,15 +16,30 @@ try {
     sessionStorage.removeItem(flashStorageKey);
 }
 
-$("togglePasswordBtn").addEventListener("click", () => {
+const toggle = $("togglePasswordBtn");
+const hint = new bootstrap.Tooltip(toggle, {
+    customClass: "app-tooltip",
+    animation: false,
+    title: () => toggle.dataset.bsTitle,
+});
+// Bootstrap'ın bekleyen hover olayı tıklamanın ardından ipucunu geri açmasın.
+let dismissed = false;
+toggle.addEventListener("pointerleave", () => (dismissed = false));
+toggle.addEventListener("focus", () => (dismissed = false));
+toggle.addEventListener("show.bs.tooltip", (event) => {
+    if (dismissed || toggle.matches(":active")) event.preventDefault();
+});
+toggle.addEventListener("click", () => {
     const passwordInput = $("password");
     const toggleIcon = $("toggleIcon");
     const isPassword = passwordInput.type === "password";
     passwordInput.type = isPassword ? "text" : "password";
     toggleIcon.className = `bi bi-eye${isPassword ? "" : "-slash"}`;
     const label = isPassword ? "Şifreyi gizle" : "Şifreyi göster";
-    $("togglePasswordBtn").setAttribute("aria-label", label);
-    $("togglePasswordBtn").title = label;
+    toggle.setAttribute("aria-label", label);
+    toggle.dataset.bsTitle = label;
+    dismissed = true;
+    hint.hide();
 });
 
 loginForm.addEventListener("submit", (event) => {

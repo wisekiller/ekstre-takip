@@ -54,8 +54,12 @@ def _start_scan(scan_type, scan_id, cancel_event):
     return scan_id
 
 
-def _collect_scan_errors(added_items, result_items, item_errors):
-    unreadable = sum(bool(item.get("needs_review") and item.get("message")) for item in added_items)
+def _collect_scan_errors(result_items, item_errors):
+    unreadable = sum(
+        bool(item.get("needs_review") and item.get("message"))
+        for item in result_items
+        if item.get("status") == "added"
+    )
     reported = {
         item.get("uid") for item in result_items if item.get("status") not in ("added", "duplicate")
     }
@@ -167,11 +171,10 @@ def _scan_result(result, scan_type):
 
 def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     started = time.monotonic()
-    added_items = []
     result_items = []
     scan_id = _start_scan(scan_type, scan_id, cancel_event)
     notifications = _ScanNotifications(scan_id)
-    event("mail")
+    event("mail", operation="IMAP", scan_type=scan_type)
 
     def process_and_collect(file_path, mail_uid=None, source_hash=None, source_type="mail_pdf"):
         result = process_single_pdf_file(
@@ -192,8 +195,6 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
             if mail_uid:
                 result["uid"] = mail_uid.rsplit("|", 1)[-1]
             result_items.append(result)
-        if result and result.get("status") == "added":
-            added_items.append(result)
 
         return result
 
@@ -211,7 +212,7 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
         )
     except Exception as exc:
         item_errors = []
-        _collect_scan_errors(added_items, result_items, item_errors)
+        _collect_scan_errors(result_items, item_errors)
         if not JOB.get() and not isinstance(exc, JobCancelledError):
             event(
                 "mail_error",
@@ -225,7 +226,8 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
             )
         _finish_scan(scan_type, scan_id, exc, item_errors, notifications.batch_keys)
         raise
-    unreadable = _collect_scan_errors(added_items, result_items, item_errors)
+    added_count = sum(item.get("status") == "added" for item in result_items)
+    unreadable = _collect_scan_errors(result_items, item_errors)
     _finish_scan(scan_type, scan_id, None, item_errors, notifications.batch_keys)
     event(
         "partial" if item_errors else "scan",
@@ -234,12 +236,12 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
         scan_type=scan_type,
         duration_ms=elapsed_ms(started),
         reason="partial" if item_errors else None,
-        count=len(added_items),
+        count=added_count,
     )
     if item_errors:
         detail = summary(
             scan_type,
-            f"{len(added_items)} yeni ekstre",
+            f"{added_count} yeni ekstre",
             f"{len(item_errors) + max(0, unreadable - 1)} mail/ek işlenemedi",
         )
         _scan_activity("mail.partial", scan_type, detail)
@@ -251,11 +253,10 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
             scan_type,
             summary(
                 scan_type,
-                f"{len(added_items)} yeni ekstre" if added_items else "Yeni ekstre bulunamadı",
+                f"{added_count} yeni ekstre" if added_count else "Yeni ekstre bulunamadı",
             ),
         )
     return {
-        "added_items": added_items,
         "result_items": result_items,
         "retryable": any(item.get("retryable") for item in result_items)
         or any(getattr(e, "retryable", False) for e in item_errors),
@@ -283,7 +284,6 @@ def run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
     cross_process_lock = try_file_lock("mail-scan")
     if cross_process_lock is None:
         return {
-            "added_items": [],
             "result_items": [
                 {
                     "status": "error",

@@ -1,6 +1,7 @@
 """Yalnız sabit tanı metinleri. Hata argümanlarını hiçbir zaman biçimlendirme."""
 
 import errno
+import logging
 import re
 from pathlib import Path
 
@@ -38,6 +39,10 @@ OPERATIONS = {
     "upload",
 }
 REASONS = {
+    "integration_key": "Entegrasyon bilgileri mevcut anahtarla çözülemedi.",
+    "scheduler_missed": "Görevin izin verilen gecikme süresi aşıldı.",
+    "scheduler_busy": "Aynı görevin önceki çalışması henüz bitmedi.",
+    "scheduler_store": "Zamanlayıcı, çalıştırılacak görevleri okuyamadı.",
     "InvalidToken": "Şifreli kayıt okunamadı. Kayıt ve yapılandırma uyumunu kontrol edin.",
     "RetryableJobError": "Görev geçici bir hata nedeniyle tamamlanamadı.",
     "ValidationError": "Veri doğrulaması başarısız oldu.",
@@ -120,6 +125,7 @@ HTTP_REASONS = {
 
 # Uygulamanın sabit hata mesajlarını tam eşleşmeyle tanı. Parametreleri kopyalama.
 KNOWN = {
+    "Kurulum tamamlandı. APP_PASS ve APP_BOOTSTRAP satırlarını elle kaldırın.": "Kurulum sonrası geçici yapılandırma satırları temizlenemedi.",
     "Kişisel hatırlatmalar işlenemedi.": "Kişisel hatırlatmalar işlenemedi.",
     "Hesap silme tamamlanamadı: %s": "Hesap silme tamamlanamadı.",
     "Invalid background-job payload: %s": "Görev verisi okunamadı.",
@@ -250,8 +256,6 @@ def _origin(chain):
 
 def diagnose(record, row):
     row["line"] = record.lineno
-    if record.levelno < 30:
-        return
     if isinstance(record.msg, str) and record.msg in KNOWN:
         row["context"] = KNOWN[record.msg]
     exc = record.exc_info[1] if record.exc_info else getattr(record, "diagnostic_exception", None)
@@ -271,4 +275,6 @@ def diagnose(record, row):
     for error in reversed(chain):
         if not reason and type(error).__name__ in REASONS:
             reason = type(error).__name__
-    row["reason"] = reason or row.get("context") or "unknown"
+    reason = reason or row.get("context")
+    if reason or record.levelno >= logging.WARNING:
+        row["reason"] = reason or "unknown"

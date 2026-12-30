@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
@@ -67,21 +68,25 @@ def _settings_sort_order(sort_by, direction, columns, id_column):
         raise HTTPException(status_code=400, detail="Geçersiz sıralama yönü.")
     sort_column = columns[sort_by]
     primary = sort_column.asc() if direction == "asc" else sort_column.desc()
-    return (primary,) if sort_by == "id" else (primary, id_column.desc())
+    secondary = id_column.asc() if direction == "asc" else id_column.desc()
+    return (primary,) if sort_by == "id" else (primary.nulls_last(), secondary)
 
 
-def _settings_page(session, model, query, page, all_records, page_size=10):
+_PAGE_SIZE = 10
+
+
+def _settings_page(total, page, sort_by, direction):
     if page < 1:
         raise HTTPException(status_code=400, detail="Geçersiz sayfa numarası.")
-    records = session.exec(query).all() if all_records else None
-    total = (
-        len(records) if all_records else session.exec(select(func.count()).select_from(model)).one()
-    )
-    pages = max(1, (total + page_size - 1) // page_size)
-    current_page = min(page, pages)
-    if not all_records:
-        records = session.exec(query.offset((current_page - 1) * page_size).limit(page_size)).all()
-    return records, current_page, pages, total
+    pages = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    page = min(page, pages)
+    return {
+        "sort_by": sort_by,
+        "direction": direction,
+        "page": page,
+        "pages": pages,
+        "total": total,
+    }, (page - 1) * _PAGE_SIZE
 
 
 def _protected_mappings(session, verified):
@@ -179,20 +184,27 @@ def card_bank_names(
         items.sort(key=lambda row: row[field].casefold(), reverse=direction == "desc")
         if sort_by == "closed_at":
             items.sort(key=lambda row: not row[field])
-    total = len(items)
-    pages = max(1, (total + 9) // 10)
-    page = min(page, pages)
-    if not all_records:
-        items = items[(page - 1) * 10 : page * 10]
-    return {
-        "items": items,
-        "default_owner": current_account.get().username,
-        "sort_by": sort_by,
-        "direction": direction,
-        "page": page,
-        "pages": pages,
-        "total": total,
-    }
+    result, offset = _settings_page(len(items), page, sort_by, direction)
+    result["items"] = items if all_records else items[offset : offset + _PAGE_SIZE]
+    result["default_owner"] = current_account.get().username
+    return result
+
+
+def _lower_tr(value):
+    return value.replace("I", "ı").replace("İ", "i").lower()
+
+
+def _bank_order(value):
+    name = _lower_tr(bank_identity(value)[0])
+    # Türkçe harfleri temel harften hemen sonra, sayıları doğal sırada tut.
+    name = name.translate(str.maketrans({"ç": "c~", "ğ": "g~", "i": "i~", "ı": "i",
+                                        "ö": "o~", "ş": "s~", "ü": "u~"}))
+    return re.sub(r"[0-9]+", lambda m: m[0].zfill(20), name)
+
+
+def _record_text(record_id, bank, card, date):
+    period = format_period(date) if is_valid_iso_date(date) else "Dönem bilinmiyor"
+    return _lower_tr(f"{record_id} {bank_identity(bank)[0]} {card or '-'} {period}")
 
 
 @router.get("/settings/statements")
@@ -201,69 +213,79 @@ def statement_settings(
     direction: str = "desc",
     page: int = 1,
     all_records: bool = False,
+    year: str = "",
+    search: str = "",
     *,
     _: PageLogin,
 ):
+    period = func.statement_period(Statement.statement_date)
+    filters = []
+    if year:
+        filters.append(func.substr(period, 1, 4) == year)
+    if search.strip():
+        text = func.record_text(Statement.id, Statement.bank_name, Statement.card_last_4, Statement.statement_date)
+        filters.append(func.instr(text, _lower_tr(search.strip())) > 0)
     order = _settings_sort_order(
         sort_by,
         direction,
         {
             "id": Statement.id,
-            "bank": func.lower(Statement.bank_name),
+            "bank": func.bank_order(Statement.bank_name),
+            "period": period,
+            "amount": Statement.total_debt_kurus,
             "card": Statement.card_last_4,
             "created_at": Statement.created_at,
         },
         Statement.id,
     )
     with Session(engine) as session:
-        records, page, pages, total = _settings_page(
-            session,
-            Statement,
-            select(
-                Statement.id,
-                Statement.bank_name,
-                Statement.card_last_4,
-                Statement.created_at,
-                Statement.statement_date,
-                Statement.total_debt_kurus,
-                Statement.due_date,
-                Statement.next_statement_date,
-                Statement.extraction_warnings,
-                Statement.manually_reviewed,
-            ).order_by(*order),
-            page,
-            all_records,
+        connection = session.connection().connection.driver_connection
+        connection.create_function("bank_order", 1, _bank_order)
+        connection.create_function("record_text", 4, _record_text)
+        connection.create_function("statement_period", 1, lambda d: d[:7] if is_valid_iso_date(d) else None)
+        query = select(
+            Statement.id,
+            Statement.bank_name,
+            Statement.card_last_4,
+            Statement.created_at,
+            Statement.statement_date,
+            Statement.total_debt_kurus,
+            Statement.due_date,
+            Statement.next_statement_date,
+            Statement.extraction_warnings,
+            Statement.manually_reviewed,
+        ).where(*filters).order_by(*order)
+        # Toplu seçimde aynı listeyi tekrar saymak için ikinci bir sorgu çalıştırma.
+        records = session.exec(query).all() if all_records else None
+        total = (
+            len(records)
+            if all_records
+            else session.exec(select(func.count()).select_from(Statement).where(*filters)).one()
         )
-    return {
-        "items": [
-            {
-                "id": record.id,
-                "bank_name": bank,
-                "bank_icon": bank_icon(slug) if slug else "",
-                "card_last_4": record.card_last_4 or "-",
-                "period": format_period(record.statement_date)
-                if is_valid_iso_date(record.statement_date)
-                else "Dönem bilinmiyor",
-                "period_sort": record.statement_date[:7]
-                if is_valid_iso_date(record.statement_date)
-                else "",
-                "year": record.statement_date[:4]
-                if is_valid_iso_date(record.statement_date)
-                else "",
-                "amount": record.total_debt_kurus,
-                "needs_review": statement_needs_review(record),
-                "created_at": format_datetime_display(record.created_at),
-                "created_at_sort": record.created_at.isoformat() if record.created_at else "",
-            }
-            for record in records
-            for bank, slug in [bank_identity(record.bank_name)]
-        ],
-        "sort_by": sort_by,
-        "direction": direction,
-        "page": page,
-        "pages": pages,
-        "total": total,
-    }
+        result, offset = _settings_page(total, page, sort_by, direction)
+        if not all_records:
+            records = session.exec(query.offset(offset).limit(_PAGE_SIZE)).all()
+        years = select(func.substr(period, 1, 4)).select_from(Statement).distinct()
+        result["years"] = sorted((y for y in session.exec(years) if y), reverse=True)
+    result["items"] = [
+        {
+            "id": record.id,
+            "bank_name": bank,
+            "bank_icon": bank_icon(slug) if slug else "",
+            "card_last_4": record.card_last_4 or "-",
+            "period": format_period(record.statement_date) if valid else "Dönem bilinmiyor",
+            "period_sort": record.statement_date[:7] if valid else "",
+            "year": record.statement_date[:4] if valid else "",
+            "amount": record.total_debt_kurus,
+            "needs_review": statement_needs_review(record),
+            "created_at": format_datetime_display(record.created_at),
+            "created_at_sort": record.created_at.isoformat() if record.created_at else "",
+        }
+        for record in records
+        for bank, slug in [bank_identity(record.bank_name)]
+        for valid in [is_valid_iso_date(record.statement_date)]
+    ]
+    return result
 
 
 @router.post("/settings/statements/delete")

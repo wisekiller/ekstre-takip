@@ -4,8 +4,6 @@ import {
     bindSort,
     bankNameCell,
     rowSelection,
-    cachedPageData,
-    sortCachedSettingsItems,
     createSettingsPagination,
     initializeFilterMenus,
     setFilterValue,
@@ -225,14 +223,17 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
 
     const statementPagination = document.getElementById("statementPagination");
 
-    const statementSort = bindSort("[data-statement-sort]", "statementSort", () => {
-        currentStatementPage = 1;
-        renderStatementSettings();
-    });
-    let currentStatementPage = 1;
-    let statementSettingsLoaded = false;
-    let statementItems = [];
+    const statementSort = bindSort("[data-statement-sort]", "statementSort", () => loadStatementSettings());
     const selectedStatements = new Set();
+    const selectedItems = new Map();
+    let request;
+    let searchTimer;
+
+    function resetSelection() {
+        selectedStatements.clear();
+        selectedItems.clear();
+        updateStatementButtons();
+    }
 
     const updateStatementButtons = () => {
         const count = selectedStatements.size;
@@ -245,37 +246,23 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
     const recordYear = yearMenu.querySelector("input");
     const recordSearch = document.getElementById("recordSearch");
     const recordAmount = item => item.amount == null ? "Bilinmiyor" : money(item.amount);
-    const filterRecords = () => {
-        currentStatementPage = 1;
-        renderStatementSettings();
-    };
     recordSearch.nextElementSibling.addEventListener("click", () => {
         recordSearch.value = "";
         recordSearch.focus();
-        filterRecords();
+        loadStatementSettings();
     });
-    recordSearch.addEventListener("input", filterRecords);
-    recordYear.addEventListener("change", filterRecords);
-    function renderStatementSettings() {
-        if (!statementSettingsList) return;
-        disposeTips(statementSettingsList);
+    recordSearch.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        request?.abort();
+        searchTimer = setTimeout(() => loadStatementSettings(), 200);
+    });
+    recordYear.addEventListener("change", () => loadStatementSettings());
+
+    function renderStatementSettings(data) {
         statementSettingsList.replaceChildren();
-        if (statementPagination) statementPagination.replaceChildren();
-        const query = recordSearch.value.trim().toLocaleLowerCase("tr");
-        const visible = statementItems.filter(item =>
-            (!recordYear.value || recordYear.value === item.year) &&
-            [item.id, item.bank_name, item.card_last_4, item.period].join(" ").toLocaleLowerCase("tr").includes(query)
-        );
-        const sorted = sortCachedSettingsItems(
-            visible,
-            statementSort.key,
-            statementSort.direction,
-        );
-        const data = cachedPageData(sorted, currentStatementPage);
-        currentStatementPage = data.page;
-        updateStatementButtons();
         if (!data.total) {
-            setListMessage(statementSettingsList, statementItems.length ? "Filtreyle eşleşen ekstre bulunamadı." : "Kayıtlı ekstre bulunmuyor.");
+            const filtered = recordYear.value || recordSearch.value.trim();
+            setListMessage(statementSettingsList, filtered ? "Filtreyle eşleşen ekstre bulunamadı." : "Kayıtlı ekstre bulunmuyor.");
             return;
         }
         data.items.forEach((item) => {
@@ -285,7 +272,11 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
                 row,
                 item.id,
                 selectedStatements,
-                updateStatementButtons,
+                () => {
+                    if (selectedStatements.has(item.id)) selectedItems.set(item.id, item);
+                    else selectedItems.delete(item.id);
+                    updateStatementButtons();
+                },
                 `#${item.id} numaralı ekstreyi seç`,
             );
             const bankCell = bankNameCell(item.bank_icon, item.bank_name || "-", true);
@@ -303,28 +294,30 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
         });
         setupTooltips(statementSettingsList);
         statementPagination?.appendChild(
-            createSettingsPagination(data, (page) => {
-                currentStatementPage = page;
-                renderStatementSettings();
-            }),
+            createSettingsPagination(data, loadStatementSettings),
         );
     }
-    async function loadStatementSettings() {
-        if (!statementSettingsList) return false;
+
+    async function loadStatementSettings(page = 1) {
+        clearTimeout(searchTimer);
+        request?.abort();
+        request = new AbortController();
+        const { signal } = request;
+        const params = new URLSearchParams({
+            page, sort_by: statementSort.key, direction: statementSort.direction,
+            year: recordYear.value, search: recordSearch.value.trim(),
+        });
         disposeTips(statementSettingsList);
         setListMessage(statementSettingsList, "Ekstre kayıtları yükleniyor...", true);
         if (statementPagination) statementPagination.replaceChildren();
-        selectedStatements.clear();
-        updateStatementButtons();
         try {
             const data = await apiRequest(
-                "/settings/statements?sort_by=id&direction=desc&all_records=true",
-                { method: "GET" },
+                "/settings/statements?" + params,
+                { method: "GET", signal },
                 "Ekstre kayıtları alınamadı.",
             );
-            statementItems = data.items || [];
-            recordSearch.value = "";
-            const years = [...new Set(statementItems.map(item => item.year).filter(Boolean))].sort().reverse();
+            if (signal.aborted) return;
+            const years = data.years;
             const options = yearMenu.querySelector(".dropdown-menu");
             const all = options.firstElementChild;
             options.replaceChildren(all, ...years.map(year => {
@@ -333,11 +326,10 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
                 option.textContent = year;
                 return option;
             }));
-            setFilterValue(yearMenu, "");
-            currentStatementPage = 1;
-            renderStatementSettings();
-            return true;
+            setFilterValue(yearMenu, params.get("year"));
+            renderStatementSettings(data);
         } catch (error) {
+            if (signal.aborted) return;
             setListMessage(
                 statementSettingsList,
                 error.message || "Ekstre kayıtları alınamadı.",
@@ -348,18 +340,19 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
         }
     }
 
-    statementSettingsToggle?.addEventListener("click", async () => {
+    statementSettingsToggle?.addEventListener("click", () => {
         statementSettingsModal?.show();
-        if (!statementSettingsLoaded) statementSettingsLoaded = await loadStatementSettings();
+        loadStatementSettings();
     });
 
     statementSettingsModalElement?.addEventListener("hidden.bs.modal", () => {
-        selectedStatements.clear();
-        statementItems = [];
-        currentStatementPage = 1;
+        clearTimeout(searchTimer);
+        request?.abort();
+        disposeTips(statementSettingsList);
+        resetSelection();
+        recordSearch.value = "";
+        setFilterValue(yearMenu, "");
         statementSort.reset();
-        statementSettingsLoaded = false;
-        updateStatementButtons();
         if (statementSettingsList) setListMessage(statementSettingsList, "Ekstre kayıtları yükleniyor...");
         if (statementPagination) statementPagination.replaceChildren();
     });
@@ -367,9 +360,7 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
     deleteStatementsBtn?.addEventListener("click", () => {
         if (!selectedStatements.size) return;
         statementDeleteSummary.replaceChildren();
-        statementItems
-            .filter((item) => selectedStatements.has(item.id))
-            .forEach((item) => {
+        selectedItems.forEach((item) => {
                 const row = document.createElement("div");
                 row.className = "settings-save-summary-item";
                 const id = document.createElement("strong");
@@ -398,11 +389,13 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
                 "Ekstreler silinemedi.",
             );
             statementDeleteModal?.hide();
-            statementSettingsLoaded = await loadStatementSettings();
+            resetSelection();
+            await loadStatementSettings();
             showSettingsToast(data.message || `${ids.length} ekstre silindi.`, "success");
         } catch (error) {
             statementDeleteModal?.hide();
-            statementSettingsLoaded = await loadStatementSettings();
+            resetSelection();
+            await loadStatementSettings();
             showSettingsToast(error.message || "Ekstreler silinemedi.", "danger");
             updateStatementButtons();
         } finally {
@@ -410,10 +403,5 @@ export function initializeStatementSettings(settingsModal, setupTooltips) {
         }
     });
 
-    settingsModal?.addEventListener("hidden.bs.modal", () => {
-        selectedStatements.clear();
-        currentStatementPage = 1;
-        statementSettingsLoaded = false;
-        updateStatementButtons();
-    });
+    settingsModal?.addEventListener("hidden.bs.modal", resetSelection);
 }

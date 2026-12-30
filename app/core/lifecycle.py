@@ -52,7 +52,11 @@ from app.jobs.queue import (
 from app.jobs.status import ACTIVE
 from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
 from app.notifications.messages import REMINDER_DAYS
-from app.notifications.outbox import cancel_pending_notifications, flush_outbox
+from app.notifications.outbox import (
+    cancel_pending_notifications,
+    clear_obsolete_cycle_checks,
+    flush_outbox,
+)
 from app.notifications.personal_reminders import run_personal_reminders
 from app.notifications.statement_notifications import (
     notify_mail_scan_error,
@@ -76,13 +80,11 @@ from app.persistence.models import (
     AppUser,
     BackgroundJob,
     ScheduledRun,
-    Statement,
 )
 from app.persistence.statement_files import (
     prepare_archives,
     process_statement_file_operations,
     queue_statement_file_deletion,
-    relative_source,
 )
 from app.statements.management import process_single_pdf_file
 from app.statements.validation import card_label, safe_json_dict
@@ -117,6 +119,11 @@ async def _running(app: FastAPI):
             app.state.staged = True
             while pending.exists():  # noqa: ASYNC110 - Kalıcı onay güncelleyiciden gelir.
                 await asyncio.sleep(0.1)
+            # Bakım onayı beklenirken vadesi gelen işleri bir kez şimdi çalıştır.
+            now = datetime.now(TURKEY_TIMEZONE)
+            for job in scheduler.get_jobs():
+                if job.next_run_time is not None and job.next_run_time < now:
+                    job.modify(next_run_time=now)
             scheduler.resume()
             app.state.staged = False
             app.state.validating = False
@@ -170,9 +177,6 @@ def cleanup_job(kind, payload):
         raise ValueError("Temizlenecek yükleme dosyası belirtilmemiş.")
     with account_session() as db:
         directory = account_uploads_dir()
-        sources = (file_path, relative_source(directory, file_path))
-        for statement in db.exec(select(Statement).where(Statement.source.in_(sources))).all():
-            db.delete(statement)
         queue_statement_file_deletion(db, directory, file_path)
         db.commit()
 
@@ -229,23 +233,23 @@ def execute_job(kind, payload, token):
         if result.get("retryable") and payload.get("scan_type") == "Otomatik":
             raise RetryableJobError("Geçici mail/ek hataları daha sonra yeniden denenecek.")
         if payload.get("schedule_key") and not token.is_set():
-            with account_session() as db:
-                if not db.get(ScheduledRun, payload["schedule_key"]):
-                    db.add(ScheduledRun(key=payload["schedule_key"]))
-                    db.commit()
+            _complete_schedule(payload["schedule_key"])
         return result
     raise ValueError("Bilinmeyen iş türü.")
 
 
 def _notify_terminal_automatic_scan_failure(payload, detail):
     scan_type = payload.get("scan_type", "Otomatik")
+    if key := payload.get("schedule_key"):
+        _complete_schedule(key)
     notify_mail_scan_error(scan_type, detail)
-    schedule_key = payload.get("schedule_key")
-    if schedule_key:
-        with account_session() as session:
-            if not session.get(ScheduledRun, schedule_key):
-                session.add(ScheduledRun(key=schedule_key))
-                session.commit()
+
+
+def _complete_schedule(key):
+    with account_session() as session:
+        if not session.get(ScheduledRun, key):
+            session.add(ScheduledRun(key=key))
+            session.commit()
 
 
 def _automatic_mail_schedule_key(now, configured_scan_time):
@@ -315,8 +319,14 @@ def maintenance_tick(app: FastAPI):
                 and mail_ready(mail_settings)
                 and gemini_service_key()
             ):
-                create_job("mail-scan", {"scan_type": "Otomatik", "schedule_key": key})
-                event("schedule")
+                job_id = create_job("mail-scan", {"scan_type": "Otomatik", "schedule_key": key})
+                event(
+                    "schedule",
+                    task="maintenance",
+                    operation="mail-scan",
+                    scan_type="Otomatik",
+                    job=job_id,
+                )
         except (FeatureDeniedError, QueueFullError):
             pass
         except Exception:
@@ -399,13 +409,17 @@ def _prepare_accounts():
                 if not path.is_file():
                     continue
             with account_scope(user), account_session() as account_db:
+                clear_obsolete_cycle_checks(account_db)
                 if markers.get(key) != "ready":
                     try:
                         _upgrade_preferences(account_db)
-                    except InvalidToken:
+                    except InvalidToken as exc:
                         # Anahtar geri getirildiğinde aynı hesaba yeniden dene.
-                        logging.getLogger(__name__).warning(
-                            "Hesap %s entegrasyon geçişi bekliyor.", user.id
+                        event(
+                            "integration_deferred",
+                            logging.WARNING,
+                            exc=exc,
+                            reason="integration_key",
                         )
                         completed[key] = "deferred"
                     else:

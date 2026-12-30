@@ -276,7 +276,7 @@ def _read_result(stdout, mode):
     except (ValueError, UnicodeError) as exc:
         raise PDFProcessingError("PDF işleminden geçerli yanıt alınamadı.") from exc
     if mode != "ocr" and result.get("ocr"):
-        event("ocr")
+        event("ocr", operation="OCR")
     if "error" in result:
         raise PDFProcessingError(result["error"])
     return result["text"]
@@ -287,7 +287,7 @@ def extract_text_from_pdf(file_path, cancel_event=None, *, mode="normal"):
 
     started = time.monotonic()
     if mode == "ocr":
-        event("ocr")
+        event("ocr", operation="OCR")
     process = subprocess.Popen(
         [
             sys.executable,

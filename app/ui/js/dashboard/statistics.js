@@ -1,5 +1,6 @@
 import { apiRequest } from "../api.js";
 import { initializeFilterMenus, setFilterValue, bankImage } from "../shared/panel_controls.js";
+import { axisLabel, chartStep } from "./chart.js";
 import { money } from "../money.js";
 
 const months = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split(" ");
@@ -11,8 +12,7 @@ function chart(values) {
     const plot = document.createElement("div");
     plot.className = "payment-trend";
     const peak = Math.max(...values);
-    const unit = 10 ** Math.floor(Math.log10(Math.max(1, peak / 4)));
-    const step = Math.max(1, Math.ceil((Math.ceil(peak / 2 / unit) * unit) / 2));
+    const step = chartStep(peak);
     const top = 4 * step;
     const x = (i) => (i / 11) * 100,
         y = (v) => 100 - (v / top) * 100;
@@ -24,10 +24,7 @@ function chart(values) {
         path = "",
         start;
     for (let i = 0; i <= 4; i++) {
-        const tick = (step * i) / 100;
-        const title = tick
-            .toLocaleString("tr-TR", { notation: "compact", maximumFractionDigits: 2 })
-            .replace(/\s*B$/, " bin");
+        const title = axisLabel(step * i);
         lines.push(`<path d="M0 ${i * 39}H800"/>`);
         labels.push(`<span class="trend-tick" style="top:${y(step * i)}%">${title}</span>`);
     }

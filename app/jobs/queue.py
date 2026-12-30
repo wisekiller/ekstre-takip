@@ -4,12 +4,11 @@ import logging
 import threading
 import time
 import uuid
-from pathlib import Path
 
 from sqlalchemy import delete
 from sqlmodel import func, select
 
-from app.core.account_scope import current_account, feature_allowed
+from app.core.account_scope import account_uploads_dir, current_account, feature_allowed
 from app.core.account_settings import integration_settings, mail_ready
 from app.core.config import SETTINGS
 from app.core.locking import file_lock
@@ -20,6 +19,7 @@ from app.core.system_log import JOB, elapsed_ms, event
 from app.jobs.status import ACTIVE
 from app.persistence.database import GlobalSession, account_session, engine
 from app.persistence.models import AppUser, BackgroundJob
+from app.persistence.statement_files import get_valid_file_path, queue_statement_file_deletion
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 8
@@ -92,6 +92,10 @@ class CancelToken:
         self.checked = self.reported = float("-inf")
         self.cancelled = False
 
+    def check_now(self):
+        self.checked = float("-inf")
+        return self.is_set()
+
     def is_set(self):
         if time.monotonic() - self.checked < 0.15:
             return self.cancelled
@@ -123,7 +127,6 @@ class CancelToken:
             progress = {
                 "stage": str(stage),
                 "message": str(message),
-                "stage_started_at": time.time(),
             }
             if current is None:
                 current = previous.get("current")
@@ -193,6 +196,24 @@ def _public_job_error(job):
     )
 
 
+def _upload_payload(raw):
+    payload = _job_payload(raw)
+    path = payload.get("file_path")
+    if not isinstance(path, str) or not path.strip() or "\0" in path:
+        raise ValueError("Invalid upload path")
+    return payload
+
+
+def _can_retry(job):
+    if job.kind != "upload" or job.status != "error":
+        return False
+    try:
+        path = _upload_payload(job.payload)["file_path"]
+        return bool(get_valid_file_path(account_uploads_dir(), path))
+    except (ValueError, TypeError, OSError):
+        return False
+
+
 def read_job(job_id):
     with account_session() as db:
         job = db.get(BackgroundJob, job_id)
@@ -210,7 +231,7 @@ def read_job(job_id):
             "attempts": job.attempts,
             "max_attempts": MAX_ATTEMPTS if job.status == "deferred" else job.attempts or None,
             "next_attempt": job.next_attempt or None,
-            "can_retry": job.kind == "upload" and job.status == "error",
+            "can_retry": _can_retry(job),
         }
 
 
@@ -235,15 +256,8 @@ def retry_job(job_id):
         if not job:
             raise JobNotFoundError("İş bulunamadı veya süresi doldu.")
         ensure_job_permission(job.kind)
-        if job.kind != "upload" or job.status != "error":
-            raise JobNotRetryableError("Bu iş yeniden başlatılamaz.")
-        try:
-            payload = json.loads(job.payload)
-        except (json.JSONDecodeError, TypeError) as exc:
-            raise JobNotRetryableError("İş verisi bozuk olduğu için yeniden başlatılamaz.") from exc
-        file_path = payload.get("file_path") if isinstance(payload, dict) else None
-        if not file_path or not Path(file_path).is_file():
-            raise JobNotRetryableError("Yeniden denenecek yükleme dosyası bulunamadı.")
+        if not _can_retry(job):
+            raise JobNotRetryableError("İş verisi geçersiz veya yükleme dosyası bulunamadı.")
         _require_queue_capacity(db)
         job.status = "queued"
         job.error = None
@@ -265,10 +279,11 @@ def _job_payload(raw):
     return payload
 
 
-def _cleanup_expired_uploads(db, kind, cleanup, now):
+def _cleanup_expired_uploads(db, kind, now):
+    if kind != "upload":
+        return
     expired_uploads = db.exec(
         select(BackgroundJob).where(
-            BackgroundJob.kind == kind,
             BackgroundJob.kind == "upload",
             BackgroundJob.status == "error",
             BackgroundJob.finished.is_not(None),
@@ -277,8 +292,14 @@ def _cleanup_expired_uploads(db, kind, cleanup, now):
     ).all()
     for expired in expired_uploads:
         try:
-            expired_payload = _job_payload(expired.payload)
-            cleanup(expired.kind, expired_payload)
+            expired_payload = _upload_payload(expired.payload)
+        except (ValueError, TypeError):
+            # Geçersiz yoldan dosya silme. Yalnız süresi dolmuş iş kaydını kaldır.
+            db.delete(expired)
+            continue
+        try:
+            if not expired_payload.get("saved_result"):
+                queue_statement_file_deletion(db, account_uploads_dir(), expired_payload["file_path"])
         except Exception:
             log.exception("Expired failed-upload cleanup failed: %s", expired.id)
             continue
@@ -351,7 +372,7 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
             return False
         with file_lock("job-queue"), account_session() as db:
             now = time.time()
-            _cleanup_expired_uploads(db, kind, cleanup, now)
+            _cleanup_expired_uploads(db, kind, now)
             job = db.exec(
                 select(BackgroundJob)
                 .where(

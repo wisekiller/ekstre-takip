@@ -65,6 +65,12 @@
     align-items: center;
     justify-content: space-between;
 }
+#reminderHeading > .bi {
+    color: var(--primary);
+}
+#newReminder > .bi {
+    color: inherit;
+}
 #reminderHeading {
     margin: 0;
     font-weight: 600;

@@ -25,6 +25,9 @@ function details(record) {
     const fields = element("div", "detail-fields");
     const values = [
         ["Sürüm", record.version && "v" + record.version],
+        ["Görev", record.task],
+        ["Gecikme", record.delay_ms != null ? record.delay_ms + " ms" : null],
+        ["Tolerans", record.tolerance_ms != null ? record.tolerance_ms + " ms" : null],
         ["Tarama", record.scan_type],
         ["Aşama", record.stage],
         ["İşlem", record.operation],
@@ -55,7 +58,7 @@ function details(record) {
     if (fields.childElementCount) panel.append(fields);
     const trace = element("div", "trace font-monospace");
     const chain = [record.error, ...(record.causes || [])].filter(Boolean).join(" → ");
-    const location = record.source && record.line ? record.source + " · Satır " + record.line : record.source;
+    const location = record.source && record.line ? record.source + " · Satır " + record.line : record.source || (record.line ? "Satır " + record.line : null);
     trace.append(
         element("b", "", chain || record.module),
         element("div", "", record.message),
@@ -85,7 +88,7 @@ function details(record) {
             const fallback = panel.querySelector("textarea") || element("textarea", "form-control font-monospace small mt-2");
             fallback.readOnly = true;
             fallback.rows = 6;
-            fallback.setAttribute("aria-label", "Kopyalanacak hata ayrıntıları");
+            fallback.setAttribute("aria-label", "Kopyalanacak kayıt ayrıntıları");
             fallback.value = report;
             panel.append(fallback);
             fallback.select();

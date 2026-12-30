@@ -5,7 +5,7 @@ import re
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import datetime, timedelta
 from logging.handlers import QueueHandler, QueueListener
 from queue import Full, Queue
 from zipfile import BadZipFile
@@ -37,6 +37,13 @@ EVENTS = {
     "maintenance_error": ("Bakım", "Log bakımı tamamlanamadı. Yeniden denenecek."),
     "archive": ("Bakım", "Aylık ZIP arşivi oluşturuldu."),
     "rotation": ("Bakım", "Log dosyası kapatıldı."),
+    "scheduler_missed": (
+        "Zamanlayıcı",
+        "Planlanan görev zamanında başlatılamadı ve bu çalışma atlandı.",
+    ),
+    "scheduler_busy": ("Zamanlayıcı", "Eşzamanlı çalışma sınırı nedeniyle görev atlandı."),
+    "scheduler_store": ("Zamanlayıcı", "Görev listesi alınamadı. Yeniden denenecek."),
+    "integration_deferred": ("Uygulama", "Hesabın entegrasyon ayarlarını taşıma işlemi ertelendi."),
     "schedule": ("Zamanlayıcı", "Planlı mail taraması kuyruğa alındı."),
     "job_start": ("İş kuyruğu", "Görev işleme alındı."),
     "done": ("İş kuyruğu", "Görev tamamlandı."),
@@ -65,6 +72,7 @@ EVENTS = {
     "write_recovered": ("Uygulama", "Log yazımı yeniden başladı. Bazı kayıtlar eksik olabilir."),
     "overflow": ("Uygulama", "Log kuyruğu doldu. Bazı olaylar kaydedilemedi."),
     "failure": ("Uygulama", "İşlem sırasında hata oluştu."),
+    "info": ("Uygulama", "İşlem bilgisi kaydedildi."),
     "warning": ("Uygulama", "İşlem sırasında uyarı oluştu."),
 }
 MODULES = {"Web sunucusu", *(m for m, _ in EVENTS.values())}
@@ -83,6 +91,18 @@ PREFIXES = {
     "uvicorn": "Web sunucusu",
     "apscheduler": "Zamanlayıcı",
     "sqlalchemy": "Veritabanı",
+}
+SCHEDULED_TASKS = {
+    "maintenance",
+    "telegram-outbox",
+    "statement-files",
+    "archive-audit",
+    "log-cleanup",
+}
+SCHEDULER_WARNINGS = {
+    'Run time of job "%s" (id: %s) was missed by %s': "scheduler_missed",
+    'Execution of job "%s" (id: %s) skipped: maximum number of running instances reached (%d)': "scheduler_busy",
+    "Error getting due jobs from job store %r: %s": "scheduler_store",
 }
 ERRORS = {
     "InvalidToken",
@@ -154,7 +174,7 @@ def _checked(row):
     if not stamp.tzinfo:
         return None
     module, message = EVENTS[code]
-    if code in ("failure", "warning") and row.get("module") in MODULES:
+    if code in ("failure", "warning", "info") and row.get("module") in MODULES:
         module = row["module"]
     result = {
         "time": stamp.isoformat(timespec="milliseconds"),
@@ -168,7 +188,10 @@ def _checked(row):
         ("delivery_id", r"[a-f0-9]{16}"),
         ("version", r"\d{1,4}\.\d{1,4}\.\d{1,4}"),
         ("origin", r"app/(?:[a-z_]+/){0,3}[a-z_]+\.py · [a-zA-Z_]{1,64}"),
-        ("source", r"app/(?:[a-z_]+/){0,3}[a-z_]+\.py · [a-zA-Z_]{1,64}"),
+        (
+            "source",
+            r"(?:app/(?:[a-z_]+/){0,3}[a-z_]+|apscheduler/(?:executors|schedulers)/base)\.py · [a-zA-Z_]{1,64}",
+        ),
     ):
         if isinstance(row.get(key), str) and re.fullmatch(pattern, row[key]):
             result[key] = row[key]
@@ -186,6 +209,7 @@ def _diagnostics(row, result):
     if row.get("code") == "account_prepare_failed" and type(row.get("account_id")) is int:
         result["account_id"] = row["account_id"]
     for key, allowed in (
+        ("task", SCHEDULED_TASKS),
         ("stage", STAGES),
         ("scan_type", {"Manuel", "Otomatik"}),
         ("operation", OPERATIONS),
@@ -198,6 +222,8 @@ def _diagnostics(row, result):
         ("http_status", 100, 599),
         ("line", 1, 100000),
         ("origin_line", 1, 100000),
+        ("delay_ms", 0, 31536000000),
+        ("tolerance_ms", 0, 31536000000),
         ("duration_ms", 0, 864000000),
         ("api_duration_ms", 0, 864000000),
         ("wait_ms", 0, 31536000000),
@@ -219,6 +245,8 @@ def public_record(row):
         result = _checked(row)
     except (TypeError, ValueError, KeyError):
         return None
+    if result and result["code"] == "warning" and "context" in result:
+        result["message"] = result.pop("context")
     if result and "stage" in result:
         result["stage"] = STAGES[result["stage"]]
     if result and "state" in result:
@@ -228,28 +256,66 @@ def public_record(row):
     return result
 
 
+def _scheduler_warning(record, row):
+    # APScheduler 3.11: yalnızca bilinen şablonları çöz, görev nesnesini metne dönüştürme.
+    code = SCHEDULER_WARNINGS.get(record.msg) if isinstance(record.msg, str) else None
+    if not code:
+        return None
+    row["reason"] = code
+    if isinstance(record.args, tuple) and len(record.args) == 3:
+        job, row["task"], value = record.args
+        if code == "scheduler_missed" and isinstance(value, timedelta):
+            row["delay_ms"] = round(value.total_seconds() * 1000)
+            grace = getattr(job, "misfire_grace_time", None)
+            if type(grace) is int:
+                row["tolerance_ms"] = grace * 1000
+    return code
+
+
+def _internal_record(time, level, code, **fields):
+    # Kuyruğun kendi bildirimlerini yeniden aynı kuyruğa yazma.
+    _, line, function, _ = logging.getLogger(__name__).findCaller(stacklevel=2)
+    return _checked(
+        {
+            "time": time,
+            "level": level,
+            "code": code,
+            "version": VERSION,
+            "source": f"app/core/system_log.py · {function}",
+            "line": line,
+            **fields,
+        }
+    )
+
+
 class SafeQueue(QueueHandler):
     dropped = 0
 
     def prepare(self, record):
         code = getattr(record, "event_code", None)
         module = next((m for p, m in PREFIXES.items() if record.name.startswith(p)), "Uygulama")
-        if code not in EVENTS:
-            code = "failure" if record.levelno >= logging.ERROR else "warning"
         row = {"job": JOB.get(), **getattr(record, "safe_fields", {})}
+        if record.name.startswith("apscheduler.") and record.levelno == logging.WARNING:
+            code = _scheduler_warning(record, row)
+        if code not in EVENTS:
+            if record.levelno >= logging.ERROR:
+                code = "failure"
+            else:
+                code = "warning" if record.levelno >= logging.WARNING else "info"
         diagnose(record, row)
         if record.exc_info and type(record.exc_info[1]).__module__.startswith(
             ("sqlite3", "sqlalchemy")
         ):
             module = "Veritabanı"
-        path = record.pathname.replace("\\", "/").rsplit("/app/", 1)[-1]
+        package = "apscheduler" if record.name.startswith("apscheduler.") else "app"
+        path = record.pathname.replace("\\", "/").rsplit(package + "/", 1)[-1]
         row.update(
             time=datetime.fromtimestamp(record.created, TURKEY_TIMEZONE).isoformat(),
             version=VERSION,
             code=code,
             module=module,
             level=record.levelname,
-            source=f"app/{path} · {record.funcName}",
+            source=f"{package}/{path} · {record.funcName}",
         )
         return _checked(row)
 
@@ -263,12 +329,9 @@ class SafeQueue(QueueHandler):
             self.enqueue(row)
             if self.dropped and not self.queue.full():
                 self.enqueue(
-                    {
-                        "time": row["time"],
-                        "code": "overflow",
-                        "level": "WARNING",
-                        "count": min(self.dropped, 10**7),
-                    }
+                    _internal_record(
+                        row["time"], "WARNING", "overflow", count=min(self.dropped, 10**7)
+                    )
                 )
                 self.dropped = 0
         except (Full, ValueError, TypeError, KeyError, OverflowError):
@@ -282,14 +345,10 @@ class Writer:
         try:
             rotations = log_store.append(row)
             if self.failed:
-                log_store.append(
-                    {"time": row["time"], "level": "WARNING", "code": "write_recovered"}
-                )
+                log_store.append(_internal_record(row["time"], "WARNING", "write_recovered"))
                 self.failed = False
             if rotations:
-                log_store.append(
-                    {"time": row["time"], "level": "INFO", "code": "rotation", "count": rotations}
-                )
+                log_store.append(_internal_record(row["time"], "INFO", "rotation", count=rotations))
         except (OSError, ValueError, RuntimeError, BadZipFile):
             # Günlük yazma hatasını aynı kuyruğa tekrar gönderme.
             self.failed = True

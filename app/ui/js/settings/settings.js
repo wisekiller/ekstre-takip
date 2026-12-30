@@ -4,7 +4,8 @@ import { configureNestedModal } from "../shared/modals.js";
 import { initializePasswordForm } from "./password.js";
 import { initializeSecurity } from "./security.js";
 import { initializeStatistics } from "../dashboard/statistics.js";
-import { initializeBanks, initializeCardMappings } from "./banks.js";
+import { initializeBanks } from "./banks.js";
+import { initializeCardMappings } from "./cards.js";
 import { apiRequest } from "../api.js";
 import {
     setButtonLoading,

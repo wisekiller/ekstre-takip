@@ -29,8 +29,8 @@ export function disposeTips(root) {
     );
 }
 
-export function renderPages(nav, current, total, go) {
-    nav.classList.add("panel-pages");
+export function renderPages(nav, current, total, go, { compact = false } = {}) {
+    if (!compact) nav.classList.add("panel-pages");
     nav.replaceChildren();
     const add = (page, label, glyph) => {
         const button = document.createElement("button");
@@ -52,22 +52,19 @@ export function renderPages(nav, current, total, go) {
         });
         nav.append(button);
     };
-    add(1, "İlk sayfa", "double-left");
+    if (!compact) add(1, "İlk sayfa", "double-left");
     add(current - 1, "Önceki sayfa", "left");
-    const size = nav.clientWidth < 560 ? 3 : 9;
+    const size = compact || nav.clientWidth < 560 ? 3 : 9;
     const start = Math.max(1, Math.min(current - Math.floor(size / 2), total - size + 1));
+    const range = Array.from({ length: Math.min(total, size) }, (_, i) => start + i);
     let previous = 0;
-    for (const page of new Set([
-        1,
-        ...Array.from({ length: Math.min(total, size) }, (_, i) => start + i),
-        total,
-    ])) {
-        if (page > previous + 1) nav.append("…");
+    for (const page of compact ? range : new Set([1, ...range, total])) {
+        if (!compact && page > previous + 1) nav.append("…");
         add(page, page + ". sayfa");
         previous = page;
     }
     add(current + 1, "Sonraki sayfa", "right");
-    add(total, "Son sayfa", "double-right");
+    if (!compact) add(total, "Son sayfa", "double-right");
 }
 
 // Ortak Bootstrap filtreleri seçimi gizli alana aktarır ve tek bir change olayı üretir.
@@ -143,13 +140,7 @@ export const sortCachedSettingsItems = (items, sortBy, direction) => {
         let result = 0;
         if (sortBy === "status")
             result = Number(left.status !== "active") - Number(right.status !== "active");
-        else if (sortBy === "amount") {
-            if ((left.amount == null) !== (right.amount == null)) return left.amount == null ? 1 : -1;
-            result = left.amount - right.amount;
-        } else if (sortBy === "period") {
-            if (!!left.period_sort !== !!right.period_sort) return left.period_sort ? -1 : 1;
-            result = (left.period_sort || "").localeCompare(right.period_sort || "");
-        } else if (sortBy === "closed_at") {
+        else if (sortBy === "closed_at") {
             if (Boolean(left.closed_at_sort) !== Boolean(right.closed_at_sort))
                 return left.closed_at_sort ? -1 : 1;
             result = (left.closed_at_sort || "").localeCompare(right.closed_at_sort || "");

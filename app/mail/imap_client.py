@@ -208,7 +208,7 @@ def _list_messages(mail, email_user, email_pass, folder_name, report):
     report("authenticating", "Mail hesabında oturum açılıyor...")
     try:
         mail.login(email_user, email_pass)
-        event("connected")
+        event("connected", operation="IMAP", stage="authenticating")
     except imaplib.IMAP4.error as exc:
         if "AUTHENTICATIONFAILED" in str(exc).upper():
             raise PermanentMailError("Mail giriş bilgileri doğrulanamadı.") from exc

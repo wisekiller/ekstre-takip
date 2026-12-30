@@ -113,9 +113,8 @@ def package_local(source, archive):
     with tarfile.open(archive,"w:gz") as tar:
         for name in ("app","update.sh",".env.example"):
             tar.add(source/name,arcname="release/"+name,filter=checked)
-        for name in ("LICENSE",):
-            if (source/name).is_file():
-                tar.add(source/name,arcname="release/"+name,filter=checked)
+        if (source/"LICENSE").is_file():
+            tar.add(source/"LICENSE",arcname="release/LICENSE",filter=checked)
 
 
 def bootstrap(source=None):

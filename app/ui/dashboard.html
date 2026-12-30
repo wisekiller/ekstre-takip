@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/static/css/typography.css">
 <link rel="stylesheet" href="/static/css/forms.css">
 <link rel="stylesheet" href="/static/css/dashboard.css">
+<link rel="stylesheet" href="/static/css/modals.css">
 <link rel="stylesheet" href="/static/css/telegram.css">
 <link rel="stylesheet" href="/static/css/reminders.css">
 <link rel="stylesheet" href="/static/css/account-panels.css">
@@ -47,7 +48,7 @@
                 <div class="field-group top-search-box">
                     <i class="bi bi-search field-icon" aria-hidden="true"></i>
                     <input type="search" id="statementSearch" class="form-control" autocomplete="off" placeholder="Kart, banka veya kart sahibi ara" aria-label="Kart, banka veya kart sahibi ara">
-                    <button type="button" id="clearSearch" class="btn btn-sm clear-search" aria-label="Aramayı temizle">
+                    <button type="button" class="btn btn-sm clear-search" aria-label="Aramayı temizle">
                         <i class="bi bi-x-lg" aria-hidden="true"></i>
                     </button>
                 </div>
@@ -80,7 +81,7 @@
                             <button type="button" class="dropdown-item" id="menuConnectMail" data-bs-toggle="modal" data-bs-target="#settingsModal" {% if mail_ready %}hidden{% endif %}><i class="bi bi-envelope-plus me-2"></i>Gmail’i Bağla</button>
                             <form id="scanForm" {% if not mail_ready or needs_gemini_key %}hidden{% endif %} action="/fetch-mails-now" method="post" class="m-0" data-show-loading="true">
                     <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
-                                <button type="submit" class="dropdown-item" id="mailScanButton"><i class="bi bi-envelope-check me-2"></i>Gmail’i tara</button>
+                                <button type="submit" class="dropdown-item"><i class="bi bi-envelope-check me-2"></i>Gmail’i tara</button>
                             </form>
                         </li>
                         {% endif %}
@@ -155,7 +156,7 @@
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title fs-6 fw-bold" id="confirmModalTitle"><i class="bi bi-question-circle me-2 text-warning"></i>İşlem Onayı</h5>
+                    <h2 class="modal-title fs-6 fw-bold" id="confirmModalTitle"><i class="bi bi-question-circle me-2 text-warning"></i>İşlem Onayı</h2>
                     <button type="button" class="btn-close btn-close-white" id="confirmModalCloseBtn" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
                 <div class="modal-body fs-6" id="confirmModalBody">Bu işlemi gerçekleştirmek istediğinize emin misiniz?</div>
@@ -171,7 +172,7 @@
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title fs-6" id="appFeedbackTitle"><i id="appFeedbackIcon" class="bi bi-exclamation-triangle me-2 text-warning"></i><span>İşlem tamamlanamadı</span></h5>
+                    <h2 class="modal-title fs-6" id="appFeedbackTitle"><i id="appFeedbackIcon" class="bi bi-exclamation-triangle me-2 text-warning"></i><span>İşlem tamamlanamadı</span></h2>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
                 <div class="modal-body"><div id="appFeedbackMessage" class="app-feedback-message"></div></div>
@@ -183,16 +184,16 @@
 {% include "partials/settings.html" %}
     {% include "partials/logs.html" %}
     {% if can_upload_pdf %}
-    <div class="modal fade" id="uploadModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal fade" id="uploadModal" aria-labelledby="uploadTitle" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title fs-6"><i class="bi bi-file-earmark-pdf text-info me-2"></i>Ekstre Yükle</h5>
+                    <h2 id="uploadTitle" class="modal-title fs-6"><i class="bi bi-file-earmark-pdf text-info me-2"></i>Ekstre Yükle</h2>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
                 <form action="/upload" method="post" enctype="multipart/form-data" id="uploadForm">
                                 <input type="hidden" name="csrf_token" value="{{ notification_csrf_token }}">
-                    <div class="modal-body" id="uploadModalBody">
+                    <div class="modal-body">
                         <div id="uploadPicker">
                             <p id="uploadFileHelp" class="text-muted small mb-3">Yalnızca PDF ekstre yükleyebilirsiniz. En fazla {{ settings.max_upload_mb }} MB ve {{ pdf_max_pages }} sayfa.</p>
                             <label for="fileInput" class="form-label visually-hidden">PDF ekstre dosyası</label>
@@ -222,7 +223,7 @@
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title fs-6"><i class="bi bi-clock-history me-2"></i>Tarama geçmişi</h5>
+                    <h2 class="modal-title fs-6"><i class="bi bi-clock-history me-2"></i>Tarama geçmişi</h2>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                 </div>
                 <div class="modal-body" id="scanHistoryList">
@@ -277,7 +278,7 @@
                 <div class="modal-dialog modal-dialog-centered">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title fs-6"><i class="bi bi-exclamation-circle me-2 text-danger"></i>{{ group.label }} - Beklenen ekstreler</h5>
+                            <h2 class="modal-title fs-6"><i class="bi bi-exclamation-circle me-2 text-danger"></i>{{ group.label }} - Beklenen ekstreler</h2>
                             <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Kapat"></button>
                         </div>
                         <div class="modal-body">

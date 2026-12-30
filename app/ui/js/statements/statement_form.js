@@ -30,9 +30,10 @@ export function statementControls(form, editing = false) {
     const updatePayment = (period, changedFields) => {
         const changed = ["bank_name", "card_last_4", "statement_date"].some(name => changedFields.includes(name));
         hint = paymentHint(period, changed);
-        note.textContent = editing || period || changed ? hint : "";
-        note.classList.toggle("d-block", Boolean(note.textContent));
-        note.hidden = !note.textContent;
+        if (note) {
+            note.textContent = changed ? "" : hint;
+            note.hidden = changed;
+        }
     };
     const hideControls = () => {
         paymentInfo.hide();
@@ -44,7 +45,7 @@ export function statementControls(form, editing = false) {
     return { picker, validateDates, updatePayment, hideControls };
 }
 
-function initializeReviewHistory(form, { updatePayment, hideControls }) {
+function initializeReviewHistory(form, { updatePayment, hideControls }, setupTooltips) {
     const find = (selector) => form.querySelector(selector);
     const modal = form.closest(".review-modal");
     const title = find(".modal-title");
@@ -81,7 +82,7 @@ function initializeReviewHistory(form, { updatePayment, hideControls }) {
         status.hidden = !message;
         status.textContent = message;
         status.classList.toggle("edit-error", !!error);
-    });
+    }, setupTooltips);
     let scrollTop = 0;
 
     function setHistory(visible) {
@@ -103,6 +104,7 @@ function initializeReviewHistory(form, { updatePayment, hideControls }) {
     open.onclick = () => {
         hideControls();
         scrollTop = body.scrollTop;
+        form.style.height = form.offsetHeight + "px";
         setHistory(true);
         body.scrollTop = 0;
         back.focus({ preventScroll: true });
@@ -112,6 +114,7 @@ function initializeReviewHistory(form, { updatePayment, hideControls }) {
         history.close();
         status.hidden = true;
         setHistory(false);
+        form.style.removeProperty("height");
         body.scrollTop = scrollTop;
     }
     back.onclick = () => {
@@ -150,12 +153,12 @@ function initializeAmount(input, allowCredit) {
     };
 }
 
-export function initializeReviewForms() {
+export function initializeReviewForms(setupTooltips) {
     document.querySelectorAll(".review-form").forEach((form) => {
         form.noValidate = true;
         const controls = statementControls(form);
         const { bank, toggle, reset } = controls.picker;
-        const refreshForm = initializeReviewHistory(form, controls);
+        const refreshForm = initializeReviewHistory(form, controls, setupTooltips);
         const paid = form.elements.manual_payment;
         const resetDebt = initializeAmount(form.elements.total_debt, true);
         const resetPayment = initializeAmount(paid, false);
@@ -166,7 +169,11 @@ export function initializeReviewForms() {
         form.addEventListener("keydown", (event) => {
             if (event.key === "Enter" && event.target.matches(".review-input")) event.preventDefault();
         });
-        form.closest(".review-modal").addEventListener("hidden.bs.modal", () => {
+        const modal = form.closest(".review-modal");
+        modal.addEventListener("hide.bs.modal", (event) => {
+            if (form.hasAttribute("aria-busy")) event.preventDefault();
+        });
+        modal.addEventListener("hidden.bs.modal", () => {
             form.reset();
             reset();
             resetDebt();
@@ -193,6 +200,7 @@ export function initializeReviewForms() {
             event.preventDefault();
             if (!validateForm(form)) return;
             form.setAttribute("aria-busy", "true");
+            form.inert = true;
             setButtonLoading(submitButton, true, "Kaydediliyor...");
             try {
                 const data = await apiRequest(
@@ -204,6 +212,7 @@ export function initializeReviewForms() {
                     },
                     "Ekstre bilgileri kaydedilemedi.",
                 );
+                if (!data.ok) throw new Error("Ekstre kaydedilemedi. Oturumunuzu kontrol edin.");
                 redirectWithFlash(
                     data.redirect || "/",
                     data.message || "Ekstre bilgileri başarıyla güncellendi.",
@@ -212,6 +221,7 @@ export function initializeReviewForms() {
             } catch (error) {
                 showSettingsToast(error.message || "Ekstre bilgileri kaydedilemedi.", "danger");
             } finally {
+                form.inert = false;
                 form.removeAttribute("aria-busy");
                 setButtonLoading(submitButton, false);
                 refreshForm();

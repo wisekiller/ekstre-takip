@@ -31,7 +31,7 @@ def _run(now):
         return
     archived = maintain(now)
     if archived:
-        event("archive", count=archived)
+        event("archive", task="log-cleanup", count=archived)
     with GlobalSession(engine) as db:
         users = db.exec(select(AppUser)).all()
     count = 0
@@ -41,7 +41,7 @@ def _run(now):
     with GlobalSession(engine) as db:
         db.merge(AppSetting(key=KEY, value=now.isoformat()))
         db.commit()
-    event("maintenance", count=count)
+    event("maintenance", task="log-cleanup", count=count)
 
 
 def scheduled_cleanup():

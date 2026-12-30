@@ -120,6 +120,11 @@ def _include_application(out, pins):
             ROOT / "app/ui/partials/card_history.html",
             ROOT / "app/ui/js/dashboard/card_history.js",
             ROOT / "app/ui/js/money.js",
+            ROOT / "app/ui/js/dashboard/chart.js",
+            ROOT / "app/ui/js/dashboard/upload.js",
+            ROOT / "app/ui/js/settings/cards.js",
+            ROOT / "app/ui/css/modals.css",
+            ROOT / "app/statements/recovery.py",
             ROOT / "app/ui/js/toast.js",
         }
     )

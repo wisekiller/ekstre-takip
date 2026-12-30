@@ -410,3 +410,22 @@
 [data-bs-theme="light"] :is(.telegram-message.incoming, .telegram-toolbar) {
     background: var(--table-head);
 }
+
+.app-tooltip .tooltip-inner {
+    max-width: 290px;
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.45;
+    text-align: left;
+    white-space: pre-line;
+}
+.app-tooltip.bs-tooltip-top .tooltip-arrow::before {
+    border-top-color: var(--border);
+}
+.app-tooltip.bs-tooltip-bottom .tooltip-arrow::before {
+    border-bottom-color: var(--border);
+}

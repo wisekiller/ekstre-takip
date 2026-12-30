@@ -396,3 +396,98 @@ html.escape-return :is(button, .btn, a, summary, [tabindex], [role="button"]):fo
     outline: 2px solid var(--field-focus);
     outline-offset: -2px;
 }
+
+#uploadPicker .upload-file-picker {
+    height: auto;
+}
+#uploadPicker .upload-file-visual {
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 24px 16px;
+    border-style: dashed;
+    text-align: center;
+    pointer-events: none;
+}
+#uploadPicker .bi-file-earmark-pdf {
+    color: var(--text-secondary);
+    font-size: 30px;
+    line-height: 1;
+}
+#uploadFileName {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    color: var(--text);
+}
+#uploadPicker .upload-file-native:focus-visible + .upload-file-visual {
+    outline: 2px solid var(--field-focus);
+    outline-offset: 2px;
+}
+#uploadPicker .upload-file-picker:is(:hover, .dragging, .has-file) .upload-file-visual {
+    border-color: var(--field-focus);
+    background-color: var(--hover);
+}
+#uploadPicker .has-file .upload-file-visual {
+    border-style: solid;
+}
+#uploadPicker .dragging .upload-file-visual {
+    box-shadow: inset 0 0 0 1px var(--field-focus);
+}
+.upload-file-picker {
+    position: relative;
+    width: 100%;
+    height: var(--control-height);
+}
+.upload-file-native {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.upload-file-visual {
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+}
+.upload-file-action {
+    min-width: 144px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 16px;
+    border-right: 1px solid #475569;
+    background: #334155;
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 650;
+    text-align: center;
+    white-space: nowrap;
+}
+.upload-file-name {
+    min-width: 0;
+    flex: 1;
+    align-self: center;
+    overflow: hidden;
+    padding: 0 14px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.upload-file-picker:hover .upload-file-action {
+    background: #3b4a5d;
+}
+.upload-file-native:disabled {
+    cursor: not-allowed;
+}
+.upload-file-native:disabled + .upload-file-visual {
+    opacity: 0.6;
+}

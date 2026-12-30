@@ -10,7 +10,7 @@
     --edit-notice: #994100;
 }
 /* Bootstrap ekran yüksekliğini sınırlar ve yalnızca modal-body alanını kaydırır. */
-.review-modal .modal-content:has([data-editor]:not([hidden]), [data-history]:not([hidden])) {
+.statement-edit .modal-content:has([data-editor]:not([hidden]), [data-history]:not([hidden])) {
     height: min(46rem, 100%);
 }
 .statement-edit .review-source-bar {
@@ -45,7 +45,8 @@
     height: 24px;
     justify-content: center;
 }
-.review-modal [data-payment-note] {
+.review-modal [data-payment-note]:not([hidden]) {
+    display: block;
     margin-top: 5px;
     font-size: .8rem;
     line-height: 1.4;

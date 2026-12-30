@@ -1,4 +1,5 @@
 import { apiRequest } from "../api.js";
+import { axisLabel, chartStep } from "./chart.js";
 import { money } from "../money.js";
 
 const el = (id) => document.getElementById(id);
@@ -9,6 +10,7 @@ function selectedPayments(months) {
     const known = records.filter((record) => record.payment != null);
     return {
         count: records.length,
+        known: known.length,
         missing: months
             .toReversed()
             .flatMap((month) =>
@@ -26,6 +28,7 @@ function showPaymentSummary(totals) {
     bootstrap.Tooltip.getInstance(hint)?.dispose();
     el("historyPaid").textContent = totals.paid === null ? "—" : money(totals.paid);
     el("historyCount").textContent = totals.count + " ekstre";
+    el("historyKnown").textContent = totals.known + " ekstrenin ödeme tutarı toplama dahil.";
     el("historyMissingGroup").hidden = !missing.length;
     if (!missing.length) return;
     hint.textContent = missing.length + " ödeme tutarı eksik";
@@ -79,18 +82,13 @@ function renderHistory(months, paid, selectedMonth) {
     for (const button of bars.children) bootstrap.Tooltip.getInstance(button)?.dispose();
     bars.replaceChildren();
     list.replaceChildren();
-    const peak = Math.max(0, ...values);
-    const unit = 10 ** Math.floor(Math.log10(Math.max(1, peak / 4)));
-    const step = Math.max(1, Math.ceil(peak / 4 / unit) * unit);
+    const step = chartStep(Math.max(0, ...values));
     const max = step * 4;
     const axis = el("historyAxis");
     axis.replaceChildren();
     for (let i = 0; i <= 4; i++) {
         const label = document.createElement("span");
-        const tick = (step * i) / 100;
-        label.textContent = tick
-            .toLocaleString("tr-TR", { notation: "compact", maximumFractionDigits: 2 })
-            .replace(/\s*B$/, " bin");
+        label.textContent = axisLabel(step * i);
         label.style.top = 100 - i * 25 + "%";
         axis.append(label);
     }

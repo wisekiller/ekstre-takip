@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from app.statements.money import as_tl, to_kurus
 from app.statements.validation import bank_identity, format_money, is_valid_iso_date
 
 _NON_PAYMENT = re.compile(
@@ -35,13 +36,14 @@ def payments_from_extraction(rows):
             return None
         if not amount.is_finite() or not 0 < amount <= 999_999_999_999:
             return None
-        cents = amount * 100
-        if cents != cents.to_integral_value():
+        try:
+            cents = to_kurus(amount)
+        except ValueError:
             return None
         payments.append(
             {
                 "date": transaction_date,
-                "amount_kurus": int(cents),
+                "amount_kurus": cents,
                 "description": description.strip()[:300],
             }
         )
@@ -79,7 +81,7 @@ def automatic_payment_kurus(source, previous=None):
         return None
 
 
-def payments_for_cycle(previous, source, *, transferred=False, targets=None):
+def cycle_payment_kurus(previous, source, *, transferred=False, targets=None):
     if not matching_cycle(previous, source, transferred=transferred):
         return None
     if targets is not None:
@@ -87,11 +89,11 @@ def payments_for_cycle(previous, source, *, transferred=False, targets=None):
     cents = getattr(source, "manual_payment_total_kurus", None)
     if cents is None:
         cents = automatic_payment_kurus(source, previous)
-    return Decimal(cents) / 100 if cents is not None else None
+    return cents
 
 
 def month_payment_summary(items, payments_by_object, card_statuses, transferred_sources):
-    total = Decimal(0)
+    total = 0
     paid, waiting, unknown = [], [], []
     statements = sorted(
         items,
@@ -113,7 +115,7 @@ def month_payment_summary(items, payments_by_object, card_statuses, transferred_
             suffix = f" → {bank_identity(source.bank_name)[0]} (*{source.card_last_4})"
         if amount is not None and (amount or source):
             total += amount
-            paid.append((item.id, bank, card, f"{suffix} · {format_money(amount)}"))
+            paid.append((item.id, bank, card, f"{suffix} · {format_money(as_tl(amount))}"))
         elif amount is None:
             if item_key in payments_by_object:
                 unknown.append((item.id, bank, card, suffix))
@@ -130,7 +132,7 @@ def month_payment_summary(items, payments_by_object, card_statuses, transferred_
                 waiting.append((item.id, bank, card, suffix))
 
     sections = [("Ödenen", paid), ("Ekstre bekleniyor", waiting), ("Ödeme bilgisi eksik", unknown)]
-    return total, [(heading, rows) for heading, rows in sections if rows]
+    return as_tl(total), [(heading, rows) for heading, rows in sections if rows]
 
 
 def _link_transferred_payments(
@@ -168,7 +170,7 @@ def _link_transferred_payments(
         else:
             # Borç karşılaştırması, ödeme tutarı okunamasa da kart aktarımını izler.
             previous_by_object[id(source)] = previous
-            payments[id(previous)] = payments_for_cycle(
+            payments[id(previous)] = cycle_payment_kurus(
                 previous, source, transferred=True, targets=targets
             )
     return transferred_sources
@@ -188,7 +190,7 @@ def cycle_payments(statements, review_items, card_statuses, *, targets=None):
         for previous, source in itertools.pairwise(card_cycles):
             if date_counts[previous.statement_date] == date_counts[source.statement_date] == 1:
                 previous_by_object[id(source)] = previous
-                payments_by_object[id(previous)] = payments_for_cycle(
+                payments_by_object[id(previous)] = cycle_payment_kurus(
                     previous, source, targets=targets
                 )
             else:
