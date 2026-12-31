@@ -27,7 +27,7 @@ from app.notifications.admin import (
     list_dead_notifications,
     retry_dead_notifications,
 )
-from app.notifications.history import store_outgoing_message, telegram_result_datetime
+from app.notifications.outbox import store_outgoing_message, telegram_result_datetime
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import file_detail
 from app.persistence.database import GlobalSession, Session, engine

@@ -275,6 +275,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 document.getElementById("applicationSize").textContent =
                     data.application_size == null ? "Bilgi alınamadı" : formatBytes(data.application_size);
                 document.getElementById("databaseSize").textContent = formatBytes(data.database_size);
+                const sizes = data.accounts.map(account => account.history_size);
+                document.getElementById("historySize").textContent = sizes.length && sizes.every(Number.isFinite)
+                    ? "Tarama geçmişi · " + formatBytes(sizes.reduce((sum, size) => sum + size, 0))
+                    : "Tarama geçmişi ölçülemedi";
                 document.getElementById("uploadsSize").textContent = formatBytes(data.uploads_size);
                 document.getElementById("uploadsPdfCount").textContent = Number(
                     data.uploads_pdf_count || 0,

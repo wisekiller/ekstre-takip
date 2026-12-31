@@ -2,7 +2,7 @@ import { validateForm } from "../toast.js";
 import { statementHistory } from "./statement_history.js";
 import { initializeReviewDates } from "../shared/date_picker.js";
 import { infoTooltip } from "../shared/panel_controls.js";
-import { apiRequest } from "../api.js";
+import { postStatementForm } from "../api.js";
 import { setButtonLoading, showSettingsToast } from "../shared/feedback.js";
 import { redirectWithFlash } from "../navigation.js";
 
@@ -203,16 +203,7 @@ export function initializeReviewForms(setupTooltips) {
             form.inert = true;
             setButtonLoading(submitButton, true, "Kaydediliyor...");
             try {
-                const data = await apiRequest(
-                    form.action,
-                    {
-                        method: "POST",
-                        body: new FormData(form),
-                        headers: { "X-Requested-With": "XMLHttpRequest" },
-                    },
-                    "Ekstre bilgileri kaydedilemedi.",
-                );
-                if (!data.ok) throw new Error("Ekstre kaydedilemedi. Oturumunuzu kontrol edin.");
+                const data = await postStatementForm(form, "Ekstre bilgileri kaydedilemedi.");
                 redirectWithFlash(
                     data.redirect || "/",
                     data.message || "Ekstre bilgileri başarıyla güncellendi.",

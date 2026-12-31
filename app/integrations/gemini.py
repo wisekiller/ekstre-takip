@@ -96,6 +96,17 @@ def _wait_before_retry(cancel_event, seconds: int) -> None:
     time.sleep(seconds)
 
 
+def _json_payload(prompt, schema):
+    return {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0,
+            "responseMimeType": "application/json",
+            "responseSchema": schema,
+        },
+    }
+
+
 def _statement_payload(text, ask_for_debt):
     prompt = PROMPT_TEMPLATE.format(
         text=text[: SETTINGS.gemini_max_input_chars].replace("\f", "\n[SAYFA SINIRI]\n"),
@@ -104,89 +115,81 @@ def _statement_payload(text, ask_for_debt):
         else "Toplam borç uygulama tarafından ele alınır. total_debt alanını döndürme.",
     )
 
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0,
-            "responseMimeType": "application/json",
-            "responseSchema": {
-                "type": "OBJECT",
-                "properties": {
-                    "bank_name": {
-                        "type": "STRING",
-                        "description": "Ekstreyi düzenleyen bankanın adı",
-                    },
-                    "card_last_4_digits": {
-                        "type": "STRING",
-                        "nullable": True,
-                        "description": "kredi kartının son 4 hanesi, sadece rakam (örn: '3728'). Bulamazsan null.",
-                    },
-                    "statement_date": {
-                        "type": "STRING",
-                        "nullable": True,
-                        "description": "ekstre kesim tarihi (YYYY-MM-DD formatında, bulamazsan null)",
-                    },
-                    "due_date": {
-                        "type": "STRING",
-                        "nullable": True,
-                        "description": "son ödeme tarihi (YYYY-MM-DD formatında, bulamazsan null)",
-                    },
-                    "next_statement_date": {
-                        "type": "STRING",
-                        "nullable": True,
-                        "description": "bir sonraki hesap kesim tarihi (YYYY-MM-DD formatında, bulamazsan null)",
-                    },
-                    "debt_currency": {
-                        "type": "STRING",
-                        "nullable": True,
-                        "description": "TRY veya null",
-                    },
-                    "total_debt": {
-                        "type": "NUMBER",
-                        "nullable": True,
-                        "description": "Güncel TL bakiyesi, borç pozitif, alacak negatif (örn. -1700.28)",
-                    },
-                    "payments": {
-                        "type": "ARRAY",
-                        "nullable": True,
-                        "items": {
-                            "type": "OBJECT",
-                            "properties": {
-                                "currency": {"type": "STRING", "description": "Sadece TRY"},
-                                "date": {
-                                    "type": "STRING",
-                                    "description": "İşlem tarihi (YYYY-MM-DD)",
-                                },
-                                "amount": {"type": "NUMBER", "description": "Pozitif TL tutarı"},
-                                "description": {
-                                    "type": "STRING",
-                                    "description": "İşlem satırındaki açıklama",
-                                },
-                            },
-                            "required": ["date", "amount", "description", "currency"],
+    schema = {
+        "type": "OBJECT",
+        "properties": {
+            "bank_name": {
+                "type": "STRING",
+                "description": "Ekstreyi düzenleyen bankanın adı",
+            },
+            "card_last_4_digits": {
+                "type": "STRING",
+                "nullable": True,
+                "description": "kredi kartının son 4 hanesi, sadece rakam (örn: '3728'). Bulamazsan null.",
+            },
+            "statement_date": {
+                "type": "STRING",
+                "nullable": True,
+                "description": "ekstre kesim tarihi (YYYY-MM-DD formatında, bulamazsan null)",
+            },
+            "due_date": {
+                "type": "STRING",
+                "nullable": True,
+                "description": "son ödeme tarihi (YYYY-MM-DD formatında, bulamazsan null)",
+            },
+            "next_statement_date": {
+                "type": "STRING",
+                "nullable": True,
+                "description": "bir sonraki hesap kesim tarihi (YYYY-MM-DD formatında, bulamazsan null)",
+            },
+            "debt_currency": {
+                "type": "STRING",
+                "nullable": True,
+                "description": "TRY veya null",
+            },
+            "total_debt": {
+                "type": "NUMBER",
+                "nullable": True,
+                "description": "Güncel TL bakiyesi, borç pozitif, alacak negatif (örn. -1700.28)",
+            },
+            "payments": {
+                "type": "ARRAY",
+                "nullable": True,
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "currency": {"type": "STRING", "description": "Sadece TRY"},
+                        "date": {
+                            "type": "STRING",
+                            "description": "İşlem tarihi (YYYY-MM-DD)",
+                        },
+                        "amount": {"type": "NUMBER", "description": "Pozitif TL tutarı"},
+                        "description": {
+                            "type": "STRING",
+                            "description": "İşlem satırındaki açıklama",
                         },
                     },
+                    "required": ["date", "amount", "description", "currency"],
                 },
-                "required": [
-                    "bank_name",
-                    "card_last_4_digits",
-                    "statement_date",
-                    "due_date",
-                    "next_statement_date",
-                    "total_debt",
-                    "debt_currency",
-                    "payments",
-                ],
             },
         },
+        "required": [
+            "bank_name",
+            "card_last_4_digits",
+            "statement_date",
+            "due_date",
+            "next_statement_date",
+            "total_debt",
+            "debt_currency",
+            "payments",
+        ],
     }
     if not ask_for_debt:
-        schema = payload["generationConfig"]["responseSchema"]
         del schema["properties"]["debt_currency"]
         schema["required"].remove("debt_currency")
         del schema["properties"]["total_debt"]
         schema["required"].remove("total_debt")
-    return payload
+    return _json_payload(prompt, schema)
 
 
 def extract_statement_fields(text, fields, cancel_event=None):
@@ -205,18 +208,9 @@ def extract_statement_fields(text, fields, cancel_event=None):
         "birlikte içeren tam satırı değiştirmeden kopyala. Belirsizse boş metin ver.\n"
         + text[: SETTINGS.gemini_max_input_chars]
     )
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0,
-            "responseMimeType": "application/json",
-            "responseSchema": {
-                "type": "OBJECT",
-                "properties": properties,
-                "required": list(properties),
-            },
-        },
-    }
+    payload = _json_payload(prompt, {
+        "type": "OBJECT", "properties": properties, "required": list(properties),
+    })
     result = _request(payload, 1, cancel_event)
     lines = set(text.splitlines())
     return {

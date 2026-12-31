@@ -259,11 +259,6 @@ export function reviewLast(items) {
     return items.toSorted((a, b) => Number(Boolean(a.needs_review)) - Number(Boolean(b.needs_review)));
 }
 
-export function missingBankName(name) {
-    const bank = (name || "").split(" (*", 1)[0].trim();
-    return !bank || /^HATA\s*-|^(Bilinmiyor|Bilinmeyen(?: banka)?|(?:Okunamayan|Sorunlu) ekstre)$/i.test(bank);
-}
-
 function reviewLabel() {
     const warning = document.createElement("span");
     warning.className = "scan-review-label";
@@ -292,7 +287,7 @@ function renderResultItems(container, resultItems, emptyText) {
         title.className = "scan-item-title";
         const icon = document.createElement("i");
         icon.className = `bi ${isAdded ? "bi-file-earmark-check-fill text-success" : "bi-exclamation-triangle text-warning"} me-2`;
-        const missingName = missingBankName(item.bank_name);
+        const missingName = item.unknown_bank;
         const uid = item.uid;
         const displayName =
             isAdded && needsReview && missingName && uid

@@ -55,7 +55,7 @@ export function renderPages(nav, current, total, go, { compact = false } = {}) {
     };
     if (!compact) add(1, "İlk sayfa", "double-left");
     add(current - 1, "Önceki sayfa", "left");
-    const size = compact || nav.clientWidth < 560 ? 3 : 9;
+    const size = compact || isNarrow(nav) ? 3 : 9;
     const start = Math.max(1, Math.min(current - Math.floor(size / 2), total - size + 1));
     const range = Array.from({ length: Math.min(total, size) }, (_, i) => start + i);
     let previous = 0;
@@ -194,11 +194,7 @@ export function bindSort(selector, dataKey, onChange) {
         buttons.forEach((item) => {
             const active = item.dataset[dataKey] === sort.key;
             item.classList.toggle("active", active);
-            item.setAttribute("aria-selected", String(active));
-            item.setAttribute(
-                "aria-sort",
-                active ? (sort.direction === "asc" ? "ascending" : "descending") : "none",
-            );
+            item.setAttribute("aria-pressed", String(active));
             const icon = item.querySelector(".sort-icon");
             if (icon)
                 icon.className = `bi ${active ? (sort.direction === "asc" ? "bi-arrow-up" : "bi-arrow-down") : "bi-arrow-down-up"} sort-icon`;
@@ -206,6 +202,7 @@ export function bindSort(selector, dataKey, onChange) {
                 ? `${sort.direction === "asc" ? "Artan" : "Azalan"} sıralama · yönü değiştirmek için tekrar tıklayın`
                 : "Bu sütuna göre sırala";
             item.dataset.bsTitle = tip;
+            item.setAttribute("aria-label", item.textContent.trim() + ", " + tip);
             bootstrap.Tooltip.getOrCreateInstance(item, {
                 trigger: "hover focus",
                 container: "body",
@@ -229,6 +226,8 @@ export function bindSort(selector, dataKey, onChange) {
     return sort;
 }
 
+const isNarrow = nav => nav.clientWidth < 560;
+
 export const createSettingsPagination = (data, onPage) => {
     const page = Number(data.page) || 1,
         pages = Number(data.pages) || 1,
@@ -241,7 +240,19 @@ export const createSettingsPagination = (data, onPage) => {
     const controls = document.createElement("nav");
     controls.setAttribute("aria-label", "Kayıt sayfaları");
     footer.append(info, controls);
-    const draw = () => renderPages(controls, page, pages, onPage);
+    let narrow;
+    const draw = () => {
+        const next = isNarrow(controls);
+        if (next === narrow) return;
+        narrow = next;
+        const focus = controls.contains(document.activeElement)
+            ? document.activeElement.getAttribute("aria-label") : null;
+        renderPages(controls, page, pages, onPage);
+        if (focus) {
+            const target = [...controls.children].find(button => button.getAttribute("aria-label") === focus);
+            (target || controls.querySelector("[aria-current]"))?.focus({ preventScroll: true });
+        }
+    };
     draw();
     new ResizeObserver(draw).observe(controls);
     return footer;

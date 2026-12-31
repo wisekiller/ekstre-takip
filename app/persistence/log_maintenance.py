@@ -9,6 +9,7 @@ from app.core.config import TURKEY_TIMEZONE
 from app.core.locking import file_lock
 from app.core.log_store import maintain
 from app.core.system_log import event
+from app.jobs.queue import purge_finished_jobs
 from app.persistence.activity import purge_activity
 from app.persistence.database import GlobalSession, engine
 from app.persistence.models import AppSetting, AppUser
@@ -38,6 +39,7 @@ def _run(now):
     for user in users:
         with suppress(AccountUnavailable), account_scope(user):
             count += purge_activity(now)
+            purge_finished_jobs(now.timestamp())
     with GlobalSession(engine) as db:
         db.merge(AppSetting(key=KEY, value=now.isoformat()))
         db.commit()

@@ -131,6 +131,7 @@ def initialize_schema(engine):
             if versions == {38} or versions == set(range(1, 38)):
                 raise RuntimeError("Önce v1.4.8 ile tüm hesapları şema 39'a yükseltin ve sistem kontrolünü çalıştırın.")
             validate_schema(sql, repair=True)
+        sql("CREATE INDEX IF NOT EXISTS ix_scanhistory_time ON scanhistory(scanned_at, id)")
         connection.commit()
 
 

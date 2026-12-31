@@ -120,7 +120,8 @@ def dashboard(
         if warning["notification_key"] not in read_warning_keys
     ]
     last_mail_scan = session.exec(
-        select(ScanHistory).order_by(ScanHistory.scanned_at.desc())
+        select(ScanHistory.scanned_at, ScanHistory.scan_type, ScanHistory.status)
+        .order_by(ScanHistory.scanned_at.desc(), ScanHistory.id.desc()).limit(1)
     ).first()
     current_user = current_account.get()
     is_admin = bool(current_user and current_user.role == "admin")
@@ -255,7 +256,7 @@ def notifications_page(offset: int = 0, limit: int = 10, *, _: PageLogin):
 def notifications_unread_count(_: PageLogin):
     with Session(engine) as session:
         count = unread_notification_total(session)
-    return {"count": count, "label": "9+" if count > 9 else str(count)}
+    return {"count": count}
 
 
 @router.post("/notifications/read")
@@ -276,8 +277,8 @@ def mark_notifications_read(
 
     with Session(engine) as session:
         records = session.exec(
-            select(DashboardNotification).where(
-                DashboardNotification.notification_key.in_(set(keys))
+            select(DashboardNotification).join(ScanHistory).where(
+                ScanHistory.status != "running", DashboardNotification.notification_key.in_(set(keys))
             )
         ).all()
         if len(records) != len(set(keys)):
@@ -285,8 +286,8 @@ def mark_notifications_read(
         unread = sum(record.read_at is None for record in records)
         now = datetime.now(UTC)
         for record in records:
-            record.read_at = now
-            session.add(record)
+            if record.read_at is None:
+                record.read_at = now
         session.commit()
     if unread:
         write_activity_log("notice.read", f"{unread} bildirim", request)

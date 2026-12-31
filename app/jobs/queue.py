@@ -156,7 +156,7 @@ def create_job(kind, payload=None, *, reuse_existing=True):
             existing = db.exec(
                 select(BackgroundJob).where(
                     BackgroundJob.kind == kind, BackgroundJob.status.in_(ACTIVE)
-                )
+                ).limit(1)
             ).first()
             if existing:
                 if reuse_existing:
@@ -279,6 +279,18 @@ def _job_payload(raw):
     return payload
 
 
+def purge_finished_jobs(now):
+    with file_lock("job-queue"), account_session() as db:
+        db.exec(
+            delete(BackgroundJob).where(
+                BackgroundJob.finished < now - 7 * 86400,
+                BackgroundJob.status.notin_(ACTIVE),
+                ~((BackgroundJob.kind == "upload") & (BackgroundJob.status == "error")),
+            )
+        )
+        db.commit()
+
+
 def _cleanup_expired_uploads(db, kind, now):
     if kind != "upload":
         return
@@ -391,14 +403,8 @@ def run_one(worker, cleanup, on_terminal_error=None, *, kind):
                     BackgroundJob.next_attempt <= now,
                 )
                 .order_by(BackgroundJob.created)
+                .limit(1)
             ).first()
-            db.exec(
-                delete(BackgroundJob).where(
-                    BackgroundJob.finished < time.time() - 7 * 86400,
-                    BackgroundJob.status.notin_(ACTIVE),
-                    ~((BackgroundJob.kind == "upload") & (BackgroundJob.status == "error")),
-                )
-            )
             if not job:
                 db.commit()
                 return False

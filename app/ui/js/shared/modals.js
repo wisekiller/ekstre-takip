@@ -1,4 +1,4 @@
-import { apiRequest } from "../api.js";
+import { apiRequest, postStatementForm } from "../api.js";
 import { setButtonLoading, showAppFeedback, showSettingsToast } from "./feedback.js";
 import { redirectWithFlash, saveScrollPosition } from "../navigation.js";
 import {
@@ -249,15 +249,7 @@ export function initializeConfirmModal() {
 
             setButtonLoading(submitBtn, true, "Siliniyor...");
             try {
-                const data = await apiRequest(
-                    form.action,
-                    {
-                        method: "POST",
-                        body: new FormData(form),
-                        headers: { "X-Requested-With": "XMLHttpRequest" },
-                    },
-                    "Ekstre silinemedi.",
-                );
+                const data = await postStatementForm(form, "Ekstre silinemedi.");
                 if (dismissed()) return showSettingsToast(data.message || "Ekstre silindi.");
                 confirmModalInstance.hide();
                 pendingForm = null;

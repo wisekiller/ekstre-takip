@@ -1,7 +1,11 @@
 async function readApiResponse(response, fallback) {
-    const contentType = response.headers.get("content-type") || "";
-    if (contentType.includes("application/json")) {
-        const data = await response.json().catch(() => ({}));
+    if ([204, 205].includes(response.status)) return {};
+    const contentType = (response.headers.get("content-type") || "").toLowerCase();
+    if (/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/.test(contentType)) {
+        const data = await response.json().catch(() => null);
+        if (!data || typeof data !== "object") {
+            throw Object.assign(new Error(fallback + " Geçersiz JSON yanıtı."), { status: response.status });
+        }
         if (!response.ok) {
             const validationMessage = Array.isArray(data.detail)
                 ? data.detail
@@ -18,12 +22,24 @@ async function readApiResponse(response, fallback) {
         }
         return data;
     }
+    if (response.ok) throw new Error(fallback + " Beklenmeyen sunucu yanıtı.");
     const raw = (await response.text().catch(() => ""))
         .replace(/<[^>]*>/g, " ")
         .replace(/\s+/g, " ")
         .trim();
-    if (!response.ok) throw new Error(`${raw.slice(0, 240) || fallback} (HTTP ${response.status})`);
-    return {};
+    throw Object.assign(new Error(`${raw.slice(0, 240) || fallback} (HTTP ${response.status})`), {
+        status: response.status,
+    });
+}
+
+export async function postStatementForm(form, fallback) {
+    const data = await apiRequest(form.action, {
+        method: "POST",
+        body: new FormData(form),
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+    }, fallback);
+    if (data.ok !== true) throw new Error(data.message || fallback);
+    return data;
 }
 function csrfToken() {
     return document.querySelector('meta[name="csrf-token"]')?.content || "";

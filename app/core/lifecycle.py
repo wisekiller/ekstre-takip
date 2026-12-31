@@ -54,7 +54,6 @@ from app.mail.scanner import recover_interrupted_mail_scans, run_mail_check_job
 from app.notifications.messages import REMINDER_DAYS
 from app.notifications.outbox import (
     cancel_pending_notifications,
-    clear_obsolete_cycle_checks,
     flush_outbox,
 )
 from app.notifications.personal_reminders import run_personal_reminders
@@ -409,7 +408,6 @@ def _prepare_accounts():
                 if not path.is_file():
                     continue
             with account_scope(user), account_session() as account_db:
-                clear_obsolete_cycle_checks(account_db)
                 if markers.get(key) != "ready":
                     try:
                         _upgrade_preferences(account_db)

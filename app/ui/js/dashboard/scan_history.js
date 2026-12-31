@@ -1,7 +1,7 @@
 import { apiRequest } from "../api.js";
 import { setListMessage, showSettingsToast } from "../shared/feedback.js";
 import { createSettingsPagination, element, icon } from "../shared/panel_controls.js";
-import { missingBankName, reviewLast } from "./jobs.js";
+import { reviewLast } from "./jobs.js";
 
 const statuses = {
     success: ["Tamamlandı", "check-circle"],
@@ -17,7 +17,7 @@ const dateLabel = day => new Date(day + "T12:00:00Z").toLocaleDateString("tr-TR"
 function statementRow(entry, index) {
     const row = element("div", "timeline-bank");
     row.style.setProperty("--delay", Math.min(index, 5) * 40 + "ms");
-    const unknown = missingBankName(entry.bank);
+    const unknown = entry.unknown_bank;
     const details = element("div", "timeline-name");
     const name = unknown ? (entry.uid ? "UID " + entry.uid : "Eksik verili ekstre") : entry.bank;
     details.append(element("span", "", name));

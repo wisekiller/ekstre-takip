@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from sqlmodel import select
+from sqlmodel import func, select
 
 from app.core.account_scope import account_uploads_dir
 from app.core.config import TURKEY_TIMEZONE
@@ -31,7 +31,13 @@ from app.persistence.models import (
     ScanHistory,
 )
 from app.statements.management import process_single_pdf_file
-from app.statements.validation import card_label_and_owner, safe_json_dict, safe_json_list
+from app.statements.validation import (
+    bank_identity,
+    bank_name_is_unknown,
+    card_label_and_owner,
+    safe_json_dict,
+    safe_json_list,
+)
 
 
 def _start_scan(scan_type, scan_id, cancel_event):
@@ -109,19 +115,15 @@ class _ScanNotifications:
         self.size = 0
         self.batch_keys = []
 
-    def record(self, session, statement, needs_review, file_path):
-        label, owner = card_label_and_owner(statement.bank_name, statement.card_last_4)
+    def record(self, session, statement, needs_review):
+        _, owner = card_label_and_owner(statement.bank_name, statement.card_last_4)
         item = {
-            "status": "added",
             "statement_id": statement.id,
-            "bank_name": label,
+            "bank_name": bank_identity(statement.bank_name)[0],
             "card": statement.card_last_4 or "",
             "owner": owner,
             "statement_date": statement.statement_date,
-            "total_debt": float(statement.total_debt) if statement.total_debt is not None else None,
             "needs_review": needs_review,
-            "file_name": Path(file_path).name,
-            "source_type": statement.source_type,
             "uid": (statement.mail_uid or "").rsplit("|", 1)[-1],
         }
         session.add(
@@ -169,6 +171,7 @@ def _scan_result(result, scan_type):
             bank_name="İşlenemeyen ekstre",
             message="Gemini geçici olarak kullanılamıyor. Gmail taramasını daha sonra yeniden başlatabilirsiniz.",
         )
+    item["unknown_bank"] = bank_name_is_unknown(item.get("bank_name"))
     return item
 
 
@@ -187,9 +190,7 @@ def _run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
             source_type=source_type,
             cancel_event=cancel_event,
             defer_statement_notifications=True,
-            on_statement_saved=lambda db, statement, review: notifications.record(
-                db, statement, review, file_path
-            ),
+            on_statement_saved=notifications.record,
         )
         if result:
             result = _scan_result(result, scan_type)
@@ -313,7 +314,14 @@ def run_mail_check_job(scan_type="Otomatik", cancel_event=None, scan_id=None):
 
 
 def _finalize_history(session, scan):
-    items = {item.get("statement_id"): item for item in safe_json_list(scan.added_items)}
+    # Yeni taramalarda tek kaynak bildirim satırlarıdır. Önceki kayıtları yeniden yazma.
+    if scan.added_items is None:
+        scan.added_count = session.exec(
+            select(func.count()).select_from(DashboardNotification)
+            .where(DashboardNotification.scan_id == scan.id)
+        ).one()
+        return
+    items = {item.get("statement_id"): item for item in safe_json_list(scan.added_items) if isinstance(item, dict)}
     for payload in session.exec(
         select(DashboardNotification.payload)
         .where(DashboardNotification.scan_id == scan.id)

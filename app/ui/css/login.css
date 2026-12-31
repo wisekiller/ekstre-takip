@@ -68,44 +68,11 @@ body {
     text-align: center;
     margin-bottom: 26px;
 }
-[data-bs-theme="light"] .login-heading .brand-icon {
-    background: transparent;
-}
-.brand-icon {
-    position: relative;
-    display: inline-block;
-    width: 56px;
-    height: 44px;
-    color: var(--primary);
-    margin-bottom: 8px;
-}
-.brand-icon::before,
-.brand-icon::after {
-    position: absolute;
-    width: 34px;
-    height: 23px;
-    border: 1.5px solid currentColor;
-    border-radius: 5px;
-    content: "";
-}
-.brand-icon::before {
-    left: 6px;
-    top: 6px;
-    transform: rotate(-12deg);
-    opacity: 0.75;
-}
-.brand-icon::after {
-    left: 16px;
-    top: 14px;
-    background: var(--card);
-}
-.brand-icon .bi {
-    position: absolute;
-    z-index: 1;
-    top: 16px;
-    left: 31px;
-    font-size: 17px;
-    line-height: 1;
+.login-heading .brand-icon {
+    display: block;
+    width: 76px;
+    height: 76px;
+    margin: 0 auto 8px;
 }
 
 .login-title {
@@ -322,48 +289,4 @@ body {
     content: "";
     background: #a9cbea;
     clip-path: polygon(72.9% 48.3%, 73.3% 47.9%, 74.9% 49.4%, 78.9% 45.4%, 79.2% 45.7%, 74.9% 50.1%);
-}
-
-@media (min-width: 850px) and (prefers-reduced-motion: no-preference) {
-    .login-art-check {
-        animation: login-art-check 3.6s linear 0.12s infinite both;
-    }
-}
-@media (max-width: 849.98px) and (prefers-reduced-motion: no-preference) {
-    .brand-icon .bi-check2 {
-        animation: login-logo-check 3.6s linear infinite;
-    }
-}
-
-@keyframes login-art-check {
-    from {
-        clip-path: inset(0 27.2% 0 0);
-        opacity: 1;
-    }
-    16%,
-    78% {
-        clip-path: inset(0 20% 0 0);
-        opacity: 1;
-    }
-    92%,
-    to {
-        clip-path: inset(0 20% 0 0);
-        opacity: 0;
-    }
-}
-@keyframes login-logo-check {
-    from {
-        clip-path: inset(0 100% 0 0);
-        opacity: 1;
-    }
-    16%,
-    78% {
-        clip-path: inset(0);
-        opacity: 1;
-    }
-    92%,
-    to {
-        clip-path: inset(0);
-        opacity: 0;
-    }
 }

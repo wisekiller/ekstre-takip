@@ -1,10 +1,11 @@
 import hashlib
 import logging
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import delete
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import select
 
 from app.core.config import TURKEY_TIMEZONE
@@ -19,16 +20,59 @@ from app.integrations.telegram import (
     telegram_target,
 )
 from app.notifications.delayed import query_delayed_mail_warnings
-from app.notifications.history import record_outgoing_message
 from app.notifications.messages import build_delayed_mail_message, due_reminder_message
 from app.persistence.activity import log_application_activity
 from app.persistence.activity_events import notification_type, summary
 from app.persistence.database import Session, engine
-from app.persistence.models import NotificationOutbox, Statement, TelegramNotification
+from app.persistence.models import (
+    NotificationOutbox,
+    Statement,
+    TelegramMessage,
+    TelegramNotification,
+)
 
 MAX_ATTEMPTS = 8
 CLAIM_SECONDS = 120
 LATE_TOLERANCE_SECONDS = 120
+
+
+def telegram_result_datetime(value) -> datetime:
+    return (
+        datetime.fromtimestamp(value, UTC) if isinstance(value, (int, float)) else datetime.now(UTC)
+    )
+
+
+def build_outgoing_telegram_message(result: dict | None, text: str) -> TelegramMessage:
+    result = result if isinstance(result, dict) else {}
+    chat = result.get("chat") or {}
+    return TelegramMessage(
+        chat_id=str(chat.get("id", "")),
+        telegram_message_id=result.get("message_id"),
+        direction="outgoing",
+        text=text,
+        sent_at=telegram_result_datetime(result.get("date")),
+    )
+
+
+def record_outgoing_message(session, result, text):
+    message = build_outgoing_telegram_message(result, text)
+    session.exec(
+        sqlite_insert(TelegramMessage)
+        .values(**message.model_dump(exclude={"id"}))
+        .on_conflict_do_nothing(index_elements=["chat_id", "direction", "telegram_message_id"])
+    )
+
+
+def store_outgoing_message(result: dict | None, text: str):
+    try:
+        with Session(engine) as session:
+            record_outgoing_message(session, result, text)
+            session.commit()
+    except SQLAlchemyError:
+        logging.getLogger(__name__).exception(
+            "Gönderilen Telegram mesajı yerel geçmişe yazılamadı."
+        )
+        return
 
 
 def cancel_pending_notifications(db):
@@ -69,17 +113,6 @@ def enqueue_notification(statement_id, key, message, intended_at=None):
         )
         db.commit()
     return queued
-
-
-def clear_obsolete_cycle_checks(db):
-    """Eski sürümlerin artık gönderilmeyen dönem kontrollerini başlangıçta kaldır."""
-    db.exec(
-        delete(NotificationOutbox).where(
-            NotificationOutbox.status == "pending",
-            NotificationOutbox.notification_key.like("statement:%:cycle-check"),
-        )
-    )
-    db.commit()
 
 
 def _claim_pending():
@@ -136,7 +169,9 @@ def _pending_message(key):
             return None
         statement = db.get(Statement, item.statement_id) if item.statement_id is not None else None
         if (
-            (item.statement_id is not None and not statement)
+            # Eski sürümden kalan dönem kontrolleri yeniden denense bile gönderilmez.
+            (key.startswith("statement:") and key.endswith(":cycle-check"))
+            or (item.statement_id is not None and not statement)
             or (statement and ":due:" in item.notification_key and statement.is_paid)
             or db.get(TelegramNotification, key)
         ):

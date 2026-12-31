@@ -167,7 +167,6 @@ def statement_settings(
     sort_by: str = "id",
     direction: str = "desc",
     page: int = 1,
-    all_records: bool = False,
     year: str = "",
     search: str = "",
     include_years: bool = True,
@@ -208,16 +207,9 @@ def statement_settings(
             Statement.extraction_warnings,
             Statement.manually_reviewed,
         ).where(*filters).order_by(*order)
-        # Toplu seçimde aynı listeyi tekrar saymak için ikinci bir sorgu çalıştırma.
-        records = session.exec(query).all() if all_records else None
-        total = (
-            len(records)
-            if all_records
-            else session.exec(select(func.count()).select_from(Statement).where(*filters)).one()
-        )
+        total = session.exec(select(func.count()).select_from(Statement).where(*filters)).one()
         result, offset = _settings_page(total, page, sort_by, direction)
-        if not all_records:
-            records = session.exec(query.offset(offset).limit(_PAGE_SIZE)).all()
+        records = session.exec(query.offset(offset).limit(_PAGE_SIZE)).all()
         if include_years:
             dates = session.exec(select(Statement.statement_date).distinct())
             result["years"] = sorted({d[:4] for d in dates if is_valid_iso_date(d)}, reverse=True)
@@ -229,7 +221,6 @@ def statement_settings(
             "bank_icon": bank_icon(slug) if slug else "",
             "card_last_4": record.card_last_4 or "-",
             "period": format_period(record.statement_date) if valid else "Dönem bilinmiyor",
-            "year": record.statement_date[:4] if valid else "",
             "amount": record.total_debt_kurus,
             "needs_review": statement_needs_review(record),
             "created_at": format_datetime_display(record.created_at),

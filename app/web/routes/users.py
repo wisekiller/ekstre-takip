@@ -60,9 +60,8 @@ def _hidden_integration_fields():
     return hidden
 
 
-class UserChange(BaseModel):
+class UserChange(BaseModel, extra="forbid"):
     active: bool
-    role: Literal["admin", "user"] | None = None
 
 
 class UserCreate(BaseModel):
@@ -78,6 +77,18 @@ class ResetPassword(BaseModel):
 class UserPermissions(BaseModel):
     disabled_features: set[Feature] | None = None
     role: Literal["admin", "user"] | None = None
+
+
+def _editable_user(db, user_id):
+    user = db.get(AppUser, user_id)
+    if not user:
+        raise HTTPException(404, "Kullanıcı bulunamadı.")
+    if user.deletion_pending:
+        raise HTTPException(409, "Silinmekte olan hesap değiştirilemez.")
+    before = _summary(user)
+    if before["protected"]:
+        raise HTTPException(409, "Bu yönetici hesabının izinleri değiştirilemez.")
+    return user, before
 
 
 def _invalidate_sessions(db, user):
@@ -223,20 +234,9 @@ def delete_user(user_id: int):
 )
 def change_user_status(user_id: int, change: UserChange):
     with file_lock("auth-users"), Session(engine) as db:
-        user = db.get(AppUser, user_id)
-        if not user:
-            raise HTTPException(404, "Kullanıcı bulunamadı.")
-        if user.deletion_pending:
-            raise HTTPException(409, "Silinmekte olan hesap değiştirilemez.")
-        before = _summary(user)
-        role = change.role or user.role
-        if (not change.active or role != "admin") and (
-            user.id == current_account.get().id or user.username == APP_USER
-        ):
-            raise HTTPException(409, "Bu yönetici hesabının rolü veya erişimi değiştirilemez.")
-        if user.active != change.active or user.role != role:
+        user, before = _editable_user(db, user_id)
+        if user.active != change.active:
             user.active = change.active
-            user.role = role
             _invalidate_sessions(db, user)
             db.commit()
             db.refresh(user)
@@ -262,14 +262,7 @@ def change_user_permissions(user_id: int, change: UserPermissions):
     if change.role is None and change.disabled_features is None:
         raise HTTPException(422, "Rol veya izin seçimi gerekli.")
     with file_lock("auth-users"), Session(engine) as db:
-        user = db.get(AppUser, user_id)
-        if not user:
-            raise HTTPException(404, "Kullanıcı bulunamadı.")
-        if user.deletion_pending:
-            raise HTTPException(409, "Silinmekte olan hesap değiştirilemez.")
-        before = _summary(user)
-        if before["protected"]:
-            raise HTTPException(409, "Bu yönetici hesabının izinleri değiştirilemez.")
+        user, before = _editable_user(db, user_id)
         if change.role is not None and change.role != user.role:
             user.role = change.role
             _invalidate_sessions(db, user)

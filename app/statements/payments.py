@@ -176,7 +176,7 @@ def _link_transferred_payments(
     return transferred_sources
 
 
-def cycle_payments(statements, review_items, card_statuses, *, targets=None):
+def cycle_payments(statements, review_items, card_statuses, *, targets=None, payment_year=None):
     previous_by_object = {}
     payment_cycles_by_card = defaultdict(list)
     payments_by_object = {}
@@ -190,8 +190,10 @@ def cycle_payments(statements, review_items, card_statuses, *, targets=None):
         for previous, source in itertools.pairwise(card_cycles):
             if date_counts[previous.statement_date] == date_counts[source.statement_date] == 1:
                 previous_by_object[id(source)] = previous
-                payments_by_object[id(previous)] = cycle_payment_kurus(
-                    previous, source, targets=targets
+                # Önceki dönem bağlantısı ve kart aktarımları tüm yılları kapsar.
+                payments_by_object[id(previous)] = (
+                    cycle_payment_kurus(previous, source, targets=targets)
+                    if not payment_year or previous.statement_date[:4] == payment_year else None
                 )
             else:
                 payments_by_object[id(previous)] = None

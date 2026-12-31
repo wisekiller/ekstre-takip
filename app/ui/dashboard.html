@@ -6,7 +6,7 @@
 <meta name="csrf-token" content="{{ notification_csrf_token }}">
 <meta name="dashboard-state" content="{{ dashboard_state }}">
 <title>{{ panel_name }}</title>
-<link rel="icon" href="/favicon.ico?v=3">
+<link rel="icon" href="/favicon.ico?v=4">
 <script src="/static/js/theme.js"></script>
 <link href="/static/vendor/bootstrap-5.3.9/bootstrap.min.css" rel="stylesheet">
 <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.13.2/bootstrap-icons.min.css">
@@ -32,7 +32,6 @@
     data-selected-year="{{ selected_year or '' }}"
     data-selected-year-invalid="{{ 'true' if available_years and selected_year and selected_year not in available_years else 'false' }}"
     data-password-error="{{ 'true' if password_error else 'false' }}"
-    data-min-password-length="{{ settings.min_password_length }}"
     data-app-timezone="{{ settings.timezone_name }}"
 >
 <div class="container page-container{% if login_arrival %} login-arrival{% endif %} py-3 py-md-4">
@@ -40,7 +39,7 @@
         <span class="header-art" aria-hidden="true"></span>
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <a href="/" class="brand d-flex align-items-center gap-3">
-                <span class="brand-icon" aria-hidden="true"><i class="bi bi-check2"></i></span>
+                {% include "partials/brand.html" %}
                 <div>
                     <h1 class="brand-title">{{ panel_name }}</h1>
                     <div class="brand-subtitle">Kredi kartı ekstrelerinizi tek yerden takip edin</div>
@@ -71,7 +70,7 @@
                 </button>
                 <button type="button" id="notificationButton" class="btn notification-button top-control top-action-control" data-bs-toggle="modal" data-bs-target="#notificationsModal" data-panel-tooltip data-bs-title="Bildirimler ve hatırlatmalar" aria-label="Bildirimler ve hatırlatmalar">
                     <i class="bi bi-bell"></i>
-                    <span id="notificationBadge" class="notification-badge{% if not unread_notification_count %} d-none{% endif %}">{{ '9+' if unread_notification_count > 9 else unread_notification_count }}</span>
+                    <span id="notificationBadge" class="notification-badge{% if not unread_notification_count %} d-none{% endif %}">{{ unread_notification_count }}</span>
                 </button>
                 <div class="dropdown user-menu">
                     <button class="btn user-menu-button top-control top-action-control dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">

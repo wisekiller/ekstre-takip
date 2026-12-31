@@ -72,7 +72,9 @@ def year_statistics(session, year, today):
     years = sorted({int(row.statement_date[:4]) for row in rows}, reverse=True)
     selected = year if year in years else (years[0] if years else today.year)
     # Ödemeler sonraki yılın ilk ekstresinde de yer alabilir.
-    _, payments, _ = cycle_payments(rows, set(), closed_card_statuses(session))
+    _, payments, _ = cycle_payments(
+        rows, set(), closed_card_statuses(session), payment_year=str(selected)
+    )
     months = [None] * 12
     owners = active_card_owners(session)
     banks = {}
@@ -355,7 +357,7 @@ def _display_item(
     return {
         "id": statement.id,
         "identity": statement.notification_id,
-        "review_version": statement.review_version,
+        "review_version": statement.review_version(),
         "bank_name": "-" if bank_name_is_unknown(statement.bank_name) else bank_display_name,
         "bank_slug": bank_slug,
         "bank_icon_url": bank_icon(bank_slug),
@@ -414,7 +416,7 @@ def group_statements_by_month(
     catalog = bank_settings()
     statements = [
         SimpleNamespace(**statement.model_dump(), total_debt=statement.total_debt,
-                        review_version=statement.review_version())
+                        review_version=statement.review_version)
         for statement in statements
     ]
     for statement in statements:
@@ -428,12 +430,6 @@ def group_statements_by_month(
         statement.year = _statement_year(statement)
     review_items = {id(item) for item in statements if item.needs_review}
 
-    previous_by_object, payments_by_object, transferred_sources = cycle_payments(
-        statements,
-        review_items,
-        card_statuses,
-    )
-    review_targets = review_payment_targets(statements, review_items, card_statuses)
     all_panel_keys = {panel.month_key for panel in month_panels if panel.month_key}
     all_panel_keys.update(extra_month_keys)
     available_years_set = {key[:4] for key in all_panel_keys if len(key) >= 4}
@@ -442,6 +438,11 @@ def group_statements_by_month(
     sorted_years = sorted(available_years_set, reverse=True)
     if not selected_year and sorted_years:
         selected_year = sorted_years[0]
+
+    previous_by_object, payments_by_object, transferred_sources = cycle_payments(
+        statements, review_items, card_statuses, payment_year=selected_year
+    )
+    review_targets = review_payment_targets(statements, review_items, card_statuses)
 
     groups = defaultdict(list)
     panel_keys = {

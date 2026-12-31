@@ -36,7 +36,52 @@
         root.dataset.bsTheme = "dark";
     }
 
+    function updateTabIcon() {
+        const icon = document.querySelector('link[rel="icon"]');
+        if (icon) icon.href = root.dataset.bsTheme === "dark" ? "/resources/credit-dark.png?v=4" : "/favicon.ico?v=4";
+    }
+    updateTabIcon();
+
+    function setupBrand() {
+        const logo = document.querySelector("svg.brand-icon");
+        if (!logo || !logo.animate) return;
+        const lens = logo.querySelector(".brand-lens");
+        const link = logo.closest("a");
+        const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+        const stop = () => logo.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+        function scan() {
+            if (!motion.matches) return;
+            stop();
+            const timing = { duration: 1450, easing: "ease-in-out" };
+            logo.animate([
+                { transform: "rotate(-5deg)" },
+                { transform: "rotate(4deg) scale(.92)", offset: .36 },
+                { transform: "rotate(4deg) scale(.92)", offset: .62 },
+                { transform: "rotate(-5deg)" },
+            ], timing);
+            lens.animate([
+                { transform: "translate(0, 0)" },
+                { transform: "translate(-34px, -13px)", offset: .36 },
+                { transform: "translate(-28px, -20px)", offset: .62 },
+                { transform: "translate(0, 0)" },
+            ], timing);
+        }
+        motion.addEventListener("change", stop);
+        (link || logo).addEventListener("pointerenter", event => {
+            if (event.pointerType === "mouse") scan();
+        });
+        link?.addEventListener("focus", () => {
+            if (link.matches(":focus-visible")) scan();
+        });
+        link?.addEventListener("pointerdown", scan);
+        logo.closest(".login-card")?.addEventListener("submit", event => {
+            if (!event.defaultPrevented) scan();
+        });
+        scan();
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
+        setupBrand();
         const preference = document.getElementById("themePreference");
         if (!preference) return;
 
@@ -44,6 +89,7 @@
         preference.addEventListener("click", () => {
             const theme = root.dataset.bsTheme === "light" ? "dark" : "light";
             root.dataset.bsTheme = theme;
+            updateTabIcon();
             preference.setAttribute("aria-checked", String(theme === "light"));
             try {
                 localStorage.setItem(storageKey, theme);

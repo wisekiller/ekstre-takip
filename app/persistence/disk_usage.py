@@ -1,8 +1,9 @@
 import os
 import shutil
+import sqlite3
 import stat
 import time
-from contextlib import suppress
+from contextlib import closing, suppress
 from pathlib import Path
 from threading import Lock
 
@@ -95,6 +96,24 @@ def _logo_size(directory):
     return size
 
 
+def _history_size(path):
+    """Tarama, bildirim ve bunların indeksleri için ayrılan SQLite sayfaları."""
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        uri = Path(path).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=1)) as db:
+            return db.execute("""
+                SELECT sum(pgsize) FROM dbstat WHERE name IN (
+                    SELECT name FROM sqlite_master
+                    WHERE tbl_name IN ('scanhistory', 'dashboardnotification')
+                )
+            """).fetchone()[0]
+    except (sqlite3.Error, OSError):
+        # Bazı SQLite derlemelerinde dbstat yoktur.
+        return None
+
+
 def _account_disk_usage(engine):
     with GlobalSession(engine) as db:
         users = db.exec(select(AppUser).order_by(AppUser.username)).all()
@@ -104,19 +123,17 @@ def _account_disk_usage(engine):
         with suppress(AccountUnavailable), account_scope(user):
             current_dir = Path(account_uploads_dir())
             size, count = _archive_summary(current_dir)
-            if current_account.get().is_owner:
-                database_size = _database_size(root_database) if root_database else 0
-            else:
-                database_size = _database_size(
-                    account_database_path(main_database_path(engine), user.id)
-                )
+            path = root_database if current_account.get().is_owner else account_database_path(
+                main_database_path(engine), user.id
+            )
             accounts.append(
                 {
                     "username": user.username,
                     "uploads_size": size,
                     "logo_size": _logo_size(current_dir.parent / "images"),
                     "uploads_pdf_count": count,
-                    "database_size": database_size,
+                    "database_size": _database_size(path) if path else 0,
+                    "history_size": _history_size(path),
                 }
             )
     return accounts

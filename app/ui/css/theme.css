@@ -170,12 +170,18 @@
 [data-bs-theme="light"] .top-header {
     --header-glow: rgba(109, 157, 232, 0.23);
     --header-art-line: rgba(32, 85, 164, 0.17);
-    --header-logo-surface: #e7f0fd;
-    --header-logo-ink: #2055a4;
 }
-[data-bs-theme="light"] .top-header .brand-icon {
-    background: var(--header-logo-surface);
-    color: var(--header-logo-ink);
+
+.brand-icon {
+    --brand-stripe: #172b60;
+    --brand-glass: #172b60;
+    --brand-lines: #8bb6ff;
+    transform: rotate(-5deg);
+}
+[data-bs-theme="light"] .brand-icon {
+    --brand-stripe: #15386d;
+    --brand-glass: #e7f0fd;
+    --brand-lines: var(--primary);
 }
 [data-bs-theme="light"]
     :is(.text-warning, .scan-review-label, .settings-outbox-attempts) {
@@ -247,7 +253,6 @@
 }
 [data-bs-theme="light"]
     :is(
-        .brand-icon,
         .settings-option-icon,
         .settings-entry-button > span > .bi,
         .review-heading-icon

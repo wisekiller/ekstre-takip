@@ -12,6 +12,7 @@ export function initializeHistory() {
         notificationBadge.textContent = count > 9 ? "9+" : String(count);
         notificationBadge.classList.toggle("d-none", count < 1);
     };
+    if (notificationBadge) updateNotificationBadge(Number(notificationBadge.textContent) || 0);
     let refreshing = false;
     let refreshPending = false;
     const refreshNotificationBadge = async () => {

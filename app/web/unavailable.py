@@ -9,6 +9,7 @@ _UI = Path(__file__).resolve().parents[1] / "ui"
 _PAGE = (_UI / "missing_defaults.html").read_text(encoding="utf-8")
 _ASSETS = {
     "/favicon.ico": _UI / "images/credit.png",
+    "/resources/credit-dark.png": _UI / "images/credit-dark.png",
     "/resources/login-card-art.webp": _UI / "images/login-card-art.webp",
     **{
         f"/static/{path}": _UI / path
